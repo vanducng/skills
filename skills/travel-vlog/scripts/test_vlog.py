@@ -287,6 +287,8 @@ class Level(unittest.TestCase):
         read = dict(baked, level_read={"deg": -0.4, "on": "the rail posts at 0.5, 2.0, 3.5 s"})
         leaning = dict(baked, level_read={"deg": 21.0, "on": "the rail posts"})
         nowhere = dict(baked, level_read={"deg": 0.0})
+        tool = dict(baked, level_read={"deg": 0.0, "on": "measured by the stab360 gravity sensor"})
+        self.assertIn("comes from a tool", vlog.level_problems({"shots": [tool]})[0])
         self.assertEqual(vlog.level_problems({"shots": [read]}), [])
         self.assertIn("leans +21.0", vlog.level_problems({"shots": [leaning]})[0])
         self.assertIn("level not read", vlog.level_problems({"shots": [nowhere]})[0])

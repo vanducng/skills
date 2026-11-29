@@ -1515,9 +1515,16 @@ def min_kept_px(src_w: int) -> int:
     return 1920 if src_w >= 3840 else int(src_w / 1.08)
 
 
+TOOL_READ_RE = re.compile(r"sensor|gyro|gravity|accelero|stabili[sz]|stab360|script|tool|auto|hough|line ?fit|plumb", re.I)
+
+
 def read_problems(i: int, a: float, b: float, s: dict) -> list[str]:
-    """A shot the camera's gravity cannot measure is read by hand on the rendered picture: `level_read`."""
+    """A shot the camera's gravity cannot measure is read by a person on the rendered picture: `level_read`. A number
+    from the tool that levelled it is not a reading: that tool is what is being checked."""
     r = s.get("level_read")
+    if isinstance(r, dict) and TOOL_READ_RE.search(str(r.get("on", ""))):
+        return [f"shot {i} ({a:.1f}-{b:.1f}s) level_read comes from a tool ({r['on']}): a person reads a true vertical on "
+                "the render; the stabiliser or line fit that levelled it is what is being checked"]
     if not isinstance(r, dict) or not isinstance(r.get("deg"), (int, float)) or not r.get("on"):
         return [f"shot {i} ({a:.1f}-{b:.1f}s) level not read: no gravity measures it, so read the lean of a true vertical "
                 "(a post, a door frame, a standing person) on the render at its start, middle and end and record "
