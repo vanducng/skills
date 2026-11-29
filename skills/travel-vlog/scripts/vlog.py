@@ -7,6 +7,7 @@
   vlog.py thumb  <edit.json>
   vlog.py transcribe <clip>... --out DIR
   vlog.py sound  <edit.json> [--names NAME...]
+  vlog.py level  <edit.json> [--apply]
   vlog.py verify <edit.json>
   vlog.py sheet  <video> --out SHEET.jpg [--every 5]
 
@@ -1103,6 +1104,51 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
     return Path(str(out).replace(".mp4", ".mov"))
 
 
+BED_UNDER_CAMERA_DB, BED_UNDER_VOICE_DB = 10.0, 18.0
+BED_SLACK_DB = 2.0
+
+
+def window_db(wav: Path, win_s: float = 0.5) -> list[float]:
+    """RMS level of a 16-bit PCM wav per window, in dBFS."""
+    import wave
+    with wave.open(str(wav)) as f:
+        n_ch, rate = f.getnchannels(), f.getframerate()
+        data = array.array("h", f.readframes(f.getnframes()))
+    step = int(rate * win_s) * n_ch
+    out = []
+    for i in range(0, len(data) - step + 1, step):
+        chunk = data[i:i + step]
+        ms = sum(x * x for x in chunk) / len(chunk)
+        out.append(10 * math.log10(ms / 32768 ** 2) if ms > 0 else -120.0)
+    return out
+
+
+def bed_levels(cam_wav: Path, bed_wav: Path) -> dict:
+    """How far the music bed sits under the camera sound: the median gap where the camera is audible, and where it
+    is loudest (the top fifth of those windows: voices, a laugh). Gaps and silent cards, where the bed may rise, are
+    left out."""
+    cam, bed = window_db(cam_wav), window_db(bed_wav)
+    pairs = [(c, c - b) for c, b in zip(cam, bed) if c > -50]
+    if not pairs:
+        return {"under_camera_db": None, "under_voices_db": None, "windows": 0}
+    gaps = sorted(g for _, g in pairs)
+    loud = sorted(pairs, reverse=True)[:max(1, len(pairs) // 5)]
+    lg = sorted(g for _, g in loud)
+    return {"under_camera_db": round(gaps[len(gaps) // 2], 1), "under_voices_db": round(lg[len(lg) // 2], 1),
+            "windows": len(pairs)}
+
+
+def bed_problems(recipe: dict) -> list[str]:
+    b = recipe.get("music_bed") or {}
+    out = []
+    for key, want, what in (("under_camera_db", BED_UNDER_CAMERA_DB, "the camera sound"),
+                            ("under_voices_db", BED_UNDER_VOICE_DB, "voices")):
+        if b.get(key) is not None and b[key] < want - BED_SLACK_DB:
+            out.append(f"the music sits {b[key]:g} dB under {what}; keep it about {want:g} dB under "
+                       "(lower the track's gain_db): a quiet bed, never leading")
+    return out
+
+
 def loudnorm_pass(src: Path, target: float, tp: float) -> dict:
     p = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-i", str(src), "-vn", "-af",
                         f"loudnorm=I={target}:TP={tp}:LRA=11:print_format=json", "-f", "null", "-"],
@@ -1160,17 +1206,21 @@ def cmd_render(args) -> None:
             if duck:
                 fc += ("[sc]highpass=f=250,lowpass=f=3500[scf];"
                        f"[mus][scf]sidechaincompress=threshold={duck.get('threshold', 0.03)}:ratio={duck.get('ratio', 6)}"
-                       f":attack={duck.get('attack', 80)}:release={duck.get('release', 600)}:makeup=1[musd];"
-                       "[cam][musd]amix=inputs=2:normalize=0:duration=first[mix];")
+                       f":attack={duck.get('attack', 80)}:release={duck.get('release', 600)}:makeup=1[musd];")
             else:
-                fc += "[cam][mus]amix=inputs=2:normalize=0:duration=first[mix];"
+                fc += "[mus]anull[musd];"
+            fc += ("[cam]asplit=2[cam1][camo];[musd]asplit=2[musd1][muso];"
+                   "[cam1][musd1]amix=inputs=2:normalize=0:duration=first[mix];")
         else:
             fc += "[0:a]anull[mix];"
         fc += f"[mix]afade=t=in:d={fade / 2},afade=t=out:st={max(0, total - fade)}:d={fade}[am]"
         # The audio is mixed in its own pass: in one graph with the video encode, ffmpeg 9 starved the looped
         # music input behind a slow video chain and wrote seconds of digital silence under a card.
         mix_wav = tmp / "mix.wav"
-        ffmpeg([*inputs, "-filter_complex", fc, "-map", "[am]", "-t", f"{total}", "-c:a", "pcm_s16le", str(mix_wav)])
+        stems = ["-map", "[camo]", "-t", f"{total}", "-c:a", "pcm_s16le", str(tmp / "cam.wav"),
+                 "-map", "[muso]", "-t", f"{total}", "-c:a", "pcm_s16le", str(tmp / "bed.wav")] if music else []
+        ffmpeg([*inputs, "-filter_complex", fc, "-map", "[am]", "-t", f"{total}", "-c:a", "pcm_s16le", str(mix_wav), *stems])
+        bed = bed_levels(tmp / "cam.wav", tmp / "bed.wav") if music else None
         mixed = tmp / "mixed.mov"
         ffmpeg(["-i", str(joined), "-i", str(mix_wav), "-filter_complex",
                 f"[0:v]fade=t=in:d={fade},fade=t=out:st={max(0, total - fade)}:d={fade}[v]",
@@ -1189,7 +1239,8 @@ def cmd_render(args) -> None:
               "edit_list": str(Path(args.edit).resolve()), "edit_sha256": sha256(Path(args.edit)),
               "output": str(final), "draft": args.draft, "size": [w, h], "fps": fps, "loudness_target": target,
               "loudnorm_first_pass": meas, "sources": sorted({s["src"] for s in e["shots"]}),
-              "music": [{k: m.get(k) for k in ("file", "title", "artist", "licence", "credit")} for m in music]}
+              "music": [{k: m.get(k) for k in ("file", "title", "artist", "licence", "credit")} for m in music],
+              "music_bed": bed}
     final.with_suffix(".recipe.json").write_text(json.dumps(recipe, indent=2))
     print(f"rendered {final} ({fmt_t(media_info(final)['duration'])})")
 
@@ -1381,6 +1432,122 @@ def shake_problems(e: dict, video: Path, fps: float, dur: float) -> tuple[list[s
     return fails, per
 
 
+LEVEL_LIMIT_DEG = 2.0
+TILT = Path(__file__).with_name("tilt.py")
+INSTA_RE = re.compile(r"^VID_\d{8}_\d{6}_\d{2}_\d{3}\.mp4$", re.I)
+
+
+def turn_cw(info: dict, view: dict) -> int:
+    """Clockwise quarter turns from the stored frame to what the filters see: the file's display matrix, then view.rotate."""
+    return (360 - int(info.get("rotation", 0)) + int(view.get("rotate", 0))) % 360
+
+
+def source_tilts(src: str, turn: int, windows: list[tuple[float, float]]) -> list[dict | None] | None:
+    """Picture tilt per source window from the camera's own gravity (tilt.py), or None when the file has no accelerometer."""
+    if not shutil.which("uv"):
+        die("the level check needs uv (it runs tilt.py with telemetry-parser)")
+    p = subprocess.run(["uv", "run", "--no-project", "--with", "telemetry-parser", "--with", "numpy", "python3", str(TILT),
+                        str(Path(src).resolve()), str(turn), *(f"{a}:{b}" for a, b in windows)],
+                       capture_output=True, cwd=TILT.parent)
+    if p.returncode != 0:
+        return None
+    out = json.loads(p.stdout.decode().strip().splitlines()[-1])
+    return None if all(x is None for x in out) else out
+
+
+def level_zoom(roll: float, w: int, h: int) -> float:
+    """Extra zoom a crop-mode roll needs so the corners stay filled (as view_filter)."""
+    r = math.radians(abs(roll))
+    return math.cos(r) + math.sin(r) * max(w / h, h / w)
+
+
+def kept_source_px(info: dict, view: dict, lens, w: int, h: int) -> int:
+    """Source pixels across the output width once lens crop, roll and zoom are applied (flat, crop mode)."""
+    iw, ih = info["width"], info["height"]
+    if int(view.get("rotate", 0)) % 180:
+        iw, ih = ih, iw
+    z = float(view.get("zoom", 1.0)) * level_zoom(float(view.get("roll", 0)), w, h)
+    z *= float((LENS[lens] if isinstance(lens, str) else lens)["crop"]) if lens else 1.0
+    return int(w / max(w * z / iw, h * z / ih))
+
+
+def min_kept_px(src_w: int) -> int:
+    """A 4K source keeps at least 1920 px across; a smaller one may be zoomed at most 1.08."""
+    return 1920 if src_w >= 3840 else int(src_w / 1.08)
+
+
+def level_problems(e: dict) -> list[str]:
+    """Flat shots: the tilt measured from the camera's gravity (`vlog.py level`), less the shot's roll, within 2 degrees,
+    and the levelled window still keeps enough source pixels. An Insta360 flat clip with no measurement fails."""
+    out = []
+    for i, a, b in shot_spans(e):
+        s = e["shots"][i - 1]
+        if s.get("still") or s.get("projection") in ("dfisheye", "insv") or str(s["src"]).lower().endswith(".insv"):
+            continue
+        if "tilt_deg" not in s:
+            if INSTA_RE.match(Path(s["src"]).name):
+                out.append(f"shot {i} ({a:.1f}-{b:.1f}s) level not measured: run `vlog.py level` on the edit list")
+            continue
+        if s["tilt_deg"] is None:
+            continue
+        left = float(s["tilt_deg"]) + float((s.get("view") or {}).get("roll", 0))
+        if abs(left) >= LEVEL_LIMIT_DEG:
+            out.append(f"shot {i} ({a:.1f}-{b:.1f}s) leans {left:+.1f} degrees (source tilt {float(s['tilt_deg']):+.1f}): "
+                       f"set view.roll to {-float(s['tilt_deg']):+.1f} (`vlog.py level --apply`), or cut the shot")
+        kept, need = s.get("kept_px"), s.get("kept_min_px")
+        if kept and need and kept < need:
+            out.append(f"shot {i} ({a:.1f}-{b:.1f}s) keeps {kept} source px across once levelled, under {need}: "
+                       "widen it, re-aim, or cut the shot")
+    return out
+
+
+def cmd_level(args) -> None:
+    p = Path(args.edit)
+    e, _ = load_edit(args.edit, writing=False)
+    w, h = e.get("size", [1920, 1080])
+    lens_default = e.get("lens")
+    for i, a, b in shot_spans(e):
+        s = e["shots"][i - 1]
+        if s.get("still"):
+            continue
+        info = media_info(s["src"])
+        if (s.get("projection") or projection_of(info, s["src"])) != "flat":
+            print(f"shot {i}: 360, level it with view.roll by eye")
+            continue
+        view = s.setdefault("view", {})
+        got = source_tilts(s["src"], turn_cw(info, view), [(float(s["in"]), float(s["out"]))])
+        tilt = got[0]["mean"] if got and got[0] else None
+        s["tilt_deg"] = tilt
+        if tilt is None:
+            print(f"shot {i}: no gravity in {Path(s['src']).name}, judge the level by eye")
+            continue
+        if args.apply and not is_portrait(info, view):
+            view["roll"] = round(-tilt, 1)
+        lens = s.get("lens", lens_default)
+        if not is_portrait(info, view):
+            s["kept_px"] = kept_source_px(info, view, lens, w, h)
+            s["kept_min_px"] = min_kept_px(max(info["width"], info["height"]) if int(view.get("rotate", 0)) % 180 else info["width"])
+        print(f"shot {i}: tilt {tilt:+.1f}, roll {float(view.get('roll', 0)):+.1f}"
+              + (f", keeps {s['kept_px']} px (min {s['kept_min_px']})" if "kept_px" in s else ""))
+    p.write_text(json.dumps(e, indent=1, ensure_ascii=False) + "\n")
+    probs = level_problems(e)
+    for f in probs:
+        print(f"FAIL {f}")
+    sys.exit(1 if probs else 0)
+
+
+QA_SCORE_RE = re.compile(r"\b(\d{1,2}(?:\.\d)?)\s*/\s*10\b")
+QA_PASS = 9.0
+
+
+def qa_score(path: Path) -> float | None:
+    """The first 'N/10' in the reviewer's <stem>.qa.md, or None when there is none."""
+    if not path.is_file():
+        return None
+    m = QA_SCORE_RE.search(path.read_text())
+    return float(m[1]) if m else None
+
+
 def cmd_verify(args) -> None:
     need_pillow()
     from PIL import Image
@@ -1391,7 +1558,8 @@ def cmd_verify(args) -> None:
     w, h = e.get("size", [1920, 1080])
     lo, hi = e.get("length_s", [180, 360])
     use_style(e)
-    fails += fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + hold_problems(e)
+    fails += (fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + hold_problems(e)
+              + level_problems(e))
     pj = outdir / f"{stem}.people.json"
     prep = json.loads(pj.read_text()) if pj.is_file() else None
     if prep and prep.get("edit_sha256") != sha256(Path(args.edit)):
@@ -1435,8 +1603,11 @@ def cmd_verify(args) -> None:
             fails.append(f"thumbnail is {im.format} {im.size}, expected JPEG 1280x720")
         if thumb.stat().st_size >= THUMB_MAX_BYTES:
             fails.append("thumbnail is 2 MB or more")
-    if not video.with_suffix(".recipe.json").is_file():
+    recipe_p = video.with_suffix(".recipe.json")
+    if not recipe_p.is_file():
         fails.append("no recipe .json beside the render")
+    elif e.get("music"):
+        fails += bed_problems(json.loads(recipe_p.read_text()))
     if not e.get("music") and e.get("music") is not False:
         fails.append("no music bed: add an Audio Library track (or set \"music\": false on purpose)")
     for m in e.get("music") or []:
@@ -1455,10 +1626,15 @@ def cmd_verify(args) -> None:
               for r in snd["flagged_unmuted"]]
     if not (outdir / f"{stem}.sound.md").is_file():
         fails.append(f"no {stem}.sound.md: run `vlog.py sound` and read every audible line")
+    qa = qa_score(outdir / f"{stem}.qa.md")
+    if qa is None:
+        notes.append(f"no reviewer score yet ({stem}.qa.md): nothing uploads before it scores {QA_PASS:g}/10 or more")
+    elif qa < QA_PASS:
+        fails.append(f"the reviewer scored it {qa:g}/10 ({stem}.qa.md): nothing uploads under {QA_PASS:g}; fix its misses")
     sheet = outdir / f"{stem}.sheet.jpg"
     cmd_sheet(argparse.Namespace(video=str(video), out=str(sheet), every=max(2.0, info["duration"] / 24)))
     report = {"video": str(video), "duration": round(info["duration"], 2), "loudness_lufs": li, "true_peak_db": tpk,
-              "shake": shake, "fails": fails, "notes": notes, "sheet": str(sheet)}
+              "shake": shake, "qa_score": qa, "fails": fails, "notes": notes, "sheet": str(sheet)}
     (outdir / f"{stem}.verify.json").write_text(json.dumps(report, indent=2))
     for f in fails:
         print(f"FAIL {f}")
@@ -1668,6 +1844,10 @@ def main() -> None:
     p.add_argument("clips", nargs="+")
     p.add_argument("--every", type=float, default=1.0)
     p.set_defaults(fn=cmd_find_people)
+    p = sub.add_parser("level", help="measure each flat shot's tilt from the camera's gravity into the edit list")
+    p.add_argument("edit")
+    p.add_argument("--apply", action="store_true", help="set view.roll to level each measured landscape shot")
+    p.set_defaults(fn=cmd_level)
     p = sub.add_parser("sheet", help="contact sheet of any video")
     p.add_argument("video")
     p.add_argument("--out", required=True)

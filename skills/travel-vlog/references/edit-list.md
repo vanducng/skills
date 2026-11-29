@@ -58,6 +58,7 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `shots[].holder`, `thumbnail.holder` | `true` when the camera holder's face is in the frame (a 360 selfie view, a turned-around flat clip). `verify` and `render` fail when tagged shots run over 4 s in a row (`holder_stretch_s`), over `holder_max_s` in all (default 10 % of the length, at least 4 s), or the thumbnail is tagged. |
 | `length_s` | Allowed length in seconds for `verify`; default `[180, 360]`. |
 | `min_hold_s` | The shortest shot `verify` accepts; default and minimum 3. Raise it for a calmer film. `verify` also measures each shot's shake (the fastest frame corner after a 0.5 s high-pass, roll included) and fails 9 px RMS or more; `verify.json` lists every shot's number under `shake`. |
+| `shots[].tilt_deg`, `kept_px`, `kept_min_px` | Written by `vlog.py level`: the source's tilt from the camera's own gravity (`null` when the file has none), and the source pixels a levelled landscape window keeps across (at least 1920 from 4K, at most a 1.08 zoom from 1080). `verify` fails a flat shot whose `tilt_deg + view.roll` is 2° or more, one under its `kept_min_px`, and an Insta360 flat clip with no `tilt_deg`. `level --apply` sets `view.roll = -tilt_deg`. |
 | `shots[].hook` | Big centred words over the first seconds of the shot. Use on shot 1. |
 | `shots[].title` | Lower-left place and time; `at` and `hold` in seconds. |
 | `shots[].audio` | Camera sound gain, 0 to mute. |
@@ -67,4 +68,5 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `shots[].blur` | Boxes as fractions of the frame, blurred for the whole shot. Prefer cutting the shot. |
 | `music[]` | `at` is where it starts in the video, `from` where in the track, `length` how long (default to the end). Several entries mix. `licence` and `credit` are required by `verify`. |
 | `duck` | Sidechain from the camera sound's speech band; `false` turns it off. |
+| `music[].gain_db` | The bed's level before ducking (default -14). `render` measures how far the ducked bed sits under the camera sound (`music_bed` in the recipe: the median gap where the camera is audible, and where it is loudest); `verify` fails a bed less than about 10 dB under the camera or 18 dB under voices (2 dB slack). Gaps and cards, where the bed may rise, are left out. |
 | `thumbnail` | `src` and `t` pick the frame; `view` as for a shot; `lines` overrides how the words break; `colors` per line; `y` the top of the first line (share of the height); `width` the most a line may span (share of the width, default 0.5, so the face side stays clear). |
