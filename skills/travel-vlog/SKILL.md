@@ -47,6 +47,8 @@ python3 $V thumb  WORK/tw26-d01-01-arrival.json
 python3 $V verify WORK/tw26-d01-01-arrival.json           # exit 0 = ready to upload
 ```
 
+Asked whether a render is ready, run `verify` on it and answer from its FAIL lines: stills cannot show shake, and `verify` measures every shot (its `shake` numbers are in `<stem>.verify.json`). It writes only reports beside the render.
+
 `--clock-offset-hours` is local time minus the camera clock. Edit list fields: [references/edit-list.md](references/edit-list.md). 360 views (yaw, pitch, fov, pans, tiny planet) and the X5 file layout: [references/insta360-360.md](references/insta360-360.md).
 
 ## Upload

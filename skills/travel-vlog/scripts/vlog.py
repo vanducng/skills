@@ -1332,21 +1332,20 @@ def hold_problems(e: dict) -> list[str]:
             for i, a, b in shot_spans(e) if b - a < floor - 0.05]
 
 
+SHAKE = Path(__file__).with_name("shake.py")
+SHAKE_W = 960
+
+
 def motion_rows(video: Path) -> list[tuple[float, float, float]]:
-    """Frame-to-frame translation (x, y in 426-wide pixels) and roll (radians), from ffmpeg deshake's motion log."""
-    with tempfile.TemporaryDirectory() as td:
-        log = Path(td) / "motion.log"
-        ffmpeg(["-i", str(video), "-an", "-vf", "scale=426:240,deshake=rx=32:ry=32:blocksize=8:contrast=30:search=less:"
-                f"filename={log}", "-f", "null", "-"])
-        rows = []
-        for line in log.read_text().splitlines():
-            try:
-                v = [float(x) for x in line.split(",")]
-            except ValueError:
-                continue
-            if len(v) >= 9:
-                rows.append((v[0], v[3], v[6]))
-    return rows
+    """Frame-to-frame camera motion: x, y in 960-wide pixels and roll in radians (shake.py, a RANSAC fit of the
+    background, so people moving through the frame do not count)."""
+    if not shutil.which("uv"):
+        die("the shake check needs uv (it runs shake.py with numpy and opencv)")
+    p = subprocess.run(["uv", "run", "--no-project", "--with", "numpy", "--with", "opencv-python-headless", "python3",
+                        str(SHAKE), str(Path(video).resolve())], capture_output=True, cwd=SHAKE.parent)
+    if p.returncode != 0:
+        die(f"shake.py failed ({p.returncode}): {p.stderr.decode(errors='replace').strip()[-800:]}")
+    return [tuple(float(x) for x in line.split()) for line in p.stdout.decode().splitlines() if line.strip()]
 
 
 def moving_mean(xs: list[float], win: int) -> list[float]:
@@ -1362,7 +1361,7 @@ def corner_shake(rows: list[tuple[float, float, float]], fps: float) -> float | 
     win = max(3, int(round(fps / 2)) | 1)
     cols = list(zip(*rows))
     tx, ty, ang = ([v - m for v, m in zip(c, moving_mean(list(c), win))] for c in cols)
-    k = 1920 / 426
+    k = 1920 / SHAKE_W
     mags = [max(math.hypot(x * k - a * cy, y * k + a * cx) for cx in (-960, 960) for cy in (-540, 540))
             for x, y, a in zip(tx, ty, ang)]
     return math.sqrt(sum(m * m for m in mags) / len(mags))

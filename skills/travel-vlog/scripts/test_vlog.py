@@ -230,12 +230,12 @@ class Steady(unittest.TestCase):
     def test_corner_shake_ignores_a_smooth_pan_and_counts_roll(self):
         pan = [(0.5, 0.0, 0.0)] * 50
         self.assertLess(vlog.corner_shake(pan, 25), 0.5)
-        jitter = [((-1) ** i * 3.0, 0.0, 0.0) for i in range(50)]
+        jitter = [((-1) ** i * 6.0, 0.0, 0.0) for i in range(50)]
         self.assertGreater(vlog.corner_shake(jitter, 25), vlog.SHAKE_LIMIT_PX)
         roll = [(0.0, 0.0, (-1) ** i * 0.015) for i in range(50)]
         self.assertGreater(vlog.corner_shake(roll, 25), vlog.SHAKE_LIMIT_PX)
 
-    @needs_ffmpeg
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("uv"), "needs ffmpeg and uv")
     def test_shake_fails_a_jittered_clip_and_passes_a_steady_one(self):
         with tempfile.TemporaryDirectory() as td:
             base, clips = Path(td) / "base.png", {}
