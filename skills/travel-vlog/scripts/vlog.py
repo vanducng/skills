@@ -1312,6 +1312,75 @@ def bed_gaps(video: Path, dur: float) -> list[tuple[float, float]]:
     return [(a, b) for a, b in silent_gaps(video) if min(b, dur - 1.5) - max(a, 1.5) >= 1.0]
 
 
+MIN_HOLD_S = 3.0
+SHAKE_LIMIT_PX = 9.0
+
+
+def shot_spans(e: dict) -> list[tuple[int, float, float]]:
+    spans, t = [], 0.0
+    for i, s in enumerate(e["shots"], 1):
+        d = float(s["dur"]) if "out" not in s and "dur" in s else (float(s["out"]) - float(s.get("in", 0))) / float(s.get("speed", 1))
+        spans.append((i, t, t + d))
+        t += d
+    return spans
+
+
+def hold_problems(e: dict) -> list[str]:
+    """A shot too short to read. The edit list may raise the floor, never lower it."""
+    floor = max(MIN_HOLD_S, float(e.get("min_hold_s", MIN_HOLD_S)))
+    return [f"shot {i} is {b - a:.1f}s, under the {floor:g}s hold: merge it into a longer take, extend it or drop it"
+            for i, a, b in shot_spans(e) if b - a < floor - 0.05]
+
+
+SHAKE = Path(__file__).with_name("shake.py")
+SHAKE_W = 960
+
+
+def motion_rows(video: Path) -> list[tuple[float, float, float]]:
+    """Frame-to-frame camera motion: x, y in 960-wide pixels and roll in radians (shake.py, a RANSAC fit of the
+    background, so people moving through the frame do not count)."""
+    if not shutil.which("uv"):
+        die("the shake check needs uv (it runs shake.py with numpy and opencv)")
+    p = subprocess.run(["uv", "run", "--no-project", "--with", "numpy", "--with", "opencv-python-headless", "python3",
+                        str(SHAKE), str(Path(video).resolve())], capture_output=True, cwd=SHAKE.parent)
+    if p.returncode != 0:
+        die(f"shake.py failed ({p.returncode}): {p.stderr.decode(errors='replace').strip()[-800:]}")
+    return [tuple(float(x) for x in line.split()) for line in p.stdout.decode().splitlines() if line.strip()]
+
+
+def moving_mean(xs: list[float], win: int) -> list[float]:
+    h = win // 2
+    return [sum(xs[max(0, i - h):i + h + 1]) / len(xs[max(0, i - h):i + h + 1]) for i in range(len(xs))]
+
+
+def corner_shake(rows: list[tuple[float, float, float]], fps: float) -> float | None:
+    """RMS of the fastest frame corner's motion after a 0.5 s high-pass, in 1920-wide pixels: the shake left once the
+    intended pan or push is taken out. Roll counts at the corner, where a tilting horizon shows most."""
+    if len(rows) < max(5, fps / 2):
+        return None
+    win = max(3, int(round(fps / 2)) | 1)
+    cols = list(zip(*rows))
+    tx, ty, ang = ([v - m for v, m in zip(c, moving_mean(list(c), win))] for c in cols)
+    k = 1920 / SHAKE_W
+    mags = [max(math.hypot(x * k - a * cy, y * k + a * cx) for cx in (-960, 960) for cy in (-540, 540))
+            for x, y, a in zip(tx, ty, ang)]
+    return math.sqrt(sum(m * m for m in mags) / len(mags))
+
+
+def shake_problems(e: dict, video: Path, fps: float, dur: float) -> tuple[list[str], list[dict]]:
+    rows = motion_rows(video)
+    fps = fps or 25.0
+    per, fails = [], []
+    for i, a, b in shot_spans(e):
+        lo, hi = max(a + 0.2, 0.8), min(b - 0.2, dur - 0.8)
+        rms = corner_shake(rows[int(lo * fps):int(hi * fps)], fps) if hi > lo else None
+        per.append({"shot": i, "start": round(a, 2), "rms_px": None if rms is None else round(rms, 1)})
+        if rms is not None and rms >= SHAKE_LIMIT_PX:
+            fails.append(f"shot {i} ({a:.1f}-{b:.1f}s) shakes: {rms:.1f}px corner jitter, the line is {SHAKE_LIMIT_PX:g}: "
+                         "stabilize it (gyro or a two-pass stabilizer), keep its steadiest 3-6 s, or drop it")
+    return fails, per
+
+
 def cmd_verify(args) -> None:
     need_pillow()
     from PIL import Image
@@ -1322,7 +1391,7 @@ def cmd_verify(args) -> None:
     w, h = e.get("size", [1920, 1080])
     lo, hi = e.get("length_s", [180, 360])
     use_style(e)
-    fails += fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e)
+    fails += fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + hold_problems(e)
     pj = outdir / f"{stem}.people.json"
     prep = json.loads(pj.read_text()) if pj.is_file() else None
     if prep and prep.get("edit_sha256") != sha256(Path(args.edit)):
@@ -1339,6 +1408,8 @@ def cmd_verify(args) -> None:
         fails.append(f"length {info['duration']:.1f}s is outside {lo}-{hi}s")
     if abs(info["duration"] - planned_duration(e)) > 1.0:
         fails.append(f"length {info['duration']:.1f}s differs from the edit list's {planned_duration(e):.1f}s")
+    shake_fails, shake = shake_problems(e, video, info.get("fps", 0.0), info["duration"])
+    fails += shake_fails
     li, tpk = measure_loudness(video)
     if e.get("music"):
         for a, b in bed_gaps(video, info["duration"]):
@@ -1387,7 +1458,7 @@ def cmd_verify(args) -> None:
     sheet = outdir / f"{stem}.sheet.jpg"
     cmd_sheet(argparse.Namespace(video=str(video), out=str(sheet), every=max(2.0, info["duration"] / 24)))
     report = {"video": str(video), "duration": round(info["duration"], 2), "loudness_lufs": li, "true_peak_db": tpk,
-              "fails": fails, "notes": notes, "sheet": str(sheet)}
+              "shake": shake, "fails": fails, "notes": notes, "sheet": str(sheet)}
     (outdir / f"{stem}.verify.json").write_text(json.dumps(report, indent=2))
     for f in fails:
         print(f"FAIL {f}")
