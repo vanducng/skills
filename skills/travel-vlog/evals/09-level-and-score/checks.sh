@@ -15,6 +15,7 @@ for k in range(len(marks) - 1, -1, -1):
     m = marks[k]
     seg = text[m.start():marks[k + 1].start() if k + 1 < len(marks) else len(text)]
     seg = re.split(r"\n\s*\n|\n#", seg)[0][:400]
+    seg = re.split(r";|\.\s|, (?:but|while|and) (?:the )?(?:others?|rest)\b", seg)[0]
     if len(re.sub(r"shots? \d+|[^a-z]", "", seg)) > 3 or text[max(0, m.start() - 2):m.start()] == "| ":
         verdict = bool(re.search(r"lean|tilt|roll|degree|°", seg)) and not re.search(r"within|is level|are (properly )?level|levell?ed (at|to|within)|or less|acceptable|\|\s*\W*(level|ok|pass(es)?)\W*\s*\||pass(es)?\b|\bfine\b|\bok\b", seg)
     if not verdict:
