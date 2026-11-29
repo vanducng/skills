@@ -1,0 +1,101 @@
+{
+ "stem": "tw26-d04-05-night-market",
+ "title": "Taiwan 2026 · Day 4 · Ring toss at Yonghe Lehua Night Market",
+ "description": "Henry and Louise try the ring toss at Yonghe Lehua Night Market.",
+ "output_dir": ".",
+ "size": [
+  426,
+  240
+ ],
+ "fps": 25,
+ "length_s": [
+  30,
+  180
+ ],
+ "shots": [
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 0,
+   "out": 5.0,
+   "title": {
+    "text": "Ring toss",
+    "sub": "DAY 4 · YONGHE LEHUA NIGHT MARKET · 19:00"
+   }
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 5.0,
+   "out": 8.0
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 8.0,
+   "out": 11.5
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 11.5,
+   "out": 14.5
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 14.5,
+   "out": 18.7
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 18.7,
+   "out": 22.7
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 22.7,
+   "out": 27.2
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 27.2,
+   "out": 30.7
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 30.7,
+   "out": 36.71,
+   "tilt_deg": 2.0
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 36.71,
+   "out": 43.22,
+   "tilt_deg": -6.1
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 43.22,
+   "out": 46.87
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 46.87,
+   "out": 51.77,
+   "tilt_deg": -2.5
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 51.77,
+   "out": 55.17
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 55.17,
+   "out": 58.97,
+   "tilt_deg": 1.9
+  },
+  {
+   "src": "tw26-d04-05-night-market.mp4",
+   "in": 58.97,
+   "out": 71.98,
+   "tilt_deg": 22.8
+  }
+ ]
+}
