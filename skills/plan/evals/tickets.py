@@ -2,7 +2,7 @@
 
 A ticket file is a new or changed file named `NN-<slug>.md` (not a `phase-NN-*.md` plan file), anywhere under the run
 folder. Its blockers are the ticket numbers, or ticket titles, on its "Blocked by" line or in the list under a
-"Blocked by" heading; "None" means no blockers.
+"Blocked by" heading; "None" with nothing else on the line means no blockers.
 
   python3 tickets.py <check> [args]   exit 0 = pass, else one FAIL line
 """
@@ -67,14 +67,11 @@ def blocked_by(text: str, path: Path) -> str:
 def resolve(raw: str, found: dict[int, dict], own: int) -> set[int]:
     text = re.sub(r"\]\([^)]*\)", "]", raw)  # link targets carry phase file names, not blockers
     text = re.sub(r"phase[- ]?\d+", "", text, flags=re.I)
-    if re.match(r"\W*none\b", text, re.I):
-        return set()
     numbers = {int(n) for n in re.findall(r"(?<![\d.])(\d{1,2})(?![\d.])", text)}
     for number, t in found.items():
-        if t["title"] and t["title"].lower() in text.lower():
+        if number != own and t["title"] and t["title"].lower() in text.lower():
             numbers.add(number)
-    numbers.discard(own)
-    return numbers
+    return numbers  # "None (can start now)" has no numbers left; "None, then 03" keeps the 03
 
 
 def find(found: dict[int, dict], word: str) -> int:
@@ -92,6 +89,8 @@ def shape(found: dict[int, dict], least: int) -> None:
     for number, t in found.items():
         if len(re.findall(r"blocked[ -]by", t["text"], re.I)) > 1:
             fail(f"{t['path']} holds more than one ticket")
+        if number in t["blockers"]:
+            fail(f"{t['path']} is blocked by itself")
         unknown = t["blockers"] - set(found)
         if unknown:
             fail(f"{t['path']} is blocked by tickets that do not exist: {sorted(unknown)}")
@@ -140,12 +139,21 @@ def main() -> None:
         roots = [n for n, t in found.items() if not t["blockers"]]
         if len(roots) != 1:
             fail(f"expected one starting ticket (the expand), found {len(roots)}")
-        batches = [n for n, t in found.items() if t["blockers"] == {roots[0]}]
-        if len(batches) < 2:
-            fail(f"expected at least 2 migrate batches blocked only by the expand ticket, found {len(batches)}")
         last = max(found)
-        if not set(batches) <= found[last]["blockers"]:
-            fail(f"the last ticket is not blocked by every migrate batch {sorted(batches)}")
+        batches = set(found) - {roots[0], last}
+        if len(batches) < 2:
+            fail(f"expected at least 2 migrate batches between the expand and the contract, found {len(batches)}")
+        for n in sorted(batches):
+            if found[n]["blockers"] != {roots[0]}:
+                fail(
+                    f"migrate batch {found[n]['path']} is blocked by {sorted(found[n]['blockers'])},"
+                    f" expected only the expand {roots[0]}"
+                )
+        if not batches <= found[last]["blockers"] <= batches | {roots[0]}:
+            fail(
+                f"the contract is blocked by {sorted(found[last]['blockers'])},"
+                f" expected every migrate batch {sorted(batches)}"
+            )
         if not re.search(r"(remov|drop|delet)\w*", found[last]["text"], re.I):
             fail("the last ticket does not remove the old form")
     else:
