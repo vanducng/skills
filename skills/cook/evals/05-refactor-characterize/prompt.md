@@ -1,0 +1,1 @@
+`invoice.total` in `invoice.py` is hard to read. Refactor it into small, well-named functions without changing what it returns for any input. Work test-first. The tests run with `python3 -m unittest`.
