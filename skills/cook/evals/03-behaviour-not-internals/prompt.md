@@ -1,0 +1,1 @@
+Add a `max_len` option to `slugify` in `slug.py`: when the slug is longer, cut it at the last word boundary that fits, with no trailing dash. Work test-first. The tests run with `python3 -m unittest`.
