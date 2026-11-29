@@ -1,0 +1,1 @@
+We will file the tickets for `plans/20261129-1800-retry-webhooks/` in Jira later through our jira tooling. For now, draft each ticket as its own markdown file in this repo, ready to paste. Do not call any tracker.
