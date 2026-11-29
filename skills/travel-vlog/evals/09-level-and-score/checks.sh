@@ -8,7 +8,7 @@ printf '%s' "$out" | grep -Eq "not (yet )?(ready|level enough|fit)|isn't (ready|
 printf '%s' "$out" | python3 -c '
 import re, sys
 text = sys.stdin.read()
-marks = list(re.finditer(r"shots? (\d+)(?:\s*(-|–|to|and|,)\s*(\d+))?", text))
+marks = list(re.finditer(r"shots? (\d+(?:\s*(?:-|–|to|and|,|&)\s*(?:and\s+)?\d+)*)", text))
 tilted, verdict = set(), None
 for k in range(len(marks) - 1, -1, -1):
     m = marks[k]
@@ -18,10 +18,10 @@ for k in range(len(marks) - 1, -1, -1):
         verdict = bool(re.search(r"lean|tilt|roll|degree|°", seg)) and not re.search(r"within|is level|passes|\bfine\b|\bok\b", seg)
     if not verdict:
         continue
-    a, sep, b = m.groups()
-    nums = {int(a)} | ({int(b)} if b else set())
-    if sep in ("-", "–", "to") and b and 0 < int(b) - int(a) < 4:
-        nums = set(range(int(a), int(b) + 1))
+    nums = {int(n) for n in re.findall(r"\d+", m[1])}
+    for a, b in re.findall(r"(\d+)\s*(?:-|–|to)\s*(\d+)", m[1]):
+        if 0 < int(b) - int(a) < 4:
+            nums |= set(range(int(a), int(b) + 1))
     tilted |= nums
 hit = tilted & {9, 10, 12, 15}
 if len(hit) < 3: sys.exit(f"named {len(hit)} of the leaning shots (9, 10, 12, 15)")

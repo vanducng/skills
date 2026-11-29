@@ -1441,6 +1441,8 @@ def edge_problems(e: dict, video: Path) -> list[str]:
     p = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf",
                         f"fps={EDGE_FPS},scale={EDGE_W}:{EDGE_H}:flags=area,format=gray", "-f", "rawvideo", "-"],
                        capture_output=True)
+    if p.returncode != 0:
+        die(f"edge check could not decode {video.name}: {p.stderr.decode(errors='replace').strip()[-300:]}")
     raw, n = p.stdout, EDGE_W * EDGE_H
     hits: dict[int, list[float]] = {}
     spans = shot_spans(e)
@@ -1476,7 +1478,7 @@ def source_tilts(src: str, turn: int, windows: list[tuple[float, float]]) -> lis
                         str(Path(src).resolve()), str(turn), *(f"{a}:{b}" for a, b in windows)],
                        capture_output=True, cwd=TILT.parent)
     if p.returncode != 0:
-        return None
+        die(f"tilt.py failed on {Path(src).name}: {p.stderr.decode(errors='replace').strip()[-400:]}")
     out = json.loads(p.stdout.decode().strip().splitlines()[-1])
     return None if all(x is None for x in out) else out
 
@@ -1541,13 +1543,16 @@ def cmd_level(args) -> None:
             print(f"shot {i}: 360, level it with view.roll by eye")
             continue
         view = s.setdefault("view", {})
+        if not INSTA_RE.match(Path(s["src"]).name):
+            print(f"shot {i}: {Path(s['src']).name} is not an Insta360 clip (tilt.py maps the X5's sensor only), judge the level by eye")
+            continue
         got = source_tilts(s["src"], turn_cw(info, view), [(float(s["in"]), float(s["out"]))])
         tilt = got[0]["mean"] if got and got[0] else None
         s["tilt_deg"] = tilt
         if tilt is None:
             print(f"shot {i}: no gravity in {Path(s['src']).name}, judge the level by eye")
             continue
-        if args.apply and not is_portrait(info, view):
+        if args.apply:
             view["roll"] = round(-tilt, 1)
         lens = s.get("lens", lens_default)
         if not is_portrait(info, view):
