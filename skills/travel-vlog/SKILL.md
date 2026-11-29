@@ -26,7 +26,8 @@ A day of footage becomes short videos, one topic each. `scripts/vlog.py` runs th
 11. **Sound.** Camera sound stays over a ducked music bed, about -14 LUFS. Music: unclaimed instrumental unless the owner accepts claims. Licence and credit in the edit list, title in the description.
 12. **Privacy, picture.** Cut or `blur` any card, receipt, booking, passport, address, screen, live location or person who has not agreed, and keep it out of the title and description.
 13. **Privacy, sound.** `transcribe` every clip, run `sound` on each edit list and read every audible line, listening to the ones marked doubtful (`LISTEN`: Whisper invents words over music and water). `mute` or cut passwords, money, booking or passport numbers, the hotel or an address, names of people who have not agreed (`private_names`), calls, private or tense moments, strangers close to the mic. When unsure, cut.
-14. **Verify pixels.** `verify` must print `ok`; then open `<stem>.sheet.jpg` and the thumbnail.
+14. **Steady and calm.** Stabilize before you aim (360: the camera's gyro with horizon lock; flat: gyro or a two-pass stabilizer with a modest crop) or leave the shot out; then hold it long enough to read. `verify` fails a shot whose fastest frame corner still moves 9 px RMS or more (1920 wide, after a 0.5 s high-pass, roll included) and any shot under 3 s; `min_hold_s` in the edit list may raise the floor, never lower it. A shaky shot keeps its steadiest 3 to 6 s or goes.
+15. **Verify pixels.** `verify` must print `ok`; then open `<stem>.sheet.jpg` and the thumbnail.
 
 ## Workflow
 
@@ -45,6 +46,8 @@ python3 $V render WORK/tw26-d01-01-arrival.json --draft   # quick look, then wit
 python3 $V thumb  WORK/tw26-d01-01-arrival.json
 python3 $V verify WORK/tw26-d01-01-arrival.json           # exit 0 = ready to upload
 ```
+
+Asked whether a render is ready, run `verify` on it and answer from its FAIL lines: stills cannot show shake, and `verify` measures every shot (its `shake` numbers are in `<stem>.verify.json`). It writes only reports beside the render.
 
 `--clock-offset-hours` is local time minus the camera clock. Edit list fields: [references/edit-list.md](references/edit-list.md). 360 views (yaw, pitch, fov, pans, tiny planet) and the X5 file layout: [references/insta360-360.md](references/insta360-360.md).
 

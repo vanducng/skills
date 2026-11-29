@@ -220,6 +220,37 @@ class ThumbLines(unittest.TestCase):
         self.assertEqual(vlog.thumb_lines(["ZHONGSHAN", "WALK"]), ["ZHONGSHAN", "WALK"])
 
 
+class Steady(unittest.TestCase):
+    def test_a_shot_under_three_seconds_fails_and_the_floor_only_rises(self):
+        e = {"shots": [{"in": 0, "out": 2.9}, {"in": 5, "out": 9}, {"still": "card.png", "dur": 3}]}
+        self.assertEqual(len(vlog.hold_problems(e)), 1)
+        self.assertEqual(len(vlog.hold_problems({**e, "min_hold_s": 2})), 1)
+        self.assertEqual(len(vlog.hold_problems({**e, "min_hold_s": 3.5})), 2)
+
+    def test_corner_shake_ignores_a_smooth_pan_and_counts_roll(self):
+        pan = [(0.5, 0.0, 0.0)] * 50
+        self.assertLess(vlog.corner_shake(pan, 25), 0.5)
+        jitter = [((-1) ** i * 6.0, 0.0, 0.0) for i in range(50)]
+        self.assertGreater(vlog.corner_shake(jitter, 25), vlog.SHAKE_LIMIT_PX)
+        roll = [(0.0, 0.0, (-1) ** i * 0.015) for i in range(50)]
+        self.assertGreater(vlog.corner_shake(roll, 25), vlog.SHAKE_LIMIT_PX)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("uv"), "needs ffmpeg and uv")
+    def test_shake_fails_a_jittered_clip_and_passes_a_steady_one(self):
+        with tempfile.TemporaryDirectory() as td:
+            base, clips = Path(td) / "base.png", {}
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=640x360:d=1,format=gray,geq=lum='random(1)*255',gblur=sigma=2",
+                            "-frames:v", "1",
+                            str(base)], check=True)
+            for name, x in (("steady", "n*0.5"), ("shaky", "20+18*sin(n*2.3)")):
+                clips[name] = Path(td) / f"{name}.mp4"
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-r", "25", "-t", "5", "-i", str(base),
+                                "-vf", f"crop=580:326:x='{x}':y=10,scale=640:360,format=yuv420p", str(clips[name])], check=True)
+            e = {"shots": [{"in": 0, "out": 5}]}
+            self.assertEqual(vlog.shake_problems(e, clips["steady"], 25, 5)[0], [])
+            self.assertEqual(len(vlog.shake_problems(e, clips["shaky"], 25, 5)[0]), 1)
+
+
 class Picture(unittest.TestCase):
     def test_wide_360_view_is_refused(self):
         e = {"shots": [{"view": {"fov": 110}}, {"view": {"fov": 85, "fov_end": 100}}, {"view": {"type": "tiny-planet", "fov": 160}}]}
