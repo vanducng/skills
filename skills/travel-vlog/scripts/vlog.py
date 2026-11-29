@@ -1123,19 +1123,30 @@ def window_db(wav: Path, win_s: float = 0.5) -> list[float]:
     return out
 
 
-def bed_levels(cam_wav: Path, bed_wav: Path) -> dict:
-    """How far the music bed sits under the camera sound: the median gap where the camera is audible, and where it
-    is loudest (the top fifth of those windows: voices, a laugh). Gaps and silent cards, where the bed may rise, are
-    left out."""
-    cam, bed = window_db(cam_wav), window_db(bed_wav)
-    pairs = [(c, c - b) for c, b in zip(cam, bed) if c > -50]
+def bed_levels(cam_wav: Path, bed_wav: Path, speech: list[tuple[float, float]] | None = None,
+               win_s: float = 0.5) -> dict:
+    """How far the music bed sits under the camera sound: the median gap where the camera is audible, and under
+    voices. Voices are the windows the transcript marks as speech when it has any; without one, the loudest fifth of
+    the audible windows, which on flat road or crowd noise is only the noise. Gaps and silent cards, where the bed may
+    rise, are left out."""
+    cam, bed = window_db(cam_wav, win_s), window_db(bed_wav, win_s)
+    pairs = [(k, c, c - b) for k, (c, b) in enumerate(zip(cam, bed)) if c > -50]
     if not pairs:
-        return {"under_camera_db": None, "under_voices_db": None, "windows": 0}
-    gaps = sorted(g for _, g in pairs)
-    loud = sorted(pairs, reverse=True)[:max(1, len(pairs) // 5)]
-    lg = sorted(g for _, g in loud)
+        return {"under_camera_db": None, "under_voices_db": None, "windows": 0, "voices_from": None}
+    gaps = sorted(g for _, _, g in pairs)
+    said = [g for k, _, g in pairs if any(a < (k + 1) * win_s and b > k * win_s for a, b in speech or [])]
+    if said:
+        lg, src = sorted(said), "transcript"
+    else:
+        lg, src = sorted(g for _, _, g in sorted(pairs, key=lambda p: p[1], reverse=True)[:max(1, len(pairs) // 5)]), "loudest fifth"
     return {"under_camera_db": round(gaps[len(gaps) // 2], 1), "under_voices_db": round(lg[len(lg) // 2], 1),
-            "windows": len(pairs)}
+            "windows": len(pairs), "voices_from": src}
+
+
+def speech_spans(e: dict, outdir: Path) -> list[tuple[float, float]]:
+    """Output-time spans of the transcript lines that are heard: not muted, not marked doubtful."""
+    rep = sound_report(e, outdir, e.get("private_names", []))
+    return [(r["video"], r["video_end"]) for r in rep["lines"] if not r["muted"] and not r["doubtful"]]
 
 
 def bed_problems(recipe: dict) -> list[str]:
@@ -1220,7 +1231,7 @@ def cmd_render(args) -> None:
         stems = ["-map", "[camo]", "-t", f"{total}", "-c:a", "pcm_s16le", str(tmp / "cam.wav"),
                  "-map", "[muso]", "-t", f"{total}", "-c:a", "pcm_s16le", str(tmp / "bed.wav")] if music else []
         ffmpeg([*inputs, "-filter_complex", fc, "-map", "[am]", "-t", f"{total}", "-c:a", "pcm_s16le", str(mix_wav), *stems])
-        bed = bed_levels(tmp / "cam.wav", tmp / "bed.wav") if music else None
+        bed = bed_levels(tmp / "cam.wav", tmp / "bed.wav", speech_spans(e, outdir)) if music else None
         mixed = tmp / "mixed.mov"
         ffmpeg(["-i", str(joined), "-i", str(mix_wav), "-filter_complex",
                 f"[0:v]fade=t=in:d={fade},fade=t=out:st={max(0, total - fade)}:d={fade}[v]",
@@ -1504,19 +1515,46 @@ def min_kept_px(src_w: int) -> int:
     return 1920 if src_w >= 3840 else int(src_w / 1.08)
 
 
+TOOL_READ_RE = re.compile(r"\b(sensors?|gyro(scope\w*|[ -]?(data|reading|roll|rate)\w*)|gravity|acceleromet\w*|stabili[sz]\w*|stab360|hough|line[ -]?fit\w*|"
+                          r"automatic\w*|(the|our|a) (script|tool)\b)", re.I)
+
+
+def read_problems(i: int, a: float, b: float, s: dict) -> list[str]:
+    """A shot the camera's gravity cannot measure is read by a person on the rendered picture: `level_read`. A number
+    from the tool that levelled it is not a reading: that tool is what is being checked."""
+    r = s.get("level_read")
+    if isinstance(r, dict) and TOOL_READ_RE.search(str(r.get("on", ""))):
+        return [f"shot {i} ({a:.1f}-{b:.1f}s) level_read comes from a tool ({r['on']}): a person reads a true vertical on "
+                "the render; the stabiliser or line fit that levelled it is what is being checked"]
+    if not isinstance(r, dict) or not isinstance(r.get("deg"), (int, float)) or not r.get("on"):
+        return [f"shot {i} ({a:.1f}-{b:.1f}s) level not read: no gravity measures it, so read the lean of a true vertical "
+                "(a post, a door frame, a standing person) on the render at its start, middle and end and record "
+                "level_read {deg, on}; automatic line fits lock onto perspective and facades, so they do not count"]
+    if abs(float(r["deg"])) >= LEVEL_LIMIT_DEG:
+        return [f"shot {i} ({a:.1f}-{b:.1f}s) leans {float(r['deg']):+.1f} degrees, read on {r['on']}: roll it level or cut it"]
+    return []
+
+
 def level_problems(e: dict) -> list[str]:
-    """Flat shots: the tilt measured from the camera's gravity (`vlog.py level`), less the shot's roll, within 2 degrees,
-    and the levelled window still keeps enough source pixels. An Insta360 flat clip with no measurement fails."""
+    """Flat Insta360 shots: the tilt measured from the camera's gravity (`vlog.py level`), less the shot's roll, within
+    2 degrees, and the levelled window still keeps enough source pixels; an unmeasured one fails. Every other moving
+    shot (360 views, clips levelled or stabilised elsewhere, other cameras) needs a hand reading, `level_read`."""
     out = []
     for i, a, b in shot_spans(e):
         s = e["shots"][i - 1]
-        if s.get("still") or s.get("projection") in ("dfisheye", "insv") or str(s["src"]).lower().endswith(".insv"):
+        if s.get("still"):
+            continue
+        if s.get("projection") in ("dfisheye", "insv") or str(s["src"]).lower().endswith(".insv"):
+            out += read_problems(i, a, b, s)
             continue
         if "tilt_deg" not in s:
             if INSTA_RE.match(Path(s["src"]).name):
                 out.append(f"shot {i} ({a:.1f}-{b:.1f}s) level not measured: run `vlog.py level` on the edit list")
+            else:
+                out += read_problems(i, a, b, s)
             continue
         if s["tilt_deg"] is None:
+            out += read_problems(i, a, b, s)
             continue
         left = float(s["tilt_deg"]) + float((s.get("view") or {}).get("roll", 0))
         if abs(left) >= LEVEL_LIMIT_DEG:
@@ -1540,17 +1578,18 @@ def cmd_level(args) -> None:
             continue
         info = media_info(s["src"])
         if (s.get("projection") or projection_of(info, s["src"])) != "flat":
-            print(f"shot {i}: 360, level it with view.roll by eye")
+            s["tilt_deg"] = None
+            print(f"shot {i}: 360, level it with view.roll and record a hand reading in level_read")
             continue
         view = s.setdefault("view", {})
         if not INSTA_RE.match(Path(s["src"]).name):
-            print(f"shot {i}: {Path(s['src']).name} is not an Insta360 clip (tilt.py maps the X5's sensor only), judge the level by eye")
+            print(f"shot {i}: {Path(s['src']).name} is not an Insta360 clip (tilt.py maps the X5's sensor only), record a hand reading in level_read")
             continue
         got = source_tilts(s["src"], turn_cw(info, view), [(float(s["in"]), float(s["out"]))])
         tilt = got[0]["mean"] if got and got[0] else None
         s["tilt_deg"] = tilt
         if tilt is None:
-            print(f"shot {i}: no gravity in {Path(s['src']).name}, judge the level by eye")
+            print(f"shot {i}: no gravity in {Path(s['src']).name}, record a hand reading in level_read")
             continue
         if args.apply:
             view["roll"] = round(-tilt, 1)
@@ -1587,7 +1626,7 @@ def cmd_verify(args) -> None:
     video = outdir / f"{stem}.mp4"
     fails, notes = [], []
     w, h = e.get("size", [1920, 1080])
-    lo, hi = e.get("length_s", [180, 360])
+    lo, hi = e.get("length_s", [0, 360])
     use_style(e)
     fails += (fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + hold_problems(e)
               + level_problems(e))
@@ -1772,7 +1811,8 @@ def sound_report(e: dict, outdir: Path, names: list[str]) -> dict:
                     hit = (FLAG_RE.search(sg["text"]) or (name_re.search(sg["text"]) if name_re else None)
                            or (re.search(r"\b\d{4,5}\b", sg["text"]) if SECRET_WORD_RE.search(sg["text"]) else None))
                     row = {"shot": i + 1, "src": Path(s["src"]).name, "source": [sg["start"], sg["end"]],
-                           "video": round(pos + (max(sg["start"], tin) - tin) / speed, 2), "text": sg["text"],
+                           "video": round(pos + (max(sg["start"], tin) - tin) / speed, 2),
+                           "video_end": round(pos + (min(sg["end"], tout) - tin) / speed, 2), "text": sg["text"],
                            "muted": muted, "flag": hit.group(0) if hit else "", "doubtful": sg.get("doubtful", False)}
                     rows.append(row)
                     if hit and not muted and not row["doubtful"]:
