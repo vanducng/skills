@@ -250,6 +250,18 @@ class Steady(unittest.TestCase):
             self.assertEqual(vlog.shake_problems(e, clips["steady"], 25, 5)[0], [])
             self.assertEqual(len(vlog.shake_problems(e, clips["shaky"], 25, 5)[0]), 1)
 
+    @needs_ffmpeg
+    def test_a_slide_past_the_picture_fails_and_a_dark_sky_does_not(self):
+        with tempfile.TemporaryDirectory() as td:
+            sky, slid = Path(td) / "sky.mp4", Path(td) / "slid.mp4"
+            scene = "color=s=640x360:d=3,format=gray,geq=lum='if(lt(Y,90),4+random(1)*20,140)'"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", scene, "-pix_fmt", "yuv420p", str(sky)], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", scene,
+                            "-vf", "crop=640:320:0:40,pad=640:360:0:0:black", "-pix_fmt", "yuv420p", str(slid)], check=True)
+            e = {"shots": [{"in": 0, "out": 3}]}
+            self.assertEqual(vlog.edge_problems(e, sky), [])
+            self.assertEqual(len(vlog.edge_problems(e, slid)), 1)
+
 
 class Level(unittest.TestCase):
     def shot(self, **kw):

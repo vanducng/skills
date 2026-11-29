@@ -1432,6 +1432,32 @@ def shake_problems(e: dict, video: Path, fps: float, dur: float) -> tuple[list[s
     return fails, per
 
 
+EDGE_W, EDGE_H, EDGE_FPS = 96, 54, 4
+
+
+def edge_problems(e: dict, video: Path) -> list[str]:
+    """A black band at a frame edge while the middle is lit: a roll, pan or slide that ran past the picture.
+    The shake meter does not see it."""
+    p = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf",
+                        f"fps={EDGE_FPS},scale={EDGE_W}:{EDGE_H}:flags=area,format=gray", "-f", "rawvideo", "-"],
+                       capture_output=True)
+    raw, n = p.stdout, EDGE_W * EDGE_H
+    hits: dict[int, list[float]] = {}
+    spans = shot_spans(e)
+    for k in range(len(raw) // n):
+        f = raw[k * n:(k + 1) * n]
+        rows = [f[y * EDGE_W:(y + 1) * EDGE_W] for y in range(EDGE_H)]
+        cols = [bytes(f[y * EDGE_W + x] for y in range(EDGE_H)) for x in range(EDGE_W)]
+        middle = sum(sum(r) for r in rows[EDGE_H // 3:2 * EDGE_H // 3]) / (EDGE_H // 3 * EDGE_W)
+        # a fill is one flat value edge to edge; a night sky is dark but its noise and lights vary
+        if middle > 40 and any(max(a) <= 12 and max(a) - min(a) <= 1 for a in (rows[0], rows[-1], cols[0], cols[-1])):
+            t = k / EDGE_FPS
+            shot = next((i for i, a, b in spans if a <= t < b), spans[-1][0])
+            hits.setdefault(shot, []).append(t)
+    return [f"shot {i}: black at the frame edge at {', '.join(f'{t:.2f}' for t in ts[:4])}s: the view ran past the "
+            "picture (roll, pan or slide); keep the window inside the source" for i, ts in sorted(hits.items())]
+
+
 LEVEL_LIMIT_DEG = 2.0
 TILT = Path(__file__).with_name("tilt.py")
 INSTA_RE = re.compile(r"^VID_\d{8}_\d{6}_\d{2}_\d{3}\.mp4$", re.I)
@@ -1577,7 +1603,7 @@ def cmd_verify(args) -> None:
     if abs(info["duration"] - planned_duration(e)) > 1.0:
         fails.append(f"length {info['duration']:.1f}s differs from the edit list's {planned_duration(e):.1f}s")
     shake_fails, shake = shake_problems(e, video, info.get("fps", 0.0), info["duration"])
-    fails += shake_fails
+    fails += shake_fails + edge_problems(e, video)
     li, tpk = measure_loudness(video)
     if e.get("music"):
         for a, b in bed_gaps(video, info["duration"]):
