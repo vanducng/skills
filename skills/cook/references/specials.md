@@ -16,7 +16,7 @@ Step C must compare against baseline numbers from the plan. "Faster" without num
 
 ## Refactors with `--tdd`
 
-Step B's failing tests document **current** behavior. After implementation, all those tests must still pass. A new green that was not green before is suspicious - investigate, do not celebrate.
+The test loop and the mocking rule are in [`tdd.md`](tdd.md). For a refactor, Step B's tests pin **current** behavior, so they pass before the change, not fail. After implementation, all those tests must still pass. A new green that was not green before is suspicious - investigate, do not celebrate.
 
 ## UI work
 
