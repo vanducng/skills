@@ -1,0 +1,4 @@
+Phase 2 adds the endpoint. It waits only for phase 1, not phase 3 or 4.
+
+endpoint: **2**
+blocked-by: `01`

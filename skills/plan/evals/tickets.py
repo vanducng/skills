@@ -40,8 +40,8 @@ def tickets() -> dict[int, dict]:
         found[number] = {"path": path, "text": text, "title": re.sub(r"^\d{1,2}[:.)]\s*", "", heading)}
     for t in found.values():
         t["raw"] = blocked_by(t["text"], t["path"])
-    for number, t in found.items():
-        t["blockers"] = resolve(t["raw"], found, number)
+    for t in found.values():
+        t["blockers"] = resolve(t["raw"], found)
     return found
 
 
@@ -64,12 +64,12 @@ def blocked_by(text: str, path: Path) -> str:
     return ""
 
 
-def resolve(raw: str, found: dict[int, dict], own: int) -> set[int]:
+def resolve(raw: str, found: dict[int, dict]) -> set[int]:
     text = re.sub(r"\]\([^)]*\)", "]", raw)  # link targets carry phase file names, not blockers
     text = re.sub(r"phase[- ]?\d+", "", text, flags=re.I)
     numbers = {int(n) for n in re.findall(r"(?<![\d.])(\d{1,2})(?![\d.])", text)}
     for number, t in found.items():
-        if number != own and t["title"] and t["title"].lower() in text.lower():
+        if t["title"] and t["title"].lower() in text.lower():
             numbers.add(number)
     return numbers  # "None (can start now)" has no numbers left; "None, then 03" keeps the 03
 
