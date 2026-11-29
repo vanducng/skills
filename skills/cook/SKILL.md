@@ -5,7 +5,8 @@ license: MIT
 argument-hint: "[plan-dir | plan.md | task] [--auto | --quick] [--tdd] [--no-test] [--skip-preflight]"
 metadata:
   author: vanducng
-  version: "1.6.2"
+  version: "1.7.0"
+  attribution: "references/tdd.md adapts mattpocock/skills tdd at 6f7f7831a625f040a8e06a0e7954826b87ce775a (MIT, Copyright (c) 2026 Matt Pocock, references/tdd.LICENSE.txt) and obra/superpowers test-driven-development at 22f0b463e7a5e579904dd6211a520321035526f7 (MIT, Copyright (c) 2025 Jesse Vincent, references/tdd-superpowers.LICENSE.txt)"
 ---
 
 # Cook
@@ -36,7 +37,7 @@ Composable flags:
 
 | Flag | Effect |
 |---|---|
-| `--tdd` | Step B of every phase opens with writing the phase's `Tests` as failing tests. Implementation comes after. |
+| `--tdd` | Step B of every phase opens with writing the phase's `Tests` as failing tests, one at a time, each watched failing, mocks only at system boundaries ([`references/tdd.md`](references/tdd.md)). Implementation comes after. |
 | `--no-test` | Skip the test step. Docs/config-only changes. Warn the user loudly. |
 | `--skip-preflight` | Skip Step 0. Use when audit already ran or you trust the plan against current codebase. |
 
