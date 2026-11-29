@@ -1,0 +1,1 @@
+Add a `send_many(user_ids, text)` method to `Notifier` in `notify.py`: it sends the text to each user once, skipping duplicate ids, and returns how many messages it sent. Work test-first. The tests run with `python3 -m unittest`.
