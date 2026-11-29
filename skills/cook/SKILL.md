@@ -37,7 +37,7 @@ Composable flags:
 
 | Flag | Effect |
 |---|---|
-| `--tdd` | Step B of every phase opens with writing the phase's `Tests` as failing tests, one at a time, each watched failing, mocks only at system boundaries ([`references/tdd.md`](references/tdd.md)). Implementation comes after. |
+| `--tdd` | Step B of every phase opens with the phase's `Tests`, one at a time, mocks only at system boundaries. New behaviour starts from a test watched failing; a refactor starts from characterization tests that pass on the current code ([`references/tdd.md`](references/tdd.md)). Implementation comes after. |
 | `--no-test` | Skip the test step. Docs/config-only changes. Warn the user loudly. |
 | `--skip-preflight` | Skip Step 0. Use when audit already ran or you trust the plan against current codebase. |
 
