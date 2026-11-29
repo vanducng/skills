@@ -1,11 +1,12 @@
 ---
 name: plan
-description: "Turn a chosen approach into a phased implementation plan with concrete steps, file changes, and success criteria. Use after `vd:interview` and `vd:brainstorm` (or a cleared `vd:interview --wayfinder` chunk, or any decided design) when you need to sequence the work before building. Default produces plan.md + phase files; pass `--quick` for a single-file plan, `--deep` for research dispatch + red-team review, `--audit` to independently check an existing plan. Do not use while the approach is still foggy across multiple fronts - that's vd:interview --wayfinder."
+description: "Turn a chosen approach into a phased implementation plan with concrete steps, file changes, and success criteria. Use after `vd:interview` and `vd:brainstorm` (or a cleared `vd:interview --wayfinder` chunk, or any decided design) when you need to sequence the work before building. Default produces plan.md + phase files; pass `--quick` for a single-file plan, `--deep` for research dispatch + red-team review, `--audit` to independently check an existing plan, `--tickets` to cut a plan into agent-sized tickets with blocking edges (local files or tracker issues; 'cut this plan into tickets', 'make tickets for the agents'). Do not use while the approach is still foggy across multiple fronts - that's vd:interview --wayfinder."
 license: MIT
-argument-hint: "[task or path to brainstorm brief | plan-dir --audit] [--quick | --deep] [--tdd] [--audit [--fix [--apply-all]]]"
+argument-hint: "[task or path to brainstorm brief | plan-dir --audit | plan-dir --tickets] [--quick | --deep] [--tdd] [--audit [--fix [--apply-all]]] [--tickets]"
 metadata:
   author: vanducng
-  version: "1.3.0"
+  version: "1.4.0"
+  attribution: "references/tickets.md adapted from mattpocock/skills to-tickets (https://github.com/mattpocock/skills/tree/6f7f7831a625f040a8e06a0e7954826b87ce775a/skills/engineering/to-tickets, commit 6f7f7831a625f040a8e06a0e7954826b87ce775a, MIT, references/tickets.LICENSE.txt)"
 ---
 
 # Plan
@@ -29,10 +30,11 @@ Plan converts a *decided* approach into a *sequenced* implementation. If the app
 | **default** | Standard feature, 3-7 phases | `plan.md` overview + `phase-XX-{name}.md` per phase |
 | `--deep` | High-risk, multi-system, irreversible | Default output + research dispatch (Phase 2) + red-team review (Phase 6) + independent audit (Phase 7) |
 | `--audit` | Existing plan needs a clean-context second look | Severity-tagged report; optional `--fix` / `--fix --apply-all`. See [`references/audit.md`](references/audit.md) |
+| `--tickets` | A plan (or spec) must be handed to agents as tickets | One file per ticket with its blocking edges, or tracker issues. See [`references/tickets.md`](references/tickets.md) |
 
 Composable flag: `--tdd` opens each phase with a "Tests first" step + a failing-test checklist before implementation.
 
-Detect mode from the argument or task shape. A path to an existing plan dir plus `--audit` (or "audit this plan") is audit-only: skip Phases 1-6 and follow [`references/audit.md`](references/audit.md). Announce mode (and `--tdd`) in your first reply.
+Detect mode from the argument or task shape. A path to an existing plan dir plus `--audit` (or "audit this plan") is audit-only: skip Phases 1-6 and follow [`references/audit.md`](references/audit.md). A plan dir plus `--tickets` (or "cut this plan into tickets", "make tickets for the agents", "file the tickets") skips Phases 1-6 and follows [`references/tickets.md`](references/tickets.md). Announce mode (and `--tdd`) in your first reply.
 
 ## Phase 1 - Frame
 
@@ -241,6 +243,7 @@ After writing files, in your reply:
    - For implementation: `vd:cook {plan-dir}` or "I can implement Phase 1 - say go."
    - For more rigor: "Run `--deep` mode with red-team review + independent audit?"
    - For default mode: "Run `vd:plan --audit` for independent verification before execution (recommended)."
+   - For handing the phases to several agents or a tracker: "Run `vd:plan {plan-dir} --tickets`."
 4. **For `--deep` runs:** mention the audit step - "Audit ran automatically. Findings: {summary}. See report: {path}. Address CRITICAL findings before `vd:cook`."
 5. **Ask if anything's missing.** Don't claim done until the user confirms the shape is right.
 
