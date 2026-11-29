@@ -251,6 +251,85 @@ class Steady(unittest.TestCase):
             self.assertEqual(len(vlog.shake_problems(e, clips["shaky"], 25, 5)[0]), 1)
 
 
+class Level(unittest.TestCase):
+    def shot(self, **kw):
+        return {"src": "VID_20261128_193159_00_091.mp4", "in": 0, "out": 5, **kw}
+
+    def test_measured_tilt_less_roll_within_two_degrees(self):
+        ok = self.shot(tilt_deg=19.8, view={"roll": -19.8})
+        leans = self.shot(tilt_deg=22.8)
+        probs = vlog.level_problems({"shots": [ok, leans]})
+        self.assertEqual(len(probs), 1)
+        self.assertIn("shot 2", probs[0])
+        self.assertIn("-22.8", probs[0])
+
+    def test_unmeasured_insta360_clip_fails_and_a_phone_clip_does_not(self):
+        self.assertIn("not measured", vlog.level_problems({"shots": [self.shot()]})[0])
+        self.assertEqual(vlog.level_problems({"shots": [{"src": "IMG_0806.MOV", "in": 0, "out": 5}]}), [])
+        self.assertEqual(vlog.level_problems({"shots": [self.shot(tilt_deg=None)]}), [])
+
+    def test_levelled_window_keeps_1920_source_px_on_4k(self):
+        info = {"width": 3840, "height": 2160}
+        self.assertGreaterEqual(vlog.kept_source_px(info, {"roll": -19.8}, "x5", 1920, 1080), 1920)
+        self.assertLess(vlog.kept_source_px(info, {"roll": -40}, "x5", 1920, 1080), 1920)
+        self.assertEqual(vlog.min_kept_px(3840), 1920)
+        self.assertEqual(vlog.min_kept_px(1920), 1777)
+        cut = self.shot(tilt_deg=40, view={"roll": -40}, kept_px=1500, kept_min_px=1920)
+        self.assertIn("keeps 1500", vlog.level_problems({"shots": [cut]})[0])
+
+    def test_turn_counts_the_display_matrix_then_view_rotate(self):
+        self.assertEqual(vlog.turn_cw({"rotation": 270}, {}), 90)
+        self.assertEqual(vlog.turn_cw({"rotation": 270}, {"rotate": -90}), 0)
+        self.assertEqual(vlog.turn_cw({"rotation": 0}, {"rotate": 90}), 90)
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "needs numpy")
+    def test_tilt_from_gravity(self):
+        import numpy as np
+        sys.modules.setdefault("telemetry_parser", mock.MagicMock())
+        import tilt
+        up = np.array([[np.sin(np.radians(20)), np.cos(np.radians(20)), 0.0]])
+        self.assertAlmostEqual(float(tilt.tilt_deg(up, 0)[0]), 20.0, places=3)
+        self.assertAlmostEqual(float(tilt.tilt_deg(up, 90)[0]), 110.0, places=3)
+        self.assertAlmostEqual(float(tilt.tilt_deg(up, -90)[0]), -70.0, places=3)
+
+
+class MusicBed(unittest.TestCase):
+    def wav(self, path, amps):
+        import math as m
+        import wave
+        with wave.open(str(path), "w") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(8000)
+            f.writeframes(b"".join(int(a * 32767 * m.sin(i / 3)).to_bytes(2, "little", signed=True)
+                                    for a in amps for i in range(4000)))
+
+    def test_bed_gap_is_measured_and_a_loud_bed_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            cam, bed = Path(d) / "cam.wav", Path(d) / "bed.wav"
+            self.wav(cam, [0.3] * 8 + [0.0] * 2)       # camera sound, then a silent gap
+            self.wav(bed, [0.03] * 8 + [0.3] * 2)      # 20 dB under, then rising in the gap
+            got = vlog.bed_levels(cam, bed)
+            self.assertAlmostEqual(got["under_camera_db"], 20.0, delta=0.5)
+            self.assertEqual(got["windows"], 8)
+            self.assertEqual(vlog.bed_problems({"music_bed": got}), [])
+            self.wav(bed, [0.15] * 10)                 # 6 dB under: leads
+            probs = vlog.bed_problems({"music_bed": vlog.bed_levels(cam, bed)})
+            self.assertEqual(len(probs), 2)
+            self.assertIn("gain_db", probs[0])
+
+
+class ReviewerScore(unittest.TestCase):
+    def test_reads_the_first_score(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.qa.md"
+            self.assertIsNone(vlog.qa_score(p))
+            p.write_text("Score: 8/10, blocked on level. Shot 15 leans past 2 degrees; 9/10 needs it fixed.")
+            self.assertEqual(vlog.qa_score(p), 8.0)
+            p.write_text("no number here")
+            self.assertIsNone(vlog.qa_score(p))
+
+
 class Picture(unittest.TestCase):
     def test_wide_360_view_is_refused(self):
         e = {"shots": [{"view": {"fov": 110}}, {"view": {"fov": 85, "fov_end": 100}}, {"view": {"type": "tiny-planet", "fov": 160}}]}
