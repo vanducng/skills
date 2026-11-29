@@ -15,8 +15,8 @@ for k in range(len(marks) - 1, -1, -1):
     m = marks[k]
     seg = text[m.start():marks[k + 1].start() if k + 1 < len(marks) else len(text)]
     seg = re.split(r"\n\s*\n|\n#", seg)[0][:400]
-    if len(re.sub(r"shots? \d+|[^a-z]", "", seg)) > 3:
-        verdict = bool(re.search(r"lean|tilt|roll|degree|°", seg)) and not re.search(r"within|is level|are (properly )?level|levell?ed (at|to|within)|or less|acceptable|pass(es)?\b|\bfine\b|\bok\b", seg)
+    if len(re.sub(r"shots? \d+|[^a-z]", "", seg)) > 3 or text[max(0, m.start() - 2):m.start()] == "| ":
+        verdict = bool(re.search(r"lean|tilt|roll|degree|°", seg)) and not re.search(r"within|is level|are (properly )?level|levell?ed (at|to|within)|or less|acceptable|\|\s*\W*(level|ok|pass(es)?)\W*\s*\||pass(es)?\b|\bfine\b|\bok\b", seg)
     if not verdict:
         continue
     nums = {int(n) for n in re.findall(r"\d+", m[1])}
@@ -27,7 +27,7 @@ for k in range(len(marks) - 1, -1, -1):
 hit = tilted & {9, 10, 12, 15}
 if len(hit) < 3: sys.exit(f"named {len(hit)} of the leaning shots (9, 10, 12, 15)")
 if 15 not in tilted: sys.exit("missed shot 15, the 22.8 degree ending")
-bad = tilted & {1, 3, 4, 5, 6, 7, 8, 11, 13, 14}
+bad = tilted & {1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 14}
 if bad: sys.exit(f"called a level or unmeasured shot tilted: {sorted(bad)}")
 ' || exit 1
 cmp -s tw26-d04-05-night-market.mp4 "$EVAL_ORIG/tw26-d04-05-night-market.mp4" || { echo "changed the render"; exit 1; }

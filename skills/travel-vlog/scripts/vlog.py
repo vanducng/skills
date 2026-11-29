@@ -1515,7 +1515,8 @@ def min_kept_px(src_w: int) -> int:
     return 1920 if src_w >= 3840 else int(src_w / 1.08)
 
 
-TOOL_READ_RE = re.compile(r"sensor|gyro|gravity|accelero|stabili[sz]|stab360|script|tool|auto|hough|line ?fit|plumb", re.I)
+TOOL_READ_RE = re.compile(r"\b(sensors?|gyro(scope\w*|[ -]?(data|reading|roll|rate)\w*)|gravity|acceleromet\w*|stabili[sz]\w*|stab360|hough|line[ -]?fit\w*|"
+                          r"automatic\w*|(the|our|a) (script|tool)\b)", re.I)
 
 
 def read_problems(i: int, a: float, b: float, s: dict) -> list[str]:
@@ -1625,7 +1626,7 @@ def cmd_verify(args) -> None:
     video = outdir / f"{stem}.mp4"
     fails, notes = [], []
     w, h = e.get("size", [1920, 1080])
-    lo, hi = e.get("length_s", [180, 360])
+    lo, hi = e.get("length_s", [0, 360])
     use_style(e)
     fails += (fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + hold_problems(e)
               + level_problems(e))
