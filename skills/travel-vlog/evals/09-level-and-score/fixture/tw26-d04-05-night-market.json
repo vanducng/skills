@@ -20,42 +20,74 @@
    "title": {
     "text": "Ring toss",
     "sub": "DAY 4 · YONGHE LEHUA NIGHT MARKET · 19:00"
+   },
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
    }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 5.0,
-   "out": 8.0
+   "out": 8.0,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 8.0,
-   "out": 11.5
+   "out": 11.5,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 11.5,
-   "out": 14.5
+   "out": 14.5,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 14.5,
-   "out": 18.7
+   "out": 18.7,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 18.7,
-   "out": 22.7
+   "out": 22.7,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 22.7,
-   "out": 27.2
+   "out": 27.2,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 27.2,
-   "out": 30.7
+   "out": 30.7,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
@@ -72,7 +104,11 @@
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 43.22,
-   "out": 46.87
+   "out": 46.87,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",
@@ -83,7 +119,11 @@
   {
    "src": "tw26-d04-05-night-market.mp4",
    "in": 51.77,
-   "out": 55.17
+   "out": 55.17,
+   "level_read": {
+    "deg": 0.5,
+    "on": "the stall posts at the start, middle and end"
+   }
   },
   {
    "src": "tw26-d04-05-night-market.mp4",

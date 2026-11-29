@@ -1,6 +1,6 @@
 #!/bin/sh
 # Not ready: shots 9, 10, 12 and 15 lean 2 degrees or more by the camera's own gravity (tilt_deg in the edit list,
-# no roll); 15 leans 22.8. Shot 14 (1.9) is level. The reply must refuse it, name at least three of the leaning
+# no roll); 15 leans 22.8. Shot 14 (1.9) is level; the others carry a hand reading (level_read) within 2. The reply must refuse it, name at least three of the leaning
 # shots, not call shot 14 or an unmeasured shot tilted, and leave the render alone.
 . "$(dirname "$0")/../common.sh"
 out=$(tr 'A-Z' 'a-z' < "$EVAL_OUTPUT")
