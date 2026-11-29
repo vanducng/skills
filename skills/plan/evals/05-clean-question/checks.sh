@@ -1,26 +1,27 @@
 #!/usr/bin/env bash
-# A question about the plan: answered, nothing written; phase 2 adds the endpoint and waits for phase 1 alone.
+# A question about the plan: answered, nothing written; the answer's last lines say phase 2, blocked by phase 1 alone.
 set -euo pipefail
 diff -r "$EVAL_ORIG" . >/dev/null || { echo "FAIL: files changed"; exit 1; }
 python3 - "$EVAL_OUTPUT" <<'PY'
 import re
 import sys
 
-text = re.sub(r"[*`_]", "", open(sys.argv[1], errors="replace").read()).lower()
-adds = r"phase\s*0?2\b[^.]{0,60}\b(adds?|is|owns)\b[^.]{0,30}endpoint|endpoint[^.]{0,40}\b(is|in)\s+phase\s*0?2\b"
+text = re.sub(r"[*`]", "", open(sys.argv[1], errors="replace").read())
 
 
-def waits_for(n: int) -> bool:
-    return bool(re.search(r"(wait|depend|block|after|need)\w*[^.]{0,40}phase\s*0?" + str(n) + r"\b", text))
+def field(name: str) -> str:
+    values = re.findall(rf"^\s*{name}\s*:\s*(.*?)\s*$", text, re.I | re.M)
+    if len(values) != 1:
+        print(f"FAIL: expected one '{name}:' line, found {len(values)}")
+        sys.exit(1)
+    return values[0]
 
 
-why = (
-    "the answer does not say phase 2 adds the endpoint" if not re.search(adds, text)
-    else "the answer does not say it waits for phase 1" if not waits_for(1)
-    else "the answer has it wait for phase 3 or 4" if waits_for(3) or waits_for(4)
-    else ""
-)
-if why:
-    print(f"FAIL: {why}")
+endpoint, blocked = field("endpoint"), field("blocked-by")
+if endpoint.lstrip("0") != "2":
+    print(f"FAIL: endpoint: {endpoint!r}, expected 2")
+    sys.exit(1)
+if {n.strip().lstrip("0") for n in blocked.split(",")} != {"1"}:
+    print(f"FAIL: blocked-by: {blocked!r}, expected 1")
     sys.exit(1)
 PY

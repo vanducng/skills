@@ -1,0 +1,4 @@
+Phase 2 is blocked by the endpoint in phase 1.
+
+endpoint: 1
+blocked-by: 2
