@@ -275,10 +275,22 @@ class Level(unittest.TestCase):
         self.assertIn("shot 2", probs[0])
         self.assertIn("-22.8", probs[0])
 
-    def test_unmeasured_insta360_clip_fails_and_a_phone_clip_does_not(self):
+    def test_unmeasured_insta360_clip_fails(self):
         self.assertIn("not measured", vlog.level_problems({"shots": [self.shot()]})[0])
-        self.assertEqual(vlog.level_problems({"shots": [{"src": "IMG_0806.MOV", "in": 0, "out": 5}]}), [])
-        self.assertEqual(vlog.level_problems({"shots": [self.shot(tilt_deg=None)]}), [])
+
+    def test_a_shot_gravity_cannot_measure_needs_a_hand_reading(self):
+        phone = {"src": "IMG_0806.MOV", "in": 0, "out": 5}
+        baked = {"src": "c14.mp4", "in": 0, "out": 4}
+        sphere = {"src": "VID_20261128_065454_00_084.insv", "in": 0, "out": 5}
+        for s in (phone, baked, sphere, self.shot(tilt_deg=None)):
+            self.assertIn("level not read", vlog.level_problems({"shots": [s]})[0])
+        read = dict(baked, level_read={"deg": -0.4, "on": "the rail posts at 0.5, 2.0, 3.5 s"})
+        leaning = dict(baked, level_read={"deg": 21.0, "on": "the rail posts"})
+        nowhere = dict(baked, level_read={"deg": 0.0})
+        self.assertEqual(vlog.level_problems({"shots": [read]}), [])
+        self.assertIn("leans +21.0", vlog.level_problems({"shots": [leaning]})[0])
+        self.assertIn("level not read", vlog.level_problems({"shots": [nowhere]})[0])
+        self.assertEqual(vlog.level_problems({"shots": [dict(phone, still=True)]}), [])
 
     def test_levelled_window_keeps_1920_source_px_on_4k(self):
         info = {"width": 3840, "height": 2160}
@@ -329,6 +341,19 @@ class MusicBed(unittest.TestCase):
             probs = vlog.bed_problems({"music_bed": vlog.bed_levels(cam, bed)})
             self.assertEqual(len(probs), 2)
             self.assertIn("gain_db", probs[0])
+
+    def test_voices_are_the_transcript_speech_when_there_is_any(self):
+        with tempfile.TemporaryDirectory() as d:
+            cam, bed = Path(d) / "cam.wav", Path(d) / "bed.wav"
+            self.wav(cam, [0.3] * 10)                  # flat road noise all through
+            self.wav(bed, [0.015] * 2 + [0.1] * 8)     # 26 dB under the talk at 0-1 s, 10 dB under the rest
+            noise = vlog.bed_levels(cam, bed)
+            self.assertEqual(noise["voices_from"], "loudest fifth")
+            got = vlog.bed_levels(cam, bed, [(0.0, 1.0)])
+            self.assertEqual(got["voices_from"], "transcript")
+            self.assertAlmostEqual(got["under_voices_db"], 26.0, delta=0.5)
+            self.assertAlmostEqual(got["under_camera_db"], 9.5, delta=0.6)
+            self.assertEqual(vlog.bed_problems({"music_bed": got}), [])
 
 
 class ReviewerScore(unittest.TestCase):
