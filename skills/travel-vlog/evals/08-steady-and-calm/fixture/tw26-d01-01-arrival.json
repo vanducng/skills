@@ -1,0 +1,106 @@
+{
+ "stem": "tw26-d01-01-arrival",
+ "title": "Taiwan 2026 · Day 1 · Arrival",
+ "description": "Landing in Taiwan.",
+ "output_dir": ".",
+ "size": [
+  426,
+  240
+ ],
+ "fps": 25,
+ "length_s": [
+  60,
+  180
+ ],
+ "shots": [
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 0.0,
+   "out": 6.0,
+   "title": {
+    "text": "Arrival",
+    "sub": "06:32 · TAOYUAN"
+   }
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 6.0,
+   "out": 13.5
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 13.5,
+   "out": 18.0
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 18.0,
+   "out": 23.6
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 23.6,
+   "out": 28.1
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 28.1,
+   "out": 34.1
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 34.1,
+   "out": 38.1
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 38.1,
+   "out": 45.1
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 45.1,
+   "out": 51.1
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 51.1,
+   "out": 60.1
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 60.1,
+   "out": 66.1
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 66.1,
+   "out": 73.18
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 73.18,
+   "out": 79.26
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 79.26,
+   "out": 83.54
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 83.54,
+   "out": 89.62
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 89.62,
+   "out": 92.5
+  },
+  {
+   "src": "tw26-d01-01-arrival.mp4",
+   "in": 92.5,
+   "out": 95.78
+  }
+ ]
+}

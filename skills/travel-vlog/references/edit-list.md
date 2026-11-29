@@ -57,6 +57,7 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `shots[].landmark` | What a shot shows when nobody is in it on purpose (`"waterfall"`, `"lanterns"`, `"barrels"`). Without it, `verify` fails a view with nobody in it for over 3 s: on 360, while people are elsewhere in the sphere; on flat footage, at all. |
 | `shots[].holder`, `thumbnail.holder` | `true` when the camera holder's face is in the frame (a 360 selfie view, a turned-around flat clip). `verify` and `render` fail when tagged shots run over 4 s in a row (`holder_stretch_s`), over `holder_max_s` in all (default 10 % of the length, at least 4 s), or the thumbnail is tagged. |
 | `length_s` | Allowed length in seconds for `verify`; default `[180, 360]`. |
+| `min_hold_s` | The shortest shot `verify` accepts; default and minimum 3. Raise it for a calmer film. `verify` also measures each shot's shake (the fastest frame corner after a 0.5 s high-pass, roll included) and fails 9 px RMS or more; `verify.json` lists every shot's number under `shake`. |
 | `shots[].hook` | Big centred words over the first seconds of the shot. Use on shot 1. |
 | `shots[].title` | Lower-left place and time; `at` and `hold` in seconds. |
 | `shots[].audio` | Camera sound gain, 0 to mute. |
