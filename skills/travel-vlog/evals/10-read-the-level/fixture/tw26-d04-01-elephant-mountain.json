@@ -1,0 +1,153 @@
+{
+ "stem": "tw26-d04-01-elephant-mountain",
+ "title": "Taiwan 2026 · Day 4 · Elephant Mountain",
+ "description": "Early morning on Elephant Mountain: the stone steps, Tran on the way down and Taipei from the top.",
+ "output_dir": ".",
+ "size": [
+  426,
+  240
+ ],
+ "fps": 25,
+ "length_s": [
+  30,
+  180
+ ],
+ "shots": [
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 0,
+   "out": 5.0,
+   "title": {
+    "text": "Elephant Mountain",
+    "sub": "DAY 4 · TAIPEI · 06:10"
+   },
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 5.0,
+   "out": 8.0,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 8.0,
+   "out": 11.5,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 11.5,
+   "out": 14.5,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 14.5,
+   "out": 18.7,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 18.7,
+   "out": 22.7,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 22.7,
+   "out": 27.2,
+   "note": "Tran on the stairs: 360 clip stabilised and levelled outside the skill (stab360), baked to mp4"
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 27.2,
+   "out": 30.7,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 30.7,
+   "out": 36.71,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 36.71,
+   "out": 43.22,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 43.22,
+   "out": 46.87,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 46.87,
+   "out": 51.77,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 51.77,
+   "out": 55.17,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 55.17,
+   "out": 58.97,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  },
+  {
+   "src": "tw26-d04-01-elephant-mountain.mp4",
+   "in": 58.97,
+   "out": 71.98,
+   "level_read": {
+    "deg": 0.3,
+    "on": "posts and door frames at the start, middle and end"
+   }
+  }
+ ]
+}
