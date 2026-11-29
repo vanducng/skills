@@ -1,0 +1,1 @@
+Cut the plan in `plans/20261129-1000-csv-export/` into tickets we can hand to agents one at a time. We keep tickets as local files in this repo; there is no tracker. The plan's phases were reviewed and approved yesterday.
