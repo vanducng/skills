@@ -8,7 +8,7 @@ A ticket is one tracer-bullet slice an agent can take alone: a narrow but comple
 
 A plan dir written by this skill (`plan.md` plus `phase-XX-*.md`), or a spec or conversation that a plan has not covered yet. Read `plan.md` and every phase file first.
 
-- **From a plan:** the phases table is the breakdown the user already approved. Cut one ticket per phase and take the blocking edges from its `Depends on` column (and each phase's `depends_on`). Do not quiz the user again; go straight to writing. Ask only when you change the shape: a phase you split or merge, or an edge you add or drop. Then show that change and wait.
+- **From a plan:** the phases table is the breakdown the user already approved. Cut one ticket per phase and take the blocking edges from its `Depends on` column (and each phase's `depends_on`). Do not quiz the user again; go straight to writing. Ask only when you change the shape on your own: a phase you split or merge, or an edge you add or drop. Then show that change and wait. A split or merge the user asked for is already approved: write it.
 - **From a spec or conversation:** draft the slices, show them as a numbered list (title, blocked by, what it delivers) and ask whether the granularity and the edges are right. Write nothing until the user approves.
 
 ## Cutting rules
