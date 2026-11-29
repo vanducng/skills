@@ -2,6 +2,22 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.102.0](https://github.com/vanducng/skills/compare/v1.101.0...v1.102.0) (2026-11-29)
+
+
+### Features
+
+* **travel-vlog:** level, music bed and a 9/10 reviewer score in verify ([b3536c6](https://github.com/vanducng/skills/commit/b3536c643b1c814af4e5cb15aa7db4981d2055df))
+* **travel-vlog:** level, music bed and a 9/10 reviewer score in verify ([5caa1da](https://github.com/vanducng/skills/commit/5caa1da2c5519a0ddf33273d6f16dbb2133dec9f))
+* **travel-vlog:** level, music bed and a 9/10 reviewer score in verify ([abc64fe](https://github.com/vanducng/skills/commit/abc64fe4f58727d928fbdc179595a8966d530717))
+* **travel-vlog:** level, music bed and a 9/10 reviewer score in verify ([bc41b66](https://github.com/vanducng/skills/commit/bc41b6679eeb96cce0a0814342cdff12648bd258))
+* **travel-vlog:** level, music bed and a 9/10 reviewer score in verify ([aa31913](https://github.com/vanducng/skills/commit/aa31913509536d7e7ec25f6a243bfc286d4373f8))
+* **travel-vlog:** verify fails a move that runs past the picture ([b3536c6](https://github.com/vanducng/skills/commit/b3536c643b1c814af4e5cb15aa7db4981d2055df))
+* **travel-vlog:** verify fails a move that runs past the picture ([5caa1da](https://github.com/vanducng/skills/commit/5caa1da2c5519a0ddf33273d6f16dbb2133dec9f))
+* **travel-vlog:** verify fails a move that runs past the picture ([abc64fe](https://github.com/vanducng/skills/commit/abc64fe4f58727d928fbdc179595a8966d530717))
+* **travel-vlog:** verify fails a move that runs past the picture ([bc41b66](https://github.com/vanducng/skills/commit/bc41b6679eeb96cce0a0814342cdff12648bd258))
+* **travel-vlog:** verify fails a move that runs past the picture ([aa31913](https://github.com/vanducng/skills/commit/aa31913509536d7e7ec25f6a243bfc286d4373f8))
+
 ## [1.101.0](https://github.com/vanducng/skills/compare/v1.100.0...v1.101.0) (2026-11-29)
 
 
