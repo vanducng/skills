@@ -24,7 +24,9 @@ OVERPASS = [u for u in os.environ.get("TRAVEL_VLOG_OVERPASS", "").split() if u] 
 NOMINATIM = os.environ.get("TRAVEL_VLOG_NOMINATIM", "https://nominatim.openstreetmap.org")
 ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL)"
 PAPER, LAND_EDGE = (246, 241, 231), (226, 219, 205)
-GREEN = (216, 225, 211)  # Jade #2F7D6D at about 14% on Paper
+GREEN = (216, 225, 211)
+POND = tuple(round(0.4 * w + 0.6 * p) for w, p in zip((170, 205, 222), (246, 241, 231)))  # 40% water on Paper
+SMALL_WATER_KM2 = 0.05  # Jade #2F7D6D at about 14% on Paper
 WATER, ROAD, ROAD_MAJOR, METRO, BORDER, INK, PIN = ((170, 205, 222), (255, 255, 255), (250, 214, 150), (47, 125, 109),
                                                    (150, 120, 160), (28, 27, 26), (232, 85, 61))
 MIN_FEATURES = 20  # water, road, metro and boundary ways drawn: under this the card is labels on a blank page
@@ -179,6 +181,7 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     d = ImageDraw.Draw(im)
     counts: dict[str, int] = {}
     order = ["green", "coast", "water_area", "border", "river", "road", "road_major", "rail", "metro"]
+    px_per_km = H / (2 * float(card.get("radius_km", 2.5)))
     sea = card.get("sea")  # "east", "west", "north" or "south": the side of the coastline the sea is on
     coast = [proj(lat, lon) for t, pts in ways(osm) if t.get("natural") == "coastline" for lat, lon in pts]
     if sea and len(coast) > 2:
@@ -202,7 +205,9 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
                 d.polygon(xy, fill=GREEN)
             continue
         if kind == "water_area" and pts[0] == pts[-1] and len(pts) > 3:
-            d.polygon(xy, fill=WATER)
+            area_px = abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(xy, xy[1:]))) / 2
+            small = tags.get("water") in ("pond", "basin") or area_px / px_per_km ** 2 < SMALL_WATER_KM2
+            d.polygon(xy, fill=POND if small else WATER)  # fish ponds and basins stay quiet beside the sea
         elif kind == "coast":
             d.line(xy, fill=WATER, width=28, joint="curve")
         elif kind in ("water_area", "river"):
