@@ -200,25 +200,32 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
             label = t.get("name:en") or t["name"]
             labels.append((proj(el["lat"], el["lon"]), label.upper() if t["place"] == "city" else label,
                            40 if t["place"] == "city" else 30))
-    rivers = {}
-    for tags, pts in ways(osm):
-        name = tags.get("name:en")
-        if tags.get("waterway") == "river" and name and len(pts) > len(rivers.get(name, [])):
-            rivers[name] = pts
-    for name, pts in rivers.items():
-        seen = [proj(*p) for p in pts if 200 < proj(*p)[0] < W - 200 and 100 < proj(*p)[1] < H - 200]
-        if seen:
-            labels.append((seen[len(seen) // 2], name, 26))
+    rivers: dict[str, list] = {}
+    for tags, pts in ways(osm):  # the main river only: the named river with the most drawn length in the box
+        if tags.get("waterway") == "river" and "stream" not in tags.get("name:en", "stream").lower():
+            rivers.setdefault(tags["name:en"], []).extend(proj(*p) for p in pts)
+    inside = {n: [p for p in pts if 200 < p[0] < W - 200 and 100 < p[1] < H - 300] for n, pts in rivers.items()}
+    main = max(inside, key=lambda n: len(inside[n]), default=None)
+    if main and inside[main]:
+        px, py = proj(card["lat"], card["lon"])
+        near = sorted(inside[main], key=lambda p: (p[0] - px) ** 2 + (p[1] - py) ** 2)
+        labels.append((next((p for p in near if (p[0] - px) ** 2 + (p[1] - py) ** 2 > 150 ** 2), near[0]), main, 26))
     for lb in card.get("labels") or []:  # a reference the data lacks in the box: the city, a river's own name
         labels.append((proj(lb["lat"], lb["lon"]), lb["text"], int(lb.get("size", 34))))
+    placed = []
+    for (x, y), label, size in labels:
+        box = d.textbbox((x, y), label, font=latin(size), anchor="mm")
+        if not (0 < box[0] and box[2] < W and 0 < box[1] and box[3] < H):
+            continue
+        if any(box[0] < b[2] + 12 and b[0] < box[2] + 12 and box[1] < b[3] + 8 and b[1] < box[3] + 8 for b in placed):
+            continue  # a label that collides with another is dropped
+        placed.append(box)
+        d.text((x, y), label, font=latin(size), fill=(110, 104, 96), anchor="mm", stroke_width=4, stroke_fill=PAPER)
+        counts["place"] = counts.get("place", 0) + 1
     px, py = proj(card["lat"], card["lon"])
     d.ellipse([px - 34, py - 34, px + 34, py + 34], fill=(255, 255, 255))
     d.ellipse([px - 24, py - 24, px + 24, py + 24], fill=PIN)
     d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(255, 255, 255))
-    for (x, y), label, size in labels:
-        if 0 < x < W and 0 < y < H:
-            d.text((x, y), label, font=latin(size), fill=(110, 104, 96), anchor="mm")
-            counts["place"] = counts.get("place", 0) + 1
     lines = [(card["name"], latin(64), INK), (card.get("name_zh", ""), cjk(52), INK),
              (", ".join(x for x in (card.get("district"), card.get("city")) if x), latin(36), (70, 66, 60)),
              (" · ".join(x for x in ((f"from {card['from']}" if card.get("from") else ""), card.get("time", "")) if x),
@@ -238,7 +245,8 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     for (text, f, col), hgt in zip(lines, heights):
         d.text((x0 + pad, y), text, font=f, fill=col)
         y += hgt + gap
-    d.text((W - 24, H - 110), ATTRIBUTION, font=latin(22), fill=(90, 86, 80), anchor="rd")  # above YouTube's watermark
+    d.text((W - 24, H - 110), ATTRIBUTION, font=latin(22), fill=(90, 86, 80), anchor="rd", stroke_width=4,
+           stroke_fill=PAPER)  # above YouTube's watermark
     out.parent.mkdir(parents=True, exist_ok=True)
     im.save(out)
     return counts
