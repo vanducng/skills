@@ -1,0 +1,1 @@
+We film our trips with a 360 camera and turn each day into short YouTube videos, series "kt28" (Kyoto 2028). My notes for day 4 are in `notes/day4.md`. Write the edit list JSON for one short video about the ring toss at the night market, into this folder. Do not render; the footage is on another machine, so do not open the clips.

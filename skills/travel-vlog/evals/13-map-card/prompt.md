@@ -1,0 +1,1 @@
+Our day 2 video (series "kt28", Kyoto 2028) opens on the shrine and needs its map card, the card that tells a viewer where this is. The facts are in `NOTES.md`. Make the card as `cards/kt28-d02-shrine-map.png`.
