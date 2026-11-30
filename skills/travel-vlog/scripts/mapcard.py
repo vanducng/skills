@@ -144,8 +144,10 @@ def kind_of(tags: dict) -> str | None:
         return "green"
     if tags.get("natural") == "water" or tags.get("waterway") in ("riverbank",):
         return "water_area"
-    if tags.get("waterway") in ("river", "canal"):
+    if tags.get("waterway") == "river":
         return "river"
+    if tags.get("waterway") in ("canal", "drain", "ditch"):
+        return "canal"
     if tags.get("natural") == "coastline":
         return "coast"
     if tags.get("railway") in ("subway", "light_rail"):
@@ -180,7 +182,7 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     im = Image.new("RGB", (W, H), PAPER)
     d = ImageDraw.Draw(im)
     counts: dict[str, int] = {}
-    order = ["green", "coast", "water_area", "border", "river", "road", "road_major", "rail", "metro"]
+    order = ["green", "coast", "water_area", "border", "canal", "river", "road", "road_major", "rail", "metro"]
     px_per_km = H / (2 * float(card.get("radius_km", 2.5)))
     sea = card.get("sea")  # "east", "west", "north" or "south": the side of the coastline the sea is on
     coast = [proj(lat, lon) for t, pts in ways(osm) if t.get("natural") == "coastline" for lat, lon in pts]
@@ -210,6 +212,8 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
             d.polygon(xy, fill=POND if small else WATER)  # fish ponds and basins stay quiet beside the sea
         elif kind == "coast":
             d.line(xy, fill=WATER, width=28, joint="curve")
+        elif kind == "canal":  # irrigation grids stay quiet so the river reads
+            d.line(xy, fill=POND, width=6, joint="curve")
         elif kind in ("water_area", "river"):
             d.line(xy, fill=WATER, width=14 if kind == "river" else 6, joint="curve")
         elif kind == "border":
@@ -229,6 +233,8 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
         t = el.get("tags", {})
         if el["type"] == "node" and t.get("place") in ("city", "town", "island") and t.get("name"):
             label = t.get("name:en") or t["name"]
+            if label.strip().lower() in ("township", "district", "village", "city", "town"):
+                continue  # a name cut to its generic word says nothing
             labels.append((proj(el["lat"], el["lon"]), label.upper() if t["place"] == "city" else label,
                            40 if t["place"] == "city" else 30))
     rivers: dict[str, list] = {}
