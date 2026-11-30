@@ -140,8 +140,11 @@ class Stills(unittest.TestCase):
         vlog.use_style({})
         shot = lambda **k: {"src": "x", "in": 0, "out": 12, **k}
         ok = {"shots": [shot(title={"text": "Shifen"}), {"still": "m.png", "in": 0, "out": 3},
-                        shot(caption="Lanterns up, wishes written"), shot(caption={"text": "The train", "at": 2})]}
+                        shot(caption="Lanterns up, wishes written"), shot(caption={"text": "The train", "at": 2}),
+                        shot(caption={"text": "We watched, but skipped our own:\nthe paper comes down as trash", "at": 5, "dur": 3.2})]}
         self.assertEqual(vlog.card_problems(ok), [])
+        three = {"shots": [shot(title={"text": "T"}), shot(caption="a\nb\nc")]}
+        self.assertIn("over two lines", " | ".join(vlog.card_problems(three)))
         bad = {"shots": [shot(caption="On the opener"), {"still": "m.png", "in": 0, "out": 6},
                          {"still": "n.png", "in": 0, "out": 3}, shot(caption="x" * 43, title={"text": "T"}),
                          shot(caption={"text": "Late", "at": 11}), shot(caption="Close"), shot(caption="Too close")]}
@@ -164,6 +167,12 @@ class Stills(unittest.TestCase):
         self.assertTrue(60 <= y1 - y0 <= 110, y1 - y0)
         inside = Image.open(out).convert("RGB").crop((x0 + 30, y0 + 10, x1 - 30, y1 - 10))
         self.assertEqual(inside.getextrema()[0][1], 255)
+        one_line = y1 - y0
+        vlog.caption_png("We watched, but skipped our own:\nthe paper comes down as trash", 1920, 1080, out)
+        x0, y0, x1, y1 = Image.open(out).getchannel("A").getbbox()
+        self.assertEqual(y1 - 1, 1080 - 112)
+        self.assertGreater(y1 - y0, 1.6 * one_line)
+        self.assertLessEqual(abs((x0 + x1) / 2 - 960), 2)
 
 
 class TitleShade(unittest.TestCase):
