@@ -151,7 +151,7 @@ class MapCard(unittest.TestCase):
     def test_draw_offline(self):
         osm = {"elements": [{"type": "way", "tags": {"waterway": "river"},
                              "geometry": [{"lat": 25.0, "lon": 121.49}, {"lat": 25.02, "lon": 121.53}]},
-                            {"type": "node", "lat": 25.01, "lon": 121.52, "tags": {"place": "suburb", "name": "Yonghe"}}]}
+                            {"type": "node", "lat": 25.01, "lon": 121.52, "tags": {"place": "town", "name": "Yonghe"}}]}
         card = {"name": "X", "name_zh": "X", "lat": 25.008, "lon": 121.512, "district": "D", "city": "C", "time": "19:00"}
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "x-map.png"

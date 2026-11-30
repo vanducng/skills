@@ -4,7 +4,7 @@ pin, with the place's full location. Used by `vlog.py card`; `verify` reads the 
 The card JSON:
   {"name": "Lehua Night Market", "name_zh": "樂華夜市", "lat": 25.0071, "lon": 121.5127,
    "district": "Yonghe District", "city": "New Taipei", "time": "20:49", "from": "Taipei Main Station",
-   "radius_km": 2.5, "out": "WORK/cards/nightmarket.png"}
+   "radius_km": 2.5, "font": "style/fonts/BeVietnamPro-Bold.ttf", "font_cjk": "/System/Library/Fonts/PingFang.ttc"}
 """
 from __future__ import annotations
 
@@ -149,12 +149,12 @@ def kind_of(tags: dict) -> str | None:
     return None
 
 
-def fonts():
+def fonts(card: dict):
     from PIL import ImageFont
-    latin = next((p for p in ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf",
-                              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if Path(p).exists()), None)
-    cjk = next((p for p in ("/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc",
-                            "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc") if Path(p).exists()), latin)
+    latin = next((p for p in (card.get("font"), "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf",
+                              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if p and Path(p).exists()), None)
+    cjk = next((p for p in (card.get("font_cjk"), "/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc",
+                            "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc") if p and Path(p).exists()), latin)
 
     def f(path, size):
         return ImageFont.truetype(path, size) if path else ImageFont.load_default()
@@ -192,19 +192,33 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
             d.line(xy, fill=METRO, width=6, joint="curve")
         elif kind == "rail":
             d.line(xy, fill=(120, 120, 120), width=3)
-    latin, cjk = fonts()
+    latin, cjk = fonts(card)
+    labels = []
     for el in osm.get("elements", []):
         t = el.get("tags", {})
-        if el["type"] == "node" and t.get("place") in ("city", "town", "suburb", "island") and t.get("name"):
-            x, y = proj(el["lat"], el["lon"])
+        if el["type"] == "node" and t.get("place") in ("city", "town", "island") and t.get("name"):
             label = t.get("name:en") or t["name"]
-            size = 44 if t["place"] == "city" else 30
-            d.text((x, y), label, font=latin(size), fill=(110, 104, 96), anchor="mm")
-            counts["place"] = counts.get("place", 0) + 1
+            labels.append((proj(el["lat"], el["lon"]), label.upper() if t["place"] == "city" else label,
+                           40 if t["place"] == "city" else 30))
+    rivers = {}
+    for tags, pts in ways(osm):
+        name = tags.get("name:en")
+        if tags.get("waterway") == "river" and name and len(pts) > len(rivers.get(name, [])):
+            rivers[name] = pts
+    for name, pts in rivers.items():
+        seen = [proj(*p) for p in pts if 200 < proj(*p)[0] < W - 200 and 100 < proj(*p)[1] < H - 200]
+        if seen:
+            labels.append((seen[len(seen) // 2], name, 26))
+    for lb in card.get("labels") or []:  # a reference the data lacks in the box: the city, a river's own name
+        labels.append((proj(lb["lat"], lb["lon"]), lb["text"], int(lb.get("size", 34))))
     px, py = proj(card["lat"], card["lon"])
     d.ellipse([px - 34, py - 34, px + 34, py + 34], fill=(255, 255, 255))
     d.ellipse([px - 24, py - 24, px + 24, py + 24], fill=PIN)
     d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(255, 255, 255))
+    for (x, y), label, size in labels:
+        if 0 < x < W and 0 < y < H:
+            d.text((x, y), label, font=latin(size), fill=(110, 104, 96), anchor="mm")
+            counts["place"] = counts.get("place", 0) + 1
     lines = [(card["name"], latin(64), INK), (card.get("name_zh", ""), cjk(52), INK),
              (", ".join(x for x in (card.get("district"), card.get("city")) if x), latin(36), (70, 66, 60)),
              (" · ".join(x for x in ((f"from {card['from']}" if card.get("from") else ""), card.get("time", "")) if x),
@@ -216,14 +230,15 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     x0, y1 = 64, H - 64
     y0 = y1 - sum(heights) - gap * (len(lines) - 1) - 2 * pad
     panel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(panel).rounded_rectangle([x0, y0, x0 + width + 2 * pad, y1], radius=24, fill=(255, 255, 255, 235))
+    ImageDraw.Draw(panel).rounded_rectangle([x0, y0, x0 + width + 2 * pad, y1], radius=24, fill=(*PAPER, 255),
+                                            outline=(*LAND_EDGE, 255), width=3)
     im = Image.alpha_composite(im.convert("RGBA"), panel).convert("RGB")
     d = ImageDraw.Draw(im)
     y = y0 + pad
     for (text, f, col), hgt in zip(lines, heights):
         d.text((x0 + pad, y), text, font=f, fill=col)
         y += hgt + gap
-    d.text((W - 24, H - 20), ATTRIBUTION, font=latin(22), fill=(90, 86, 80), anchor="rd")
+    d.text((W - 24, H - 110), ATTRIBUTION, font=latin(22), fill=(90, 86, 80), anchor="rd")  # above YouTube's watermark
     out.parent.mkdir(parents=True, exist_ok=True)
     im.save(out)
     return counts
