@@ -94,6 +94,10 @@ def check_pin(card: dict) -> dict:
     try:
         res = json.loads(http(f"{NOMINATIM}/search?" + urllib.parse.urlencode({"q": q, "format": "json", "limit": 5})))
         time.sleep(1)  # Nominatim's usage policy: one request a second
+        if not res:  # the full line can miss a place its bare name finds
+            res = json.loads(http(f"{NOMINATIM}/search?" + urllib.parse.urlencode(
+                {"q": card["name"], "format": "json", "limit": 5})))
+            time.sleep(1)
         if not res and card.get("name_zh"):
             res = json.loads(http(f"{NOMINATIM}/search?" + urllib.parse.urlencode(
                 {"q": card["name_zh"], "format": "json", "limit": 5})))
@@ -249,7 +253,19 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
         labels.append((next((p for p in near if (p[0] - px) ** 2 + (p[1] - py) ** 2 > 150 ** 2), near[0]), main, 26))
     for lb in card.get("labels") or []:  # a reference the data lacks in the box: the city, a river's own name
         labels.append((proj(lb["lat"], lb["lon"]), lb["text"], int(lb.get("size", 34))))
-    placed = []
+    lines = [(card["name"], latin(64), INK), (card.get("name_zh", ""), cjk(52), INK),
+             (", ".join(x for x in (card.get("district"), card.get("city")) if x), latin(36), (70, 66, 60)),
+             (" · ".join(x for x in ((f"from {card['from']}" if card.get("from") else ""), card.get("time", "")) if x),
+              latin(36), (70, 66, 60))]
+    lines = [ln for ln in lines if ln[0]]
+    pad, gap = 36, 14
+    heights = [d.textbbox((0, 0), t, font=f)[3] for t, f, _ in lines]
+    width = max(d.textbbox((0, 0), t, font=f)[2] for t, f, _ in lines)
+    x0, y1 = 64, H - 64
+    y0 = y1 - sum(heights) - gap * (len(lines) - 1) - 2 * pad
+    panel_box = (x0 - 16, y0 - 16, x0 + width + 2 * pad + 16, y1 + 16)
+    attribution = d.textbbox((W - 24, H - 110), ATTRIBUTION, font=latin(22), anchor="rd")
+    placed = [panel_box, attribution]  # a label touching the panel or the credit is dropped, never clipped
     for (x, y), label, size in labels:
         box = d.textbbox((x, y), label, font=latin(size), anchor="mm")
         if not (0 < box[0] and box[2] < W and 0 < box[1] and box[3] < H):
@@ -266,16 +282,6 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     d.ellipse([px - 34, py - 34, px + 34, py + 34], fill=(255, 255, 255))
     d.ellipse([px - 24, py - 24, px + 24, py + 24], fill=PIN)
     d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(255, 255, 255))
-    lines = [(card["name"], latin(64), INK), (card.get("name_zh", ""), cjk(52), INK),
-             (", ".join(x for x in (card.get("district"), card.get("city")) if x), latin(36), (70, 66, 60)),
-             (" · ".join(x for x in ((f"from {card['from']}" if card.get("from") else ""), card.get("time", "")) if x),
-              latin(36), (70, 66, 60))]
-    lines = [ln for ln in lines if ln[0]]
-    pad, gap = 36, 14
-    heights = [d.textbbox((0, 0), t, font=f)[3] for t, f, _ in lines]
-    width = max(d.textbbox((0, 0), t, font=f)[2] for t, f, _ in lines)
-    x0, y1 = 64, H - 64
-    y0 = y1 - sum(heights) - gap * (len(lines) - 1) - 2 * pad
     panel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(panel).rounded_rectangle([x0, y0, x0 + width + 2 * pad, y1], radius=24, fill=(*PAPER, 255),
                                             outline=(*LAND_EDGE, 255), width=3)
