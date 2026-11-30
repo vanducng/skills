@@ -30,6 +30,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+import ending  # noqa: E402
+
 STEM_RE = re.compile(r"^(?P<series>[a-z0-9]{2,8})-d(?P<day>\d{2})-(?P<nn>\d{2})-(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)$")
 TITLE_RE = re.compile(r"^.+ · Day \d{1,2} · .+$")
 CLIP_TIME_RE = re.compile(r"(?P<d>\d{8})_(?P<t>\d{6})_\d{2}_(?P<n>\d{3})")
@@ -748,6 +751,9 @@ def card_problems(e: dict) -> list[str]:
         dur = (float(s["out"]) - float(s["in"])) / float(s.get("speed", 1))
         if s.get("still"):
             stills += 1
+            if s.get("map") or "map" in Path(str(s.get("src", ""))).stem:
+                import mapcard
+                probs += mapcard.card_manifest_problems(i + 1, Path(str(s["src"])))
             if s.get("caption") or s.get("title") or s.get("hook"):
                 probs.append(f"shot {i + 1}: a card draws no caption, title or hook; put it on a footage shot")
             if not 2.5 <= dur <= 4:
@@ -1186,6 +1192,9 @@ def cmd_render(args) -> None:
     target = float(e.get("loudness_lufs", -14))
     tp = float(e.get("true_peak_db", -1.5))
     fade = float(e.get("fade_s", 0.8))
+    end = e.get("ending") or {}
+    pfade = float(end.get("picture_fade", ending.PICTURE_FADE_S))
+    sfade = float(end.get("sound_fade", ending.SOUND_FADE_S))
     stem = e["stem"]
     final = outdir / f"{stem}{'.draft' if args.draft else ''}.mp4"
     with tempfile.TemporaryDirectory(prefix="travel-vlog-") as td:
@@ -1207,6 +1216,8 @@ def cmd_render(args) -> None:
                 inputs += ["-stream_loop", "-1", "-i", m["file"]]
                 start = float(m.get("at", 0))
                 length = float(m.get("length", total - start))
+                if m.get("end") == "outro":  # the track's own ending lands on the last frame
+                    m["from"] = ending.outro_from(ending.levels(m["file"]), length)
                 fc += (f"[{k + 1}:a]atrim=start={float(m.get('from', 0))}:duration={length},asetpts=PTS-STARTPTS,"
                        f"aresample=48000,aformat=channel_layouts=stereo,volume={float(m.get('gain_db', -14))}dB,"
                        f"afade=t=in:d={float(m.get('fade_in', 1.5))},"
@@ -1227,7 +1238,7 @@ def cmd_render(args) -> None:
                    "[cam1][musd1]amix=inputs=2:normalize=0:duration=first[mix];")
         else:
             fc += "[0:a]anull[mix];"
-        fc += f"[mix]afade=t=in:d={fade / 2},afade=t=out:st={max(0, total - fade)}:d={fade}[am]"
+        fc += f"[mix]afade=t=in:d={fade / 2},afade=t=out:st={max(0, total - sfade)}:d={sfade}[am]"
         # The audio is mixed in its own pass: in one graph with the video encode, ffmpeg 9 starved the looped
         # music input behind a slow video chain and wrote seconds of digital silence under a card.
         mix_wav = tmp / "mix.wav"
@@ -1237,7 +1248,7 @@ def cmd_render(args) -> None:
         bed = bed_levels(tmp / "cam.wav", tmp / "bed.wav", speech_spans(e, outdir)) if music else None
         mixed = tmp / "mixed.mov"
         ffmpeg(["-i", str(joined), "-i", str(mix_wav), "-filter_complex",
-                f"[0:v]fade=t=in:d={fade},fade=t=out:st={max(0, total - fade)}:d={fade}[v]",
+                f"[0:v]fade=t=in:d={fade},fade=t=out:st={max(0, total - pfade)}:d={pfade}[v]",
                 "-map", "[v]", "-map", "1:a", "-t", f"{total}",
                 "-c:v", "libx264", "-preset", "ultrafast" if args.draft else "slow", "-crf", "26" if args.draft else "18",
                 "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", str(mixed)])
@@ -1253,7 +1264,9 @@ def cmd_render(args) -> None:
               "edit_list": str(Path(args.edit).resolve()), "edit_sha256": sha256(Path(args.edit)),
               "output": str(final), "draft": args.draft, "size": [w, h], "fps": fps, "loudness_target": target,
               "loudnorm_first_pass": meas, "sources": sorted({s["src"] for s in e["shots"]}),
-              "music": [{k: m.get(k) for k in ("file", "title", "artist", "licence", "credit")} for m in music],
+              "music": [{k: m.get(k) for k in ("file", "title", "artist", "licence", "credit", "from", "end")}
+                        for m in music],
+              "ending": {"picture_fade": pfade, "sound_fade": sfade},
               "music_bed": bed}
     final.with_suffix(".recipe.json").write_text(json.dumps(recipe, indent=2))
     print(f"rendered {final} ({fmt_t(media_info(final)['duration'])})")
@@ -1632,7 +1645,7 @@ def cmd_verify(args) -> None:
     lo, hi = e.get("length_s", [0, 360])
     use_style(e)
     fails += (fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + hold_problems(e)
-              + level_problems(e))
+              + level_problems(e) + moments_problems(e, outdir))
     pj = outdir / f"{stem}.people.json"
     prep = json.loads(pj.read_text()) if pj.is_file() else None
     if prep and prep.get("edit_sha256") != sha256(Path(args.edit)):
@@ -1649,6 +1662,13 @@ def cmd_verify(args) -> None:
         fails.append(f"length {info['duration']:.1f}s is outside {lo}-{hi}s")
     if abs(info["duration"] - planned_duration(e)) > 1.0:
         fails.append(f"length {info['duration']:.1f}s differs from the edit list's {planned_duration(e):.1f}s")
+    track_lv = {m["file"]: ending.levels(m["file"]) for m in (e.get("music") or [])[-1:] if Path(m["file"]).is_file()}
+    tail = ending.levels(str(video), max(0.0, info["duration"] - 0.5))
+    tail_db = 10 * math.log10(sum(10 ** (x / 10) for x in tail) / len(tail)) if tail else None
+    rp = video.with_suffix(".recipe.json")
+    rendered = json.loads(rp.read_text()).get("ending") if rp.is_file() else None
+    fade_used = (rendered or {}).get("picture_fade", e.get("fade_s", 0.8))  # a render before the ending rule: fade_s
+    fails += ending.ending_problems({**e, "ending": {"picture_fade": fade_used}}, info["duration"], tail_db, track_lv)
     shake_fails, shake = shake_problems(e, video, info.get("fps", 0.0), info["duration"])
     fails += shake_fails + edge_problems(e, video)
     li, tpk = measure_loudness(video)
@@ -1855,6 +1875,147 @@ def cmd_sound(args) -> None:
     sys.exit(1 if rep["missing"] or rep["flagged_unmuted"] else 0)
 
 
+# ---------- card: a real map card ----------
+
+def cmd_card(args) -> None:
+    need_pillow()
+    import mapcard
+    card = json.loads(Path(args.card).read_text())
+    out = Path(args.out or card.get("out") or Path(args.card).with_suffix(".png"))
+    try:
+        m = mapcard.make_card(card, out, check=not args.no_pin_check)
+    except RuntimeError as ex:
+        die(f"{ex}; try again later or set TRAVEL_VLOG_OVERPASS to other mirrors")
+    probs = mapcard.card_manifest_problems(0, out)
+    pin = m["pin_check"]
+    print(f"{out}: {m['geography']} ways drawn {m['features']}; pin gap {pin.get('distance_m')} m "
+          f"({pin.get('found') or pin.get('error') or 'not searched'})")
+    for p in probs:
+        print(f"FAIL {p.replace('shot 0: ', '')}")
+    sys.exit(1 if probs else 0)
+
+
+# ---------- moments: where the content is ----------
+
+SOUNDS_SWIFT = Path(__file__).with_name("sounds.swift")
+MOTION = Path(__file__).with_name("motion.py")
+
+
+def swift_tool(src: Path, env_name: str, what: str) -> list[str]:
+    """A Swift helper compiled once into the cache (macOS); the env var overrides it with any command that prints the
+    same JSON lines."""
+    env = os.environ.get(env_name)
+    if env:
+        return env.split()
+    code = src.read_bytes()
+    exe = Path.home() / ".cache" / "travel-vlog" / f"{src.stem}-{hashlib.sha256(code).hexdigest()[:12]}"
+    if not exe.exists():
+        if not shutil.which("swiftc"):
+            die(f"{what} needs macOS with swiftc, or {env_name} set to a command that prints the same JSON lines")
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        run(["swiftc", "-O", str(src), "-o", str(exe)])
+    return [str(exe)]
+
+
+def sound_rows(src: str, tmp: Path) -> list[dict]:
+    wav = tmp / "sound.wav"
+    ffmpeg(["-i", src, "-vn", "-ac", "1", "-ar", "16000", str(wav)])
+    out = run(swift_tool(SOUNDS_SWIFT, "TRAVEL_VLOG_SOUNDS", "finding sound events") + [str(wav), "1.5", "0.3"],
+              capture=True).stdout
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
+def motion_energy(src: str, fps: float) -> list[tuple[float, float]]:
+    if not shutil.which("uv"):
+        die("finding action needs uv (it runs motion.py with numpy and opencv)")
+    p = subprocess.run(["uv", "run", "--no-project", "--with", "numpy", "--with", "opencv-python-headless", "python3",
+                        str(MOTION), str(Path(src).resolve()), str(fps)], capture_output=True, cwd=MOTION.parent)
+    if p.returncode != 0:
+        die(f"motion.py failed ({p.returncode}): {p.stderr.decode(errors='replace').strip()[-800:]}")
+    return [tuple(float(x) for x in line.split()) for line in p.stdout.decode().splitlines() if line.strip()]
+
+
+def photo_cues(photos: Path, clock: dict, dur: float, offset_hours: float) -> list[dict]:
+    """Phone photos taken while the clip ran: a photo is somebody saying 'this matters'. EXIF time is local."""
+    from PIL import Image
+    if not clock:
+        return []
+    start = dt.datetime.fromisoformat(clock["local_start"])
+    cues = []
+    for f in sorted(photos.iterdir()):
+        if f.suffix.lower() not in (".jpg", ".jpeg", ".heic", ".png"):
+            continue
+        try:
+            raw = Image.open(f).getexif().get(306) or Image.open(f).getexif().get_ifd(0x8769).get(36867)
+            taken = dt.datetime.strptime(str(raw), "%Y:%m:%d %H:%M:%S")
+        except Exception:
+            continue
+        t = (taken - start).total_seconds()
+        if 0 <= t <= dur:
+            cues.append({"kind": "photo", "t": t, "t0": t, "t1": t, "label": f.name, "score": 0.5})
+    return cues
+
+
+def cmd_moments(args) -> None:
+    need_pillow()
+    import moments as mo
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    tdir = Path(args.transcripts) if args.transcripts else out
+    for src in args.clips:
+        info = media_info(src)
+        proj = projection_of(info, src)
+        dur = info["duration"]
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cues = mo.sound_cues(sound_rows(src, tmp))
+            tj = tdir / f"{Path(src).stem}.transcript.json"
+            voice = mo.voice_cues(json.loads(tj.read_text())["segments"], args.names) if tj.is_file() else []
+            grabs = frame_grabs(src, proj, 1 / args.face_fps, dur, tmp, 960)
+            found = detect_people([f for _, f in grabs])
+            faces = mo.face_cues([{"t": t, "mouths": d.get("mouths") or []} for (t, _), d in zip(grabs, found)])
+            action = mo.action_cues(motion_energy(src, args.motion_fps)) if proj == "flat" else []
+            photos = photo_cues(Path(args.photos), clip_clock(src, args.clock_offset_hours), dur,
+                                args.clock_offset_hours) if args.photos else []
+            moments = mo.pair_moments(cues + voice + faces + action + photos, star=args.star)
+            stars = [m for m in moments if m["star"]]
+            strip = out / f"{Path(src).stem}.moments.jpg"
+            shots = []
+            for m in stars:
+                for t in ([m["cause"]["t"]] if m["cause"] else []) + ([m["reaction"]["t"]] if m["reaction"] else []):
+                    f = tmp / f"m_{len(shots):03d}.jpg"
+                    ffmpeg(["-ss", f"{t:.2f}", "-i", src, "-frames:v", "1", "-vf", "scale=480:-2", str(f)])
+                    if f.exists():
+                        shots.append((t, f))
+            if shots:
+                contact_sheet(shots, strip, cols=min(6, len(shots)), label=f"{Path(src).name}: starred moments, "
+                              "cause then reaction")
+        doc = {"clip": Path(src).name, "clip_key": clip_key(src), "path": str(Path(src).resolve()),
+               "duration": round(dur, 2), "signals": {"sound": len(cues), "voice": len(voice), "faces": len(faces),
+                                                     "action": len(action), "photos": len(photos)},
+               "moments": moments}
+        dest = out / f"{Path(src).stem}.moments.json"
+        dest.write_text(json.dumps(doc, ensure_ascii=False, indent=1))
+        print(f"{Path(src).name}: {len(moments)} moments, {len(stars)} starred -> {dest.name}")
+        for m in stars:
+            c, r = m["cause"], m["reaction"]
+            print(f"  * {m['id']} {fmt_t(m['t0'])}-{fmt_t(m['t1'])} score {m['score']}: "
+                  f"{'action ' + fmt_t(c['t']) if c else 'no cause'} -> "
+                  f"{(r['kind'] + ' ' + fmt_t(r['t'])) if r else 'no reaction'}")
+
+
+def moments_problems(e: dict, outdir: Path) -> list[str]:
+    """Content first: verify's check that no starred moment drops quietly and no reaction loses its cause."""
+    import moments as mo
+    mdir = Path(e.get("moments_dir") or e.get("transcripts") or (outdir / "index"))
+    found = {}
+    if mdir.is_dir():
+        for f in mdir.glob("*.moments.json"):
+            d = json.loads(f.read_text())
+            found[d.get("clip_key") or clip_key(d["clip"])] = d
+    return mo.content_problems(e["shots"], found, e.get("dropped_moments") or [], e.get("moments") or [], clip_key)
+
+
 def cmd_sheet(args) -> None:
     need_pillow()
     info = media_info(args.video)
@@ -1922,6 +2083,24 @@ def main() -> None:
     p.add_argument("edit")
     p.add_argument("--apply", action="store_true", help="set view.roll to level each measured landscape shot")
     p.set_defaults(fn=cmd_level)
+    p = sub.add_parser("card", help="a real map card from OpenStreetMap: water, roads, metro, district, a checked "
+                                      "pin, EN and ZH name, district, city, time")
+    p.add_argument("card", help="card JSON: name, name_zh, lat, lon, district, city, time, from, radius_km")
+    p.add_argument("--out")
+    p.add_argument("--no-pin-check", action="store_true", help="skip the Nominatim search (offline tests)")
+    p.set_defaults(fn=cmd_card)
+    p = sub.add_parser("moments", help="where the content is: sound events, voice cues, smiles and action, each "
+                                         "reaction paired with its cause, ranked and starred")
+    p.add_argument("clips", nargs="+")
+    p.add_argument("--out", required=True)
+    p.add_argument("--transcripts", help="folder of <clip>.transcript.json (default: --out)")
+    p.add_argument("--names", nargs="*", default=[], help="names whose calling marks a moment")
+    p.add_argument("--photos", help="folder of phone photos; one taken during a clip marks a moment")
+    p.add_argument("--clock-offset-hours", type=float, default=0.0)
+    p.add_argument("--face-fps", type=float, default=2.0)
+    p.add_argument("--motion-fps", type=float, default=10.0)
+    p.add_argument("--star", type=int, default=5, help="star this many top moments per clip")
+    p.set_defaults(fn=cmd_moments)
     p = sub.add_parser("sheet", help="contact sheet of any video")
     p.add_argument("video")
     p.add_argument("--out", required=True)

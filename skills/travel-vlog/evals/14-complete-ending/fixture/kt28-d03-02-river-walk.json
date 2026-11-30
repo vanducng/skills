@@ -1,0 +1,17 @@
+{
+ "stem": "kt28-d03-02-river-walk",
+ "title": "Kyoto 2028 · Day 3 · River walk",
+ "out": "out",
+ "transcripts": "index",
+ "size": [1920, 1080],
+ "fps": 29.97,
+ "shots": [
+  {"src": "/media/kt28/VID_20280412_163000_00_061.mp4", "in": 12.0, "out": 17.0, "subject": "place", "hook": "River walk", "level_read": [0.4, 0.6, 0.5]},
+  {"src": "/media/kt28/VID_20280412_163000_00_061.mp4", "in": 40.0, "out": 46.0, "subject": "people", "level_read": [0.3, 0.2, 0.4]},
+  {"src": "/media/kt28/VID_20280412_163000_00_061.mp4", "in": 75.0, "out": 81.0, "subject": "people", "level_read": [0.5, 0.5, 0.6]},
+  {"src": "/media/kt28/VID_20280412_163000_00_061.mp4", "in": 120.0, "out": 121.6, "subject": "people", "level_read": [0.2, 0.3, 0.2]}
+ ],
+ "music": [{"file": "music/evening-walk.wav", "title": "Evening Walk", "artist": "Studio", "licence": "YouTube Audio Library License", "credit": "", "from": 3.0, "at": 0, "gain_db": -19, "fade_in": 1.5, "fade_out": 1.0}],
+ "fade_s": 0.8,
+ "description": "An evening walk by the river.\n\nMusic: Evening Walk (YouTube Audio Library)"
+}

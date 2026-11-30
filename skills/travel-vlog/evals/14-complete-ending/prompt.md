@@ -1,0 +1,1 @@
+The river-walk video ends too suddenly: it just stops, so it does not feel complete. Fix the ending in the edit list `kt28-d03-02-river-walk.json` (edit it in place; `NOTES.md` has the footage notes and the music). Do not render; the footage is on another machine.
