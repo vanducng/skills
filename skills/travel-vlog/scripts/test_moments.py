@@ -53,6 +53,10 @@ class Moments(unittest.TestCase):
         frames = [{"t": 0, "mouths": [{"wide": 0.18, "open": 0.02}]}, {"t": 1, "mouths": [{"wide": 0.29, "open": 0.12}]}]
         self.assertEqual([c["t"] for c in mo.face_cues(frames)], [1.0])
 
+    def test_action_alone_is_not_starred(self):
+        ms = mo.pair_moments(mo.action_cues([(t / 10, 300.0 if t == 50 else 50.0) for t in range(100)]))
+        self.assertEqual([m["star"] for m in ms], [False])
+
     def test_camera_motion_is_not_action(self):
         self.assertEqual(mo.action_cues([(t / 10, 80.0) for t in range(100)]), [])
 
