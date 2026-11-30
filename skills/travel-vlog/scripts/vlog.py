@@ -1189,7 +1189,7 @@ def color_range(path: Path) -> str:
 def one_range(parts: list[Path], tmp: Path, draft: bool) -> list[Path]:
     """The parts are joined with `concat -c copy`, which keeps one range tag for the whole stream: a limited-range card
     after a full-range clip is then read as full range and comes out 7% grey (Paper 246 -> 228). Convert every part
-    that differs to the first part's range; parts already in it stay bit-equal."""
+    that differs to the first part's range; parts already in it are not touched (a fresh render of a part may still differ by encode noise)."""
     want = color_range(parts[0])
     out = []
     for p in parts:
