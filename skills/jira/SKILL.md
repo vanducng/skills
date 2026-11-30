@@ -5,7 +5,7 @@ license: MIT
 argument-hint: "[--project ALIAS] [--type bug|task] [ISSUE-KEY|request]"
 metadata:
   author: vanducng
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Jira Integration (CLI Backend)
@@ -44,6 +44,7 @@ Refuse to proceed when the rules file is missing connection metadata. Never prin
 
 For Bug and Task creation, keep the ticket direct:
 
+- Write the summary to the rule file's `Summary` section. No section → read the project's last two weeks of tickets (`created >= -14d`) and match their dominant title pattern; say which pattern you matched.
 - State the bare symptom and basic finding.
 - Include one short sample error when available.
 - Put provided screenshots and diagrams **inline in the description** (REST v3 ADF `mediaSingle`, left-aligned). Size them with the rule in `references/inline-images.md` before upload. Upload as an attachment only as the media source. Never leave evidence as attachment-only or as a CLI 200 px thumbnail.

@@ -25,6 +25,12 @@ Copy this file to `~/.config/vd/jira-rules/<alias>.jira-rules.md`. Keep the loca
 - Parent: `EXAMPLE-1`
 - Initial status: `In Development`
 
+## Summary (title)
+
+- Form: `<Area> | <what>`, for example `Billing | Add retry to the invoice export`.
+- Bug: state the symptom, not the fix.
+- No brackets or environment tags.
+
 ## Ticket content
 
 - Bare symptom and basic finding only.
