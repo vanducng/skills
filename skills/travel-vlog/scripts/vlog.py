@@ -711,19 +711,21 @@ def title_png(title: dict, w: int, h: int, out: Path) -> None:
 
 
 def caption_png(text: str, w: int, h: int, out: Path) -> None:
-    """One line centred low in the frame on a rounded translucent box (style.caption, sizes in 1080p pixels)."""
+    """One or two lines centred low in the frame on a rounded translucent box (style.caption, sizes in 1080p pixels)."""
     from PIL import Image, ImageDraw, ImageFont
     c, k = STYLE["caption"], h / 1080
     font = ImageFont.truetype(c["font"], int(c["size"] * k)) if c.get("font") and Path(c["font"]).is_file() \
         else load_font(int(c["size"] * k))
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    left, top, right, bottom = d.textbbox((0, 0), text, font=font, anchor="ls")
+    gap = int(c["size"] * k * 0.25)
+    left, top, right, bottom = d.multiline_textbbox((0, 0), text, font=font, spacing=gap, align="center")
     px, py = int(c["pad"][0] * k), int(c["pad"][1] * k)
     bw, bh = right - left + 2 * px, bottom - top + 2 * py
     x0, y1 = (w - bw) // 2, h - int(c["bottom"] * k)
     d.rounded_rectangle([x0, y1 - bh, x0 + bw, y1], int(c["radius"] * k), fill=rgb(c["box"], int(255 * float(c["box_alpha"]))))
-    d.text((x0 + px, y1 - bh + py - top), text, font=font, fill=rgb(c["color"], 255), anchor="ls")
+    d.multiline_text((x0 + px - left, y1 - bh + py - top), text, font=font, spacing=gap, align="center",
+                     fill=rgb(c["color"], 255))
     img.save(out)
 
 
@@ -734,7 +736,7 @@ def caption_of(s: dict) -> dict | None:
     c = dict(c) if isinstance(c, dict) else {"text": c}
     n = len(c["text"])
     c.setdefault("at", 0.5)
-    c.setdefault("dur", c.get("hold", min(3.0, max(2.0, 0.6 + 0.07 * n))))
+    c.setdefault("dur", c.get("hold", min(3.0 if "\n" not in c["text"] else 4.0, max(2.0, 0.6 + 0.07 * n))))
     return c
 
 
@@ -755,8 +757,9 @@ def card_problems(e: dict) -> list[str]:
             a, b = float(c["at"]), float(c["at"]) + float(c["dur"])
             if i == 0:
                 probs.append("shot 1: no caption on the opening shot (the title is there)")
-            if len(c["text"]) > max_chars or "\n" in c["text"]:
-                probs.append(f"shot {i + 1}: caption over {max_chars} characters or more than one line")
+            lines = c["text"].split("\n")
+            if len(lines) > 2 or any(len(line) > max_chars for line in lines):
+                probs.append(f"shot {i + 1}: caption over two lines or a line over {max_chars} characters")
             if b > dur:
                 probs.append(f"shot {i + 1}: caption ends after the shot")
             if s.get("title") or s.get("hook"):
