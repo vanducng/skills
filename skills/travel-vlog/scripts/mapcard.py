@@ -24,6 +24,7 @@ OVERPASS = [u for u in os.environ.get("TRAVEL_VLOG_OVERPASS", "").split() if u] 
 NOMINATIM = os.environ.get("TRAVEL_VLOG_NOMINATIM", "https://nominatim.openstreetmap.org")
 ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL)"
 PAPER, LAND_EDGE = (246, 241, 231), (226, 219, 205)
+GREEN = (216, 225, 211)  # Jade #2F7D6D at about 14% on Paper
 WATER, ROAD, ROAD_MAJOR, METRO, BORDER, INK, PIN = ((170, 205, 222), (255, 255, 255), (250, 214, 150), (47, 125, 109),
                                                    (150, 120, 160), (28, 27, 26), (232, 85, 61))
 MIN_FEATURES = 20  # water, road, metro and boundary ways drawn: under this the card is labels on a blank page
@@ -44,6 +45,8 @@ LAYERS = {
     "rail": ['way["railway"~"^(subway|light_rail|rail)$"]'],
     "borders": ['relation["boundary"="administrative"]["admin_level"~"^(5|7)$"]'],
     "places": ['node["place"~"^(city|town|suburb|island)$"]'],
+    "green": ['way["leisure"="park"]', 'way["landuse"="forest"]', 'way["natural"="wood"]',
+              'relation["leisure"="park"]', 'relation["landuse"="forest"]', 'relation["natural"="wood"]'],
 }
 
 
@@ -61,21 +64,24 @@ def http(url: str, data: bytes | None = None, timeout: int = 90) -> bytes:
 
 def fetch_osm(b, cache: Path) -> dict:
     """Overpass, one small query per layer (a busy mirror times out on one big one), each tried on every mirror;
-    cached beside the card so a re-render is offline and the same."""
-    if cache.is_file():
-        return json.loads(cache.read_text())
-    elements, errors = [], []
+    cached beside the card with the layers it holds, so a re-render is offline and a new layer fetches only itself."""
+    d = json.loads(cache.read_text()) if cache.is_file() else {"elements": []}
+    have = set(d.get("layers") or ([k for k in LAYERS if k != "green"] if d["elements"] else []))
     for layer in LAYERS:
+        if layer in have:
+            continue
+        errors = []
         for url in OVERPASS:
             try:
-                elements += json.loads(http(url, urllib.parse.urlencode({"data": query(b, layer)}).encode()))["elements"]
+                d["elements"] += json.loads(http(url, urllib.parse.urlencode({"data": query(b, layer)}).encode()))["elements"]
+                have.add(layer)
                 break
             except Exception as ex:
-                errors.append(f"{layer} {url}: {ex}")
+                errors.append(f"{url}: {ex}")
         else:
-            raise RuntimeError(f"no Overpass mirror answered the {layer} layer: " + "; ".join(errors[-len(OVERPASS):]))
-    d = {"elements": elements}
-    cache.write_text(json.dumps(d))
+            raise RuntimeError(f"no Overpass mirror answered the {layer} layer: " + "; ".join(errors))
+        d["layers"] = sorted(have)
+        cache.write_text(json.dumps(d))
     return d
 
 
@@ -130,6 +136,10 @@ def ways(osm: dict):
 
 
 def kind_of(tags: dict) -> str | None:
+    if tags.get("tunnel") in ("yes", "building_passage") or str(tags.get("layer", "0")).startswith("-"):
+        return None  # a tunnel runs inside the hill: drawn, it would cross the mountain it goes under
+    if tags.get("leisure") == "park" or tags.get("landuse") == "forest" or tags.get("natural") == "wood":
+        return "green"
     if tags.get("natural") == "water" or tags.get("waterway") in ("riverbank",):
         return "water_area"
     if tags.get("waterway") in ("river", "canal"):
@@ -168,13 +178,17 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     im = Image.new("RGB", (W, H), PAPER)
     d = ImageDraw.Draw(im)
     counts: dict[str, int] = {}
-    order = ["coast", "water_area", "border", "river", "road", "road_major", "rail", "metro"]
+    order = ["green", "coast", "water_area", "border", "river", "road", "road_major", "rail", "metro"]
     items = sorted(((kind_of(t), t, pts) for t, pts in ways(osm)), key=lambda x: order.index(x[0]) if x[0] in order else 99)
     for kind, tags, pts in items:
         if not kind or len(pts) < 2:
             continue
         xy = [proj(lat, lon) for lat, lon in pts]
         counts[kind] = counts.get(kind, 0) + 1
+        if kind == "green":
+            if pts[0] == pts[-1] and len(pts) > 3:
+                d.polygon(xy, fill=GREEN)
+            continue
         if kind == "water_area" and pts[0] == pts[-1] and len(pts) > 3:
             d.polygon(xy, fill=WATER)
         elif kind == "coast":
@@ -258,7 +272,7 @@ def make_card(card: dict, out: Path, check: bool = True) -> dict:
     counts = draw(card, osm, out)
     pin = card.get("pin_check") or (check_pin(card) if check else {"skipped": True})
     manifest = {"card": card, "png": out.name, "bbox": [round(x, 5) for x in b], "features": counts,
-                "geography": sum(v for k, v in counts.items() if k != "place"), "pin_check": pin,
+                "geography": sum(v for k, v in counts.items() if k not in ("place", "green")), "pin_check": pin,
                 "attribution": ATTRIBUTION}
     out.with_suffix(".card.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
     return manifest

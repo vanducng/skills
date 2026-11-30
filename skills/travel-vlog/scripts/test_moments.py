@@ -149,16 +149,22 @@ class MapCard(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
     def test_draw_offline(self):
-        osm = {"elements": [{"type": "way", "tags": {"waterway": "river"},
+        osm = {"elements": [{"type": "way", "tags": {"highway": "trunk", "tunnel": "yes"},
+                             "geometry": [{"lat": 25.0, "lon": 121.5}, {"lat": 25.01, "lon": 121.52}]},
+                            {"type": "way", "tags": {"leisure": "park"}, "geometry": [
+                                {"lat": 25.0, "lon": 121.5}, {"lat": 25.01, "lon": 121.5}, {"lat": 25.01, "lon": 121.51},
+                                {"lat": 25.0, "lon": 121.5}]},
+                            {"type": "way", "tags": {"waterway": "river"},
                              "geometry": [{"lat": 25.0, "lon": 121.49}, {"lat": 25.02, "lon": 121.53}]},
                             {"type": "node", "lat": 25.01, "lon": 121.52, "tags": {"place": "town", "name": "Yonghe"}}]}
         card = {"name": "X", "name_zh": "X", "lat": 25.008, "lon": 121.512, "district": "D", "city": "C", "time": "19:00"}
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "x-map.png"
-            out.with_suffix(".osm.json").write_text(json.dumps(osm))
+            out.with_suffix(".osm.json").write_text(json.dumps({**osm, "layers": list(mapcard.LAYERS)}))
             m = mapcard.make_card(card, out, check=False)
             self.assertTrue(out.is_file())
-            self.assertEqual(m["features"], {"river": 1, "place": 1})
+            self.assertEqual(m["features"], {"green": 1, "river": 1, "place": 1})
+            self.assertEqual(m["geography"], 1)
 
 
 if __name__ == "__main__":
