@@ -159,7 +159,8 @@ def pair_moments(cues: list[dict], star: int = 5, min_star_score: float = 1.5) -
     ranked = sorted(merged, key=lambda m: -m["score"])
     for i, m in enumerate(merged):
         m["id"] = f"m{i + 1:02d}"
-        m["star"] = m in ranked[:star] and m["score"] >= min_star_score
+        # a star needs someone reacting: motion alone is as often waves, a swinging camera or cloth on the lens
+        m["star"] = m in ranked[:star] and m["score"] >= min_star_score and m["reaction"] is not None
     return merged
 
 
