@@ -1,0 +1,96 @@
+{
+ "clip": "VID_20280411_101500_00_041.mp4",
+ "clip_key": "20280411_101500_041",
+ "path": "/media/kt28/VID_20280411_101500_00_041.mp4",
+ "duration": 180.0,
+ "signals": {},
+ "moments": [
+  {
+   "id": "m01",
+   "t0": 5.0,
+   "t1": 9.0,
+   "cause": null,
+   "reaction": {
+    "t": 7.0,
+    "kind": "sound:place",
+    "label": "bell",
+    "text": "",
+    "score": 0.6
+   },
+   "signals": [],
+   "score": 0.6,
+   "star": false
+  },
+  {
+   "id": "m02",
+   "t0": 62.0,
+   "t1": 71.5,
+   "cause": {
+    "t": 63.0,
+    "kind": "action",
+    "score": 2.0
+   },
+   "reaction": {
+    "t": 66.2,
+    "kind": "laugh",
+    "label": "laughter",
+    "text": "",
+    "score": 0.95
+   },
+   "signals": [
+    {
+     "kind": "laugh",
+     "t": 66.2,
+     "label": "laughter"
+    },
+    {
+     "kind": "exclaim",
+     "t": 66.8,
+     "label": "exclaim"
+    }
+   ],
+   "score": 4.2,
+   "star": true
+  },
+  {
+   "id": "m03",
+   "t0": 101.0,
+   "t1": 110.0,
+   "cause": {
+    "t": 102.0,
+    "kind": "action",
+    "score": 1.8
+   },
+   "reaction": {
+    "t": 105.5,
+    "kind": "cheer",
+    "label": "children_shouting",
+    "text": "",
+    "score": 0.7
+   },
+   "signals": [
+    {
+     "kind": "cheer",
+     "t": 105.5,
+     "label": "children_shouting"
+    }
+   ],
+   "score": 3.1,
+   "star": true
+  },
+  {
+   "id": "m04",
+   "t0": 150.0,
+   "t1": 153.0,
+   "cause": {
+    "t": 151.0,
+    "kind": "action",
+    "score": 1.6
+   },
+   "reaction": null,
+   "signals": [],
+   "score": 1.6,
+   "star": false
+  }
+ ]
+}
