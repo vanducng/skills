@@ -4,7 +4,7 @@ pin, with the place's full location. Used by `vlog.py card`; `verify` reads the 
 The card JSON:
   {"name": "Lehua Night Market", "name_zh": "樂華夜市", "lat": 25.0071, "lon": 121.5127,
    "district": "Yonghe District", "city": "New Taipei", "time": "20:49", "from": "Taipei Main Station",
-   "radius_km": 2.5, "font": "style/fonts/BeVietnamPro-Bold.ttf", "font_cjk": "/System/Library/Fonts/PingFang.ttc"}
+   "radius_km": 2.5, "sea": "east" (on a coast: the side the sea is on), "font": "style/fonts/BeVietnamPro-Bold.ttf", "font_cjk": "/System/Library/Fonts/PingFang.ttc"}
 """
 from __future__ import annotations
 
@@ -179,6 +179,18 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     d = ImageDraw.Draw(im)
     counts: dict[str, int] = {}
     order = ["green", "coast", "water_area", "border", "river", "road", "road_major", "rail", "metro"]
+    sea = card.get("sea")  # "east", "west", "north" or "south": the side of the coastline the sea is on
+    coast = [proj(lat, lon) for t, pts in ways(osm) if t.get("natural") == "coastline" for lat, lon in pts]
+    if sea and len(coast) > 2:
+        if sea in ("east", "west"):
+            chain = sorted(coast, key=lambda p: p[1])
+            edge = W + 50 if sea == "east" else -50
+            poly = [(chain[0][0], -50)] + chain + [(chain[-1][0], H + 50), (edge, H + 50), (edge, -50)]
+        else:
+            chain = sorted(coast, key=lambda p: p[0])
+            edge = -50 if sea == "north" else H + 50
+            poly = [(-50, chain[0][1])] + chain + [(W + 50, chain[-1][1]), (W + 50, edge), (-50, edge)]
+        d.polygon(poly, fill=WATER)
     items = sorted(((kind_of(t), t, pts) for t, pts in ways(osm)), key=lambda x: order.index(x[0]) if x[0] in order else 99)
     for kind, tags, pts in items:
         if not kind or len(pts) < 2:
@@ -231,6 +243,9 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
         box = d.textbbox((x, y), label, font=latin(size), anchor="mm")
         if not (0 < box[0] and box[2] < W and 0 < box[1] and box[3] < H):
             continue
+        ppx, ppy = proj(card["lat"], card["lon"])
+        if box[0] - 40 < ppx < box[2] + 40 and box[1] - 40 < ppy < box[3] + 40:
+            continue  # never under the pin
         if any(box[0] < b[2] + 12 and b[0] < box[2] + 12 and box[1] < b[3] + 8 and b[1] < box[3] + 8 for b in placed):
             continue  # a label that collides with another is dropped
         placed.append(box)
