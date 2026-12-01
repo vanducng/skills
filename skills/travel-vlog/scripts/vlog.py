@@ -1213,6 +1213,8 @@ def cmd_render(args) -> None:
     if probs:
         die("; ".join(probs))
     outdir.mkdir(parents=True, exist_ok=True)
+    if space_problems([Path(tempfile.gettempdir()), outdir]):
+        die("; ".join(space_problems([Path(tempfile.gettempdir()), outdir])))
     w, h = e.get("size", [1920, 1080])
     fps = float(e.get("fps", 25))
     target = float(e.get("loudness_lufs", -14))
@@ -2050,6 +2052,20 @@ def cmd_sheet(args) -> None:
         grabs = frame_grabs(args.video, "flat", float(args.every), info["duration"], Path(td), 320)
         contact_sheet(grabs, Path(args.out), 6, f"{Path(args.video).name}  {fmt_t(info['duration'])}")
     print(f"sheet {args.out}")
+
+
+MIN_FREE_GB = float(os.environ.get("TRAVEL_VLOG_MIN_FREE_GB", "20"))
+
+
+def space_problems(paths: list[Path]) -> list[str]:
+    """A render writes gigabytes of parts to the temp folder: a nearly full system disk stalls every seat on the host.
+    Point TMPDIR at the work volume."""
+    out = []
+    for p in paths:
+        free = shutil.disk_usage(p).free / 1e9
+        if free < MIN_FREE_GB:
+            out.append(f"{p} has {free:.0f} GB free (under {MIN_FREE_GB:g}): free space or set TMPDIR to a work volume")
+    return out
 
 
 def main() -> None:

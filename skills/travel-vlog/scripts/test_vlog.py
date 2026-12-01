@@ -514,5 +514,14 @@ class Picture(unittest.TestCase):
         self.assertIn("k1=0.2", vlog.lens_filter({"k1": 0.2, "k2": 0.0, "crop": 1.2}, 1920, 1080))
 
 
+
+class FreeSpace(unittest.TestCase):
+    def test_guard(self):
+        with mock.patch.object(vlog.shutil, "disk_usage", return_value=mock.Mock(free=5e9)):
+            self.assertTrue(vlog.space_problems([Path("/")]))
+        with mock.patch.object(vlog.shutil, "disk_usage", return_value=mock.Mock(free=500e9)):
+            self.assertEqual(vlog.space_problems([Path("/")]), [])
+
+
 if __name__ == "__main__":
     unittest.main()
