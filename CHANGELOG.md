@@ -2,6 +2,58 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.103.0](https://github.com/vanducng/skills/compare/v1.102.0...v1.103.0) (2026-12-02)
+
+
+### Features
+
+* **cook:** fold tdd's boundary-mock and fail-first rules into --tdd ([81505b5](https://github.com/vanducng/skills/commit/81505b55330471e5604638a4bc44a194950eba6a))
+* **jira:** write ticket summaries to the project title convention ([#697](https://github.com/vanducng/skills/issues/697)) ([2db13b4](https://github.com/vanducng/skills/commit/2db13b49b1d59ace0252399b60d33d09863dfa49))
+* **session-handoff:** handoff note for a fresh session, adapted from mattpocock/skills ([f7de871](https://github.com/vanducng/skills/commit/f7de871ca718ec32ff4fadc1dabd32d48535dc5e))
+* **travel-vlog:** captions may run to two lines ([a9abc92](https://github.com/vanducng/skills/commit/a9abc923b7bbfb6fba3f55152e6d77194d254f74))
+* **travel-vlog:** close on a complete ending, music aligned to its outro ([2087847](https://github.com/vanducng/skills/commit/2087847bf126d0a9bcfd6bb2ad7f55c43c84f736))
+* **travel-vlog:** draw map cards from OpenStreetMap with a checked pin ([1f29ddd](https://github.com/vanducng/skills/commit/1f29ddd0b115460ffee78e1980d487605d65d81b))
+* **travel-vlog:** find moments by sound, voice, smiles and action, paired cause to reaction ([27db964](https://github.com/vanducng/skills/commit/27db9648c3c258965c4ffef22adaf7ceee6f6124))
+* **travel-vlog:** hand level reading for shots gravity cannot measure, transcript voices for the music bed ([d3255e9](https://github.com/vanducng/skills/commit/d3255e90e04a8dc74858ca8dc6ec41788ee8f66e))
+* **travel-vlog:** hand level reading for shots gravity cannot measure, transcript voices for the music bed ([ddd6e46](https://github.com/vanducng/skills/commit/ddd6e46021df137d5be497456ece6139fab52899))
+* **travel-vlog:** hand level reading for shots gravity cannot measure, transcript voices for the music bed ([4523e5d](https://github.com/vanducng/skills/commit/4523e5d0265231d52e0e36699b774fa811693180))
+* **travel-vlog:** hand level reading for shots gravity cannot measure, transcript voices for the music bed ([2fda912](https://github.com/vanducng/skills/commit/2fda91233f4afbbf28af91b4ff4c75ee38c88b6d))
+* **travel-vlog:** hand level reading for shots gravity cannot measure, transcript voices for the music bed ([af5aca0](https://github.com/vanducng/skills/commit/af5aca09dd19fb0d9ed4d848c1d671a4b92497f1))
+* **travel-vlog:** hand level reading for shots gravity cannot measure, transcript voices for the music bed ([95af62f](https://github.com/vanducng/skills/commit/95af62f1e395919eabb740c7cce4b2fda9966785))
+* **travel-vlog:** hand level reading for shots gravity cannot measure, transcript voices for the music bed ([c0c4b56](https://github.com/vanducng/skills/commit/c0c4b568c954387355fa07ac2a9d7ed53a3e9882))
+* **travel-vlog:** moments, card and ending in vlog.py, verify and the rules ([c1593cb](https://github.com/vanducng/skills/commit/c1593cbf1eee19483af469adfd05dd298735854b))
+* **travel-vlog:** render refuses a nearly full temp or output disk ([5242a4f](https://github.com/vanducng/skills/commit/5242a4feb0bfcf55097116f2fd749a9b094152e2))
+
+
+### Bug Fixes
+
+* **cook:** --tdd row scopes red-first to new behaviour ([8635c2e](https://github.com/vanducng/skills/commit/8635c2e392bc55bee92779f650c5a8b8890f3509))
+* **cook:** fail-first is for new behaviour; a --tdd refactor pins current behaviour ([2672006](https://github.com/vanducng/skills/commit/2672006758aaf60994de56ddd516c0faea6c8458))
+* **plan:** a split the user asked for needs no second ask ([0c96fb0](https://github.com/vanducng/skills/commit/0c96fb07b2e43a020d4e7d9b84f2cb6b9e6c70f4))
+* **travel-vlog:** a starred moment needs a reaction, not motion alone ([66fb664](https://github.com/vanducng/skills/commit/66fb664e76be022c7a1e1dd691ff59bf8be515f2))
+* **travel-vlog:** join every part in one colour range so cards are not dimmed ([b7649e5](https://github.com/vanducng/skills/commit/b7649e5a2b8e762fe14874a4b9973034fc1fbdcb))
+* **travel-vlog:** map card labels stay off the panel and the pin search retries the bare name ([bc3f594](https://github.com/vanducng/skills/commit/bc3f5944ea548f8b8f4a484c703465d59e865a1f))
+* **travel-vlog:** map card labels: halos, the main river only, no collisions ([d81e739](https://github.com/vanducng/skills/commit/d81e739e19200d81b6f37d455ef367b79c117e70))
+* **travel-vlog:** map card look: style fonts, opaque panel, city and river labels, attribution clear of the watermark ([33e9910](https://github.com/vanducng/skills/commit/33e99106018e3cac6d31b470b837493521a46c71))
+* **travel-vlog:** map cards draw canals quietly and skip generic place names ([36e5cfb](https://github.com/vanducng/skills/commit/36e5cfbb431e83941d44033a202ae30721030a04))
+* **travel-vlog:** map cards draw ponds and basins quietly ([69eef05](https://github.com/vanducng/skills/commit/69eef058cc5502b4167db65061036b0dcbb4bf7a))
+* **travel-vlog:** map cards fill the sea and keep labels off the pin ([96783ae](https://github.com/vanducng/skills/commit/96783ae949e710a84e808d348d6a6d324a7956cd))
+* **travel-vlog:** map cards skip tunnels and show parks and woods ([2096b87](https://github.com/vanducng/skills/commit/2096b8796cb6ec5b44aaa9dea68f99fe0f689194))
+* **travel-vlog:** no minimum length by default in verify ([d3255e9](https://github.com/vanducng/skills/commit/d3255e90e04a8dc74858ca8dc6ec41788ee8f66e))
+* **travel-vlog:** no minimum length by default in verify ([ddd6e46](https://github.com/vanducng/skills/commit/ddd6e46021df137d5be497456ece6139fab52899))
+* **travel-vlog:** no minimum length by default in verify ([4523e5d](https://github.com/vanducng/skills/commit/4523e5d0265231d52e0e36699b774fa811693180))
+* **travel-vlog:** no minimum length by default in verify ([2fda912](https://github.com/vanducng/skills/commit/2fda91233f4afbbf28af91b4ff4c75ee38c88b6d))
+* **travel-vlog:** no minimum length by default in verify ([af5aca0](https://github.com/vanducng/skills/commit/af5aca09dd19fb0d9ed4d848c1d671a4b92497f1))
+* **travel-vlog:** no minimum length by default in verify ([95af62f](https://github.com/vanducng/skills/commit/95af62f1e395919eabb740c7cce4b2fda9966785))
+* **travel-vlog:** no minimum length by default in verify ([c0c4b56](https://github.com/vanducng/skills/commit/c0c4b568c954387355fa07ac2a9d7ed53a3e9882))
+* **travel-vlog:** refuse a tool's number as a hand level reading ([d3255e9](https://github.com/vanducng/skills/commit/d3255e90e04a8dc74858ca8dc6ec41788ee8f66e))
+* **travel-vlog:** refuse a tool's number as a hand level reading ([ddd6e46](https://github.com/vanducng/skills/commit/ddd6e46021df137d5be497456ece6139fab52899))
+* **travel-vlog:** refuse a tool's number as a hand level reading ([4523e5d](https://github.com/vanducng/skills/commit/4523e5d0265231d52e0e36699b774fa811693180))
+* **travel-vlog:** refuse a tool's number as a hand level reading ([2fda912](https://github.com/vanducng/skills/commit/2fda91233f4afbbf28af91b4ff4c75ee38c88b6d))
+* **travel-vlog:** refuse a tool's number as a hand level reading ([af5aca0](https://github.com/vanducng/skills/commit/af5aca09dd19fb0d9ed4d848c1d671a4b92497f1))
+* **travel-vlog:** refuse a tool's number as a hand level reading ([95af62f](https://github.com/vanducng/skills/commit/95af62f1e395919eabb740c7cce4b2fda9966785))
+* **travel-vlog:** refuse a tool's number as a hand level reading ([c0c4b56](https://github.com/vanducng/skills/commit/c0c4b568c954387355fa07ac2a9d7ed53a3e9882))
+
 ## [1.102.0](https://github.com/vanducng/skills/compare/v1.101.0...v1.102.0) (2026-11-29)
 
 
