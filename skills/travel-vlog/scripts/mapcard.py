@@ -4,7 +4,7 @@ pin, with the place's full location. Used by `vlog.py card`; `verify` reads the 
 The card JSON:
   {"name": "Lehua Night Market", "name_zh": "樂華夜市", "lat": 25.0071, "lon": 121.5127,
    "district": "Yonghe District", "city": "New Taipei", "time": "20:49", "from": "Taipei Main Station",
-   "radius_km": 2.5, "font": "style/fonts/BeVietnamPro-Bold.ttf", "font_cjk": "/System/Library/Fonts/PingFang.ttc"}
+   "radius_km": 2.5, "sea": "east" (on a coast: the side the sea is on), "font": "style/fonts/BeVietnamPro-Bold.ttf", "font_cjk": "/System/Library/Fonts/PingFang.ttc"}
 """
 from __future__ import annotations
 
@@ -24,6 +24,9 @@ OVERPASS = [u for u in os.environ.get("TRAVEL_VLOG_OVERPASS", "").split() if u] 
 NOMINATIM = os.environ.get("TRAVEL_VLOG_NOMINATIM", "https://nominatim.openstreetmap.org")
 ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL)"
 PAPER, LAND_EDGE = (246, 241, 231), (226, 219, 205)
+GREEN = (216, 225, 211)
+POND = tuple(round(0.4 * w + 0.6 * p) for w, p in zip((170, 205, 222), (246, 241, 231)))  # 40% water on Paper
+SMALL_WATER_KM2 = 0.05  # Jade #2F7D6D at about 14% on Paper
 WATER, ROAD, ROAD_MAJOR, METRO, BORDER, INK, PIN = ((170, 205, 222), (255, 255, 255), (250, 214, 150), (47, 125, 109),
                                                    (150, 120, 160), (28, 27, 26), (232, 85, 61))
 MIN_FEATURES = 20  # water, road, metro and boundary ways drawn: under this the card is labels on a blank page
@@ -44,6 +47,8 @@ LAYERS = {
     "rail": ['way["railway"~"^(subway|light_rail|rail)$"]'],
     "borders": ['relation["boundary"="administrative"]["admin_level"~"^(5|7)$"]'],
     "places": ['node["place"~"^(city|town|suburb|island)$"]'],
+    "green": ['way["leisure"="park"]', 'way["landuse"="forest"]', 'way["natural"="wood"]',
+              'relation["leisure"="park"]', 'relation["landuse"="forest"]', 'relation["natural"="wood"]'],
 }
 
 
@@ -61,21 +66,24 @@ def http(url: str, data: bytes | None = None, timeout: int = 90) -> bytes:
 
 def fetch_osm(b, cache: Path) -> dict:
     """Overpass, one small query per layer (a busy mirror times out on one big one), each tried on every mirror;
-    cached beside the card so a re-render is offline and the same."""
-    if cache.is_file():
-        return json.loads(cache.read_text())
-    elements, errors = [], []
+    cached beside the card with the layers it holds, so a re-render is offline and a new layer fetches only itself."""
+    d = json.loads(cache.read_text()) if cache.is_file() else {"elements": []}
+    have = set(d.get("layers") or ([k for k in LAYERS if k != "green"] if d["elements"] else []))
     for layer in LAYERS:
+        if layer in have:
+            continue
+        errors = []
         for url in OVERPASS:
             try:
-                elements += json.loads(http(url, urllib.parse.urlencode({"data": query(b, layer)}).encode()))["elements"]
+                d["elements"] += json.loads(http(url, urllib.parse.urlencode({"data": query(b, layer)}).encode()))["elements"]
+                have.add(layer)
                 break
             except Exception as ex:
-                errors.append(f"{layer} {url}: {ex}")
+                errors.append(f"{url}: {ex}")
         else:
-            raise RuntimeError(f"no Overpass mirror answered the {layer} layer: " + "; ".join(errors[-len(OVERPASS):]))
-    d = {"elements": elements}
-    cache.write_text(json.dumps(d))
+            raise RuntimeError(f"no Overpass mirror answered the {layer} layer: " + "; ".join(errors))
+        d["layers"] = sorted(have)
+        cache.write_text(json.dumps(d))
     return d
 
 
@@ -86,6 +94,10 @@ def check_pin(card: dict) -> dict:
     try:
         res = json.loads(http(f"{NOMINATIM}/search?" + urllib.parse.urlencode({"q": q, "format": "json", "limit": 5})))
         time.sleep(1)  # Nominatim's usage policy: one request a second
+        if not res:  # the full line can miss a place its bare name finds
+            res = json.loads(http(f"{NOMINATIM}/search?" + urllib.parse.urlencode(
+                {"q": card["name"], "format": "json", "limit": 5})))
+            time.sleep(1)
         if not res and card.get("name_zh"):
             res = json.loads(http(f"{NOMINATIM}/search?" + urllib.parse.urlencode(
                 {"q": card["name_zh"], "format": "json", "limit": 5})))
@@ -130,10 +142,16 @@ def ways(osm: dict):
 
 
 def kind_of(tags: dict) -> str | None:
+    if tags.get("tunnel") in ("yes", "building_passage") or str(tags.get("layer", "0")).startswith("-"):
+        return None  # a tunnel runs inside the hill: drawn, it would cross the mountain it goes under
+    if tags.get("leisure") == "park" or tags.get("landuse") == "forest" or tags.get("natural") == "wood":
+        return "green"
     if tags.get("natural") == "water" or tags.get("waterway") in ("riverbank",):
         return "water_area"
-    if tags.get("waterway") in ("river", "canal"):
+    if tags.get("waterway") == "river":
         return "river"
+    if tags.get("waterway") in ("canal", "drain", "ditch"):
+        return "canal"
     if tags.get("natural") == "coastline":
         return "coast"
     if tags.get("railway") in ("subway", "light_rail"):
@@ -168,17 +186,38 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     im = Image.new("RGB", (W, H), PAPER)
     d = ImageDraw.Draw(im)
     counts: dict[str, int] = {}
-    order = ["coast", "water_area", "border", "river", "road", "road_major", "rail", "metro"]
+    order = ["green", "coast", "water_area", "border", "canal", "river", "road", "road_major", "rail", "metro"]
+    px_per_km = H / (2 * float(card.get("radius_km", 2.5)))
+    sea = card.get("sea")  # "east", "west", "north" or "south": the side of the coastline the sea is on
+    coast = [proj(lat, lon) for t, pts in ways(osm) if t.get("natural") == "coastline" for lat, lon in pts]
+    if sea and len(coast) > 2:
+        if sea in ("east", "west"):
+            chain = sorted(coast, key=lambda p: p[1])
+            edge = W + 50 if sea == "east" else -50
+            poly = [(chain[0][0], -50)] + chain + [(chain[-1][0], H + 50), (edge, H + 50), (edge, -50)]
+        else:
+            chain = sorted(coast, key=lambda p: p[0])
+            edge = -50 if sea == "north" else H + 50
+            poly = [(-50, chain[0][1])] + chain + [(W + 50, chain[-1][1]), (W + 50, edge), (-50, edge)]
+        d.polygon(poly, fill=WATER)
     items = sorted(((kind_of(t), t, pts) for t, pts in ways(osm)), key=lambda x: order.index(x[0]) if x[0] in order else 99)
     for kind, tags, pts in items:
         if not kind or len(pts) < 2:
             continue
         xy = [proj(lat, lon) for lat, lon in pts]
         counts[kind] = counts.get(kind, 0) + 1
+        if kind == "green":
+            if pts[0] == pts[-1] and len(pts) > 3:
+                d.polygon(xy, fill=GREEN)
+            continue
         if kind == "water_area" and pts[0] == pts[-1] and len(pts) > 3:
-            d.polygon(xy, fill=WATER)
+            area_px = abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(xy, xy[1:]))) / 2
+            small = tags.get("water") in ("pond", "basin") or area_px / px_per_km ** 2 < SMALL_WATER_KM2
+            d.polygon(xy, fill=POND if small else WATER)  # fish ponds and basins stay quiet beside the sea
         elif kind == "coast":
             d.line(xy, fill=WATER, width=28, joint="curve")
+        elif kind == "canal":  # irrigation grids stay quiet so the river reads
+            d.line(xy, fill=POND, width=6, joint="curve")
         elif kind in ("water_area", "river"):
             d.line(xy, fill=WATER, width=14 if kind == "river" else 6, joint="curve")
         elif kind == "border":
@@ -198,27 +237,22 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
         t = el.get("tags", {})
         if el["type"] == "node" and t.get("place") in ("city", "town", "island") and t.get("name"):
             label = t.get("name:en") or t["name"]
+            if label.strip().lower() in ("township", "district", "village", "city", "town"):
+                continue  # a name cut to its generic word says nothing
             labels.append((proj(el["lat"], el["lon"]), label.upper() if t["place"] == "city" else label,
                            40 if t["place"] == "city" else 30))
-    rivers = {}
-    for tags, pts in ways(osm):
-        name = tags.get("name:en")
-        if tags.get("waterway") == "river" and name and len(pts) > len(rivers.get(name, [])):
-            rivers[name] = pts
-    for name, pts in rivers.items():
-        seen = [proj(*p) for p in pts if 200 < proj(*p)[0] < W - 200 and 100 < proj(*p)[1] < H - 200]
-        if seen:
-            labels.append((seen[len(seen) // 2], name, 26))
+    rivers: dict[str, list] = {}
+    for tags, pts in ways(osm):  # the main river only: the named river with the most drawn length in the box
+        if tags.get("waterway") == "river" and "stream" not in tags.get("name:en", "stream").lower():
+            rivers.setdefault(tags["name:en"], []).extend(proj(*p) for p in pts)
+    inside = {n: [p for p in pts if 200 < p[0] < W - 200 and 100 < p[1] < H - 300] for n, pts in rivers.items()}
+    main = max(inside, key=lambda n: len(inside[n]), default=None)
+    if main and inside[main]:
+        px, py = proj(card["lat"], card["lon"])
+        near = sorted(inside[main], key=lambda p: (p[0] - px) ** 2 + (p[1] - py) ** 2)
+        labels.append((next((p for p in near if (p[0] - px) ** 2 + (p[1] - py) ** 2 > 150 ** 2), near[0]), main, 26))
     for lb in card.get("labels") or []:  # a reference the data lacks in the box: the city, a river's own name
         labels.append((proj(lb["lat"], lb["lon"]), lb["text"], int(lb.get("size", 34))))
-    px, py = proj(card["lat"], card["lon"])
-    d.ellipse([px - 34, py - 34, px + 34, py + 34], fill=(255, 255, 255))
-    d.ellipse([px - 24, py - 24, px + 24, py + 24], fill=PIN)
-    d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(255, 255, 255))
-    for (x, y), label, size in labels:
-        if 0 < x < W and 0 < y < H:
-            d.text((x, y), label, font=latin(size), fill=(110, 104, 96), anchor="mm")
-            counts["place"] = counts.get("place", 0) + 1
     lines = [(card["name"], latin(64), INK), (card.get("name_zh", ""), cjk(52), INK),
              (", ".join(x for x in (card.get("district"), card.get("city")) if x), latin(36), (70, 66, 60)),
              (" · ".join(x for x in ((f"from {card['from']}" if card.get("from") else ""), card.get("time", "")) if x),
@@ -229,6 +263,25 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     width = max(d.textbbox((0, 0), t, font=f)[2] for t, f, _ in lines)
     x0, y1 = 64, H - 64
     y0 = y1 - sum(heights) - gap * (len(lines) - 1) - 2 * pad
+    panel_box = (x0 - 16, y0 - 16, x0 + width + 2 * pad + 16, y1 + 16)
+    attribution = d.textbbox((W - 24, H - 110), ATTRIBUTION, font=latin(22), anchor="rd")
+    placed = [panel_box, attribution]  # a label touching the panel or the credit is dropped, never clipped
+    for (x, y), label, size in labels:
+        box = d.textbbox((x, y), label, font=latin(size), anchor="mm")
+        if not (0 < box[0] and box[2] < W and 0 < box[1] and box[3] < H):
+            continue
+        ppx, ppy = proj(card["lat"], card["lon"])
+        if box[0] - 40 < ppx < box[2] + 40 and box[1] - 40 < ppy < box[3] + 40:
+            continue  # never under the pin
+        if any(box[0] < b[2] + 12 and b[0] < box[2] + 12 and box[1] < b[3] + 8 and b[1] < box[3] + 8 for b in placed):
+            continue  # a label that collides with another is dropped
+        placed.append(box)
+        d.text((x, y), label, font=latin(size), fill=(110, 104, 96), anchor="mm", stroke_width=4, stroke_fill=PAPER)
+        counts["place"] = counts.get("place", 0) + 1
+    px, py = proj(card["lat"], card["lon"])
+    d.ellipse([px - 34, py - 34, px + 34, py + 34], fill=(255, 255, 255))
+    d.ellipse([px - 24, py - 24, px + 24, py + 24], fill=PIN)
+    d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(255, 255, 255))
     panel = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(panel).rounded_rectangle([x0, y0, x0 + width + 2 * pad, y1], radius=24, fill=(*PAPER, 255),
                                             outline=(*LAND_EDGE, 255), width=3)
@@ -238,7 +291,8 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     for (text, f, col), hgt in zip(lines, heights):
         d.text((x0 + pad, y), text, font=f, fill=col)
         y += hgt + gap
-    d.text((W - 24, H - 110), ATTRIBUTION, font=latin(22), fill=(90, 86, 80), anchor="rd")  # above YouTube's watermark
+    d.text((W - 24, H - 110), ATTRIBUTION, font=latin(22), fill=(90, 86, 80), anchor="rd", stroke_width=4,
+           stroke_fill=PAPER)  # above YouTube's watermark
     out.parent.mkdir(parents=True, exist_ok=True)
     im.save(out)
     return counts
@@ -250,7 +304,7 @@ def make_card(card: dict, out: Path, check: bool = True) -> dict:
     counts = draw(card, osm, out)
     pin = card.get("pin_check") or (check_pin(card) if check else {"skipped": True})
     manifest = {"card": card, "png": out.name, "bbox": [round(x, 5) for x in b], "features": counts,
-                "geography": sum(v for k, v in counts.items() if k != "place"), "pin_check": pin,
+                "geography": sum(v for k, v in counts.items() if k not in ("place", "green")), "pin_check": pin,
                 "attribution": ATTRIBUTION}
     out.with_suffix(".card.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
     return manifest
