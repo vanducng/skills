@@ -1179,6 +1179,32 @@ def loudnorm_pass(src: Path, target: float, tp: float) -> dict:
     return json.loads(m.group(0))
 
 
+def color_range(path: Path) -> str:
+    out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_range,pix_fmt",
+               "-of", "json", str(path)], capture=True).stdout
+    st = (json.loads(out).get("streams") or [{}])[0]
+    return "pc" if st.get("color_range") == "pc" or str(st.get("pix_fmt", "")).startswith("yuvj") else "tv"
+
+
+def one_range(parts: list[Path], tmp: Path, draft: bool) -> list[Path]:
+    """The parts are joined with `concat -c copy`, which keeps one range tag for the whole stream: a limited-range card
+    after a full-range clip is then read as full range and comes out 7% grey (Paper 246 -> 228). Convert every part
+    that differs to the first part's range; parts already in it are not touched (a fresh render of a part may still differ by encode noise)."""
+    want = color_range(parts[0])
+    out = []
+    for p in parts:
+        have = color_range(p)
+        if have == want:
+            out.append(p)
+            continue
+        fixed = p.with_name(f"{p.stem}.{want}{p.suffix}")
+        ffmpeg(["-i", str(p), "-map", "0", "-vf", f"scale=in_range={have}:out_range={want},format=yuv420p",
+                "-color_range", want, "-c:v", "libx264", "-preset", "ultrafast" if draft else "medium",
+                "-crf", "26" if draft else "17", "-c:a", "copy", str(fixed)])
+        out.append(fixed)
+    return out
+
+
 def cmd_render(args) -> None:
     need_pillow()
     e, outdir = load_edit(args.edit)
@@ -1187,6 +1213,8 @@ def cmd_render(args) -> None:
     if probs:
         die("; ".join(probs))
     outdir.mkdir(parents=True, exist_ok=True)
+    if space_problems([Path(tempfile.gettempdir()), outdir]):
+        die("; ".join(space_problems([Path(tempfile.gettempdir()), outdir])))
     w, h = e.get("size", [1920, 1080])
     fps = float(e.get("fps", 25))
     target = float(e.get("loudness_lufs", -14))
@@ -1199,7 +1227,8 @@ def cmd_render(args) -> None:
     final = outdir / f"{stem}{'.draft' if args.draft else ''}.mp4"
     with tempfile.TemporaryDirectory(prefix="travel-vlog-") as td:
         tmp = Path(td)
-        parts = [render_shot(i, s, e, w, h, fps, tmp, args.draft) for i, s in enumerate(e["shots"])]
+        parts = one_range([render_shot(i, s, e, w, h, fps, tmp, args.draft) for i, s in enumerate(e["shots"])], tmp,
+                          args.draft)
         lst = tmp / "list.txt"
         lst.write_text("".join(f"file '{p}'\n" for p in parts))
         joined = tmp / "joined.mov"
@@ -2023,6 +2052,20 @@ def cmd_sheet(args) -> None:
         grabs = frame_grabs(args.video, "flat", float(args.every), info["duration"], Path(td), 320)
         contact_sheet(grabs, Path(args.out), 6, f"{Path(args.video).name}  {fmt_t(info['duration'])}")
     print(f"sheet {args.out}")
+
+
+MIN_FREE_GB = float(os.environ.get("TRAVEL_VLOG_MIN_FREE_GB", "20"))
+
+
+def space_problems(paths: list[Path]) -> list[str]:
+    """A render writes gigabytes of parts to the temp folder: a nearly full system disk stalls every seat on the host.
+    Point TMPDIR at the work volume."""
+    out = []
+    for p in paths:
+        free = shutil.disk_usage(p).free / 1e9
+        if free < MIN_FREE_GB:
+            out.append(f"{p} has {free:.0f} GB free (under {MIN_FREE_GB:g}): free space or set TMPDIR to a work volume")
+    return out
 
 
 def main() -> None:
