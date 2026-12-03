@@ -15,7 +15,7 @@ It prints the cache folder: `${XDG_CACHE_HOME:-$HOME/.cache}/diagram-design/aws-
 - If that folder already holds `.complete`, the icons are there. Read them directly, with no command and no download.
 - A second run uses the cache and fetches nothing.
 - The script checks the package's sha256. A changed or unknown package stops it with a message, and nothing is unpacked.
-- It unpacks only `.svg` files: the 48 px service icons, the 48 px resource icons and the group icons. It never runs anything from the package.
+- It unpacks only `.svg` files: the 48 px service icons, the group icons and the 48 px resource icons. The resource icons are needed too: the Application Load Balancer, Parameter Store and the general user, client and Git icons exist only there. It never runs anything from the package.
 - Never fetch the icons any other way (another URL, a mirror, a copy from a repository).
 
 ## One set per diagram
