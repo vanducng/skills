@@ -27,9 +27,10 @@ Copy this file to `~/.config/vd/jira-rules/<alias>.jira-rules.md`. Keep the loca
 
 ## Summary (title)
 
-- Form: `<Area> | <what>`, for example `Billing | Add retry to the invoice export`.
-- Bug: state the symptom, not the fix.
-- No brackets or environment tags.
+- Form: `<Area> | <Task>`, exactly one spaced pipe, for example `Billing | Add retry to the invoice export`.
+- Area is the project, report, service or requesting team; infer it from the parent epic when it isn't obvious.
+- Task starts with an imperative verb, bugs included: `Billing | Fix invoice export dropping refunds`.
+- No brackets, environment tags or colon separator.
 
 ## Ticket content
 
