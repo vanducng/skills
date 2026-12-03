@@ -56,10 +56,10 @@ class FetchTest(unittest.TestCase):
         self.sha = package(self.zip)
         os.environ["XDG_CACHE_HOME"] = str(self.tmp / "cache")
 
-    def run_main(self, *argv: str, sha: str | None = None) -> tuple[int, str, str]:
+    def run_main(self, *argv: str, sha: str | None = None, size: int | None = None) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.dict(fetch.PACKAGE, {"sha256": sha or self.sha}),
+            mock.patch.dict(fetch.PACKAGE, {"sha256": sha or self.sha, "bytes": size or self.zip.stat().st_size}),
             mock.patch.object(sys, "argv", ["fetch-aws-icons.py", *argv]),
             redirect_stdout(out),
             redirect_stderr(err),
@@ -101,11 +101,52 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(self.run_main("--zip", str(self.zip))[0], 0)
         stamp = self.tmp / "cache" / "diagram-design" / "aws-icons" / D / ".complete"
         stamp.write_text("f" * 64 + "\n")
-        with mock.patch.object(fetch, "download", side_effect=lambda dest: dest.write_bytes(self.zip.read_bytes())) as dl:
+        with mock.patch.object(fetch, "open_url", return_value=io.BytesIO(self.zip.read_bytes())) as dl:
             code, _, _ = self.run_main()
         self.assertEqual(code, 0)
         dl.assert_called_once()
         self.assertEqual(stamp.read_text().strip(), self.sha)
+        self.assertEqual([p.name for p in self.root().iterdir()], [D], "the old cache is not left behind")
+
+    def root(self) -> Path:
+        return self.tmp / "cache" / "diagram-design" / "aws-icons"
+
+    def test_a_download_past_the_recorded_size_stops_and_keeps_nothing(self):
+        body = self.zip.read_bytes() + b"x" * (3 << 20)
+        with mock.patch.object(fetch, "open_url", return_value=io.BytesIO(body)):
+            code, out, err = self.run_main()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("larger than the recorded", err)
+        self.assertEqual(list(self.root().iterdir()), [])
+
+    def test_a_package_of_the_wrong_size_unpacks_nothing(self):
+        code, _, err = self.run_main("--zip", str(self.zip), size=self.zip.stat().st_size + 1)
+        self.assertEqual(code, 2)
+        self.assertIn("Nothing was unpacked", err)
+        self.assertEqual(list(self.root().iterdir()), [])
+
+    def test_redirects_go_only_to_https_on_an_aws_host(self):
+        self.assertTrue(fetch.aws_https("https://d1.awsstatic.com/x.zip"))
+        for url in ("http://d1.awsstatic.com/x.zip", "https://evil.example/x.zip", "https://awsstatic.com.evil.example/x"):
+            self.assertFalse(fetch.aws_https(url), url)
+        handler = fetch.AwsOnlyRedirects()
+        req = fetch.urllib.request.Request(fetch.PACKAGE["url"])
+        with self.assertRaises(fetch.urllib.error.HTTPError):
+            handler.redirect_request(req, None, 302, "Found", {}, "https://evil.example/x.zip")
+        self.assertIsNotNone(handler.redirect_request(req, None, 302, "Found", {}, "https://d1.awsstatic.com/y.zip"))
+
+    def test_past_the_icon_count_cap_nothing_is_unpacked(self):
+        with mock.patch.object(fetch, "MAX_ICONS", 2):
+            code, _, err = self.run_main("--zip", str(self.zip))
+        self.assertEqual(code, 2)
+        self.assertIn("more than 2 icons", err)
+        self.assertEqual(list(self.root().iterdir()), [])
+
+    def test_past_the_icon_size_cap_nothing_is_unpacked(self):
+        with mock.patch.object(fetch, "MAX_ICON_BYTES", 10):
+            code, _, _ = self.run_main("--zip", str(self.zip))
+        self.assertEqual(code, 2)
+        self.assertEqual(list(self.root().iterdir()), [])
 
     def test_reference_paths_all_exist_in_the_recorded_package_layout(self):
         paths = fetch.missing_from_reference(self.tmp / "empty")
