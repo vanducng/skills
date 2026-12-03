@@ -4,7 +4,7 @@ description: Create polished, accessible, self-contained HTML/SVG diagrams for a
 license: MIT
 metadata:
   author: local-catalog
-  version: "1.1.1"
+  version: "1.2.0"
   upstream: cathrynlavery/diagram-design@57148ac6
 ---
 
@@ -195,6 +195,7 @@ Universal building blocks. Type-specialized primitives (lifeline, activation bar
 - Editorial callouts → [primitive-annotation.md](references/primitive-annotation.md)
 - Hand-drawn variant → [primitive-sketchy.md](references/primitive-sketchy.md)
 - Icon set (laptop, server, DB, K8s, Docker, AWS, …) → [primitive-icons.md](references/primitive-icons.md). Browse the gallery at [`assets/icons.html`](assets/icons.html).
+- Official AWS Architecture Icons for AWS diagrams, fetched at run time and inlined, never mixed with the set above → [aws-icons.md](references/aws-icons.md).
 - Terminal / CLI-window variant → [primitive-terminal.md](references/primitive-terminal.md)
 - Optional explanatory motion → [animation.md](references/animation.md)
 
