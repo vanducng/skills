@@ -31,6 +31,8 @@ jobs:
           node --test skills/grok-bot/scripts/grok-bot.test.mjs
           python3 skills/bi-dash/evals/test_checks.py
           python3 skills/plan/evals/test_checks.py
+          python3 skills/diagram-design/evals/test_checks.py
+          python3 skills/diagram-design/scripts/test_fetch_aws_icons.py
           python3 skills/confluence-publish/scripts/test_to_confluence.py
           python3 skills/travel-vlog/scripts/test_vlog.py
           python3 skills/travel-vlog/scripts/test_moments.py
