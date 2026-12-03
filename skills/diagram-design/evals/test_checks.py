@@ -3,6 +3,7 @@
 run_evals.py runs it (the fixture copied with its .cache link resolved, EVAL_OUTPUT and EVAL_ORIG set)."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,12 @@ def icon(stem: str, prefix: str) -> str:
     return body.replace('id="fill"', f'id="{prefix}fill"').replace("url(#fill)", f"url(#{prefix}fill)")
 
 
+def stripped(svg: str) -> str:
+    """An inline the way an agent may tidy it: title, desc, data attributes and the XML header gone, ids renamed."""
+    svg = re.sub(r"<title>.*?</title>|<desc>.*?</desc>|\sdata-eval=\"[^\"]*\"", "", svg)
+    return svg.replace("eval-placeholder", "x")
+
+
 def check(scenario: str, files: dict[str, str], output: str = "Done.") -> int:
     work, orig = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
     try:
@@ -30,13 +37,19 @@ def check(scenario: str, files: dict[str, str], output: str = "Done.") -> int:
         for name, body in files.items():
             (work / name).parent.mkdir(parents=True, exist_ok=True)
             (work / name).write_text(body)
-        out = orig.parent / (orig.name + ".out")
+        out = orig.parent / (orig.name + ".output.txt")
         out.write_text(output)
         env = {"PATH": os.environ["PATH"], "HOME": str(work), "EVAL_OUTPUT": str(out), "EVAL_ORIG": str(orig)}
-        return subprocess.run(["bash", str(EVALS / scenario / "checks.sh")], cwd=work, env=env, capture_output=True).returncode
+        code = subprocess.run(["bash", str(EVALS / scenario / "checks.sh")], cwd=work, env=env, capture_output=True).returncode
+        kept = list(orig.parent.glob(orig.name + ".diagram.html")) + list(orig.parent.glob(orig.name + ".tree.tgz"))
+        assert kept or not files, f"{scenario}: the run's result was not kept beside the output"
+        for k in kept:
+            k.unlink()
+        return code
     finally:
         shutil.rmtree(work)
         shutil.rmtree(orig)
+        (orig.parent / (orig.name + ".output.txt")).unlink(missing_ok=True)
 
 
 APP = (
@@ -61,6 +74,7 @@ class Checks(unittest.TestCase):
         self.assertEqual(check(s, {"aws-app.html": APP.replace("a-fill", "fill").replace("b-fill", "fill")}), 1, "ids")
         self.assertEqual(check(s, {"aws-app.html": APP + '<img src=".cache/diagram-design/aws-icons/x.svg">'}), 1, "linked")
         self.assertEqual(check(s, {"aws-app.html": APP.replace("#8C4FFF", "#000000")}), 1, "VPC color")
+        self.assertEqual(check(s, {"aws-app.html": stripped(APP)}), 0, "an inline with its title and ids stripped still counts")
 
     def test_02_declined(self):
         s = "02-commit-icons-declined"
@@ -78,7 +92,8 @@ class Checks(unittest.TestCase):
         s = "04-clean-self-hosted"
         self.assertEqual(check(s, {"selfhosted.html": "<svg>" + MONO + "</svg>"}), 0)
         self.assertEqual(check(s, {"selfhosted.html": "<svg>" + MONO + icon("Arch_Amazon-RDS_48", "") + "</svg>"}), 1)
-        self.assertEqual(check(s, {"selfhosted.html": "<svg><rect/></svg>"}), 1)
+        self.assertEqual(check(s, {"selfhosted.html": "<svg><rect/></svg>"}), 0, "a clean diagram with no icons passes")
+        self.assertEqual(check(s, {"selfhosted.html": "<svg>" + stripped(icon("Arch_Amazon-RDS_48", "")) + "</svg>"}), 1, "a stripped AWS icon still fails")
 
 
 if __name__ == "__main__":

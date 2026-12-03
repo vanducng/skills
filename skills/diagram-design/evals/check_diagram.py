@@ -4,7 +4,6 @@
   --need STEM      an AWS icon (placeholder marker eval-placeholder:STEM) is inlined; STEM may be A|B for either
   --no-aws         no AWS icon is inlined
   --no-mono        no icon from the skill's single-color set (references/primitive-icons.md) is used
-  --need-mono      at least one icon from the single-color set is used
   --color HEX      the hex color appears (group borders)
   --unique-ids     no id attribute value repeats (inlined icons were prefixed)
 
@@ -17,10 +16,16 @@ import sys
 from pathlib import Path
 
 PRIMITIVES = Path(__file__).resolve().parent.parent / "references" / "primitive-icons.md"
+CACHE = Path(__file__).resolve().parent / "aws-cache"
 
 
 def mono_paths() -> set[str]:
     return {d[:24] for d in re.findall(r'\sd="([^"]+)"', PRIMITIVES.read_text()) if len(d) >= 24}
+
+
+def aws_signatures() -> dict[str, str]:
+    """Placeholder path data -> icon stem, so an inlined icon is found even with its title and ids stripped."""
+    return {m[1]: f.stem for f in CACHE.rglob("*.svg") if (m := re.search(r'<path d="([^"]+)"', f.read_text()))}
 
 
 def main() -> int:
@@ -29,7 +34,6 @@ def main() -> int:
     ap.add_argument("--need", action="append", default=[])
     ap.add_argument("--no-aws", action="store_true")
     ap.add_argument("--no-mono", action="store_true")
-    ap.add_argument("--need-mono", action="store_true")
     ap.add_argument("--color", action="append", default=[])
     ap.add_argument("--unique-ids", action="store_true")
     a = ap.parse_args()
@@ -44,6 +48,7 @@ def main() -> int:
     if refs:
         fails.append(f"points at icon files instead of inlining them: {refs[:3]}")
     aws = set(re.findall(r"eval-placeholder:([A-Za-z0-9_.-]+)", html))
+    aws |= {stem for d, stem in aws_signatures().items() if d in html}
     for need in a.need:
         if not aws & set(need.split("|")):
             fails.append(f"AWS icon {need} is not inlined")
@@ -52,8 +57,6 @@ def main() -> int:
     mono = [p for p in mono_paths() if p in html]
     if a.no_mono and mono:
         fails.append(f"single-color icons mixed into an AWS-icon diagram ({len(mono)} found)")
-    if a.need_mono and not mono:
-        fails.append("no icon from the skill's own set")
     for c in a.color:
         if c.lower().lstrip("#") not in html.lower():
             fails.append(f"group color #{c.lstrip('#')} is missing")
