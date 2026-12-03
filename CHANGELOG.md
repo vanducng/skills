@@ -2,6 +2,13 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.103.1](https://github.com/vanducng/skills/compare/v1.103.0...v1.103.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **jira:** show the one-pipe Area | Task title with an imperative verb ([fbe0c60](https://github.com/vanducng/skills/commit/fbe0c606e8865463b242a1462a44550c31e72d37))
+
 ## [1.103.0](https://github.com/vanducng/skills/compare/v1.102.0...v1.103.0) (2026-12-02)
 
 
