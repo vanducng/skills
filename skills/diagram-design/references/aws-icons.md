@@ -133,3 +133,4 @@ What that means here:
 3. In `scripts/fetch-aws-icons.py`, update `PACKAGE` (`date`, `url`, `sha256`, `bytes`).
 4. Replace `07312026` in this file with the new date.
 5. Run the script. It warns about every path in the tables above that is missing from the new package. Fix those rows before you use the set.
+6. Update `SHA` in `evals/make-aws-cache.py` to the new sha256, rerun `python3 evals/make-aws-cache.py`, and commit the regenerated `evals/aws-cache/` placeholders, so the evals match the new tables.

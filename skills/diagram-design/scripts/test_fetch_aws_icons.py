@@ -128,6 +128,18 @@ class FetchTest(unittest.TestCase):
         ):
             self.assertEqual(self.run_main()[0], 0)
 
+    def test_a_zip_path_that_cannot_be_read_exits_2_with_one_line(self):
+        for bad in (self.tmp / "missing.zip", self.tmp):
+            code, out, err = self.run_main("--zip", str(bad))
+            self.assertEqual((code, out), (2, ""), bad)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertIn("not a readable file", err)
+        junk = self.tmp / "junk.zip"
+        junk.write_bytes(b"not a zip")
+        code, _, err = self.run_main("--zip", str(junk))
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
+
     def test_a_download_past_the_recorded_size_stops_and_keeps_nothing(self):
         body = self.zip.read_bytes() + b"x" * (3 << 20)
         with mock.patch.object(fetch, "open_url", return_value=io.BytesIO(body)):
