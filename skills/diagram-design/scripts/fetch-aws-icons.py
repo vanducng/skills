@@ -12,10 +12,11 @@ import argparse
 import hashlib
 import os
 import re
-import shutil
 import stat
 import sys
 import tempfile
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -28,6 +29,10 @@ PACKAGE = {
     "bytes": 13_988_918,
 }
 REFERENCE = Path(__file__).resolve().parent.parent / "references" / "aws-icons.md"
+AWS_HOSTS = (".awsstatic.com", ".amazonaws.com", ".amazon.com")
+MAX_ICONS = 5000  # the recorded package unpacks 833
+MAX_ICON_BYTES = 1 << 20  # the largest SVG in it is well under 100 KB
+MAX_TOTAL_BYTES = 200 << 20
 
 
 def cache_dir() -> Path:
@@ -48,10 +53,32 @@ def wanted(name: str) -> bool:
     )
 
 
+class AwsOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not aws_https(newurl):
+            raise urllib.error.HTTPError(newurl, code, f"redirect to {newurl} refused: only https on an AWS host", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def aws_https(url: str) -> bool:
+    u = urllib.parse.urlsplit(url)
+    return u.scheme == "https" and bool(u.hostname) and u.hostname.endswith(AWS_HOSTS)
+
+
+def open_url(url: str):
+    return urllib.request.build_opener(AwsOnlyRedirects).open(url, timeout=120)
+
+
 def download(dest: Path) -> None:
+    """Stream the package to dest, stopping as soon as it outgrows the recorded size."""
     print(f"fetch-aws-icons: downloading {PACKAGE['url']}", file=sys.stderr)
-    with urllib.request.urlopen(PACKAGE["url"], timeout=120) as r, open(dest, "wb") as f:  # noqa: S310 (fixed https URL)
-        shutil.copyfileobj(r, f)
+    got = 0
+    with open_url(PACKAGE["url"]) as r, open(dest, "wb") as f:
+        while block := r.read(1 << 20):
+            got += len(block)
+            if got > PACKAGE["bytes"]:
+                raise OSError(f"the download is larger than the recorded {PACKAGE['bytes']} bytes; stopped")
+            f.write(block)
 
 
 def sha256(path: Path) -> str:
@@ -63,16 +90,22 @@ def sha256(path: Path) -> str:
 
 
 def unpack(package: Path, into: Path) -> int:
-    n = 0
+    """Write the wanted SVGs under into, within the count and size caps (an error past any of them)."""
+    n = total = 0
     with zipfile.ZipFile(package) as z:
         for info in z.infolist():
             if info.is_dir() or not wanted(info.filename) or stat.S_ISLNK(info.external_attr >> 16):
                 continue
+            n += 1
+            if n > MAX_ICONS:
+                raise ValueError(f"more than {MAX_ICONS} icons in the package")
+            data = z.open(info).read(MAX_ICON_BYTES + 1)
+            total += len(data)
+            if len(data) > MAX_ICON_BYTES or total > MAX_TOTAL_BYTES:
+                raise ValueError(f"{info.filename} or the icons in total are larger than the caps")
             out = into / info.filename
             out.parent.mkdir(parents=True, exist_ok=True)
-            with z.open(info) as src, open(out, "wb") as dst:
-                shutil.copyfileobj(src, dst)
-            n += 1
+            out.write_bytes(data)
     return n
 
 
@@ -101,20 +134,25 @@ def main() -> int:
             except OSError as e:
                 print(f"fetch-aws-icons: cannot download the package: {e}", file=sys.stderr)
                 return 1
-        got = sha256(package)
-        if got != PACKAGE["sha256"]:
+        size, got = package.stat().st_size, sha256(package)
+        if size != PACKAGE["bytes"] or got != PACKAGE["sha256"]:
             print(
-                f"fetch-aws-icons: the package sha256 is {got}, expected {PACKAGE['sha256']} (package {PACKAGE['date']}). "
+                f"fetch-aws-icons: the package is {size} bytes with sha256 {got}, expected {PACKAGE['bytes']} bytes "
+                f"with sha256 {PACKAGE['sha256']} (package {PACKAGE['date']}). "
                 "AWS changed the package, or the file is not the one recorded. Nothing was unpacked. "
                 "To move to a new package, follow 'When AWS publishes a new package' in references/aws-icons.md.",
                 file=sys.stderr,
             )
             return 2
         staging = Path(tmp) / "icons"
-        count = unpack(package, staging)
+        try:
+            count = unpack(package, staging)
+        except (ValueError, zipfile.BadZipFile) as e:
+            print(f"fetch-aws-icons: {e}. Nothing was unpacked.", file=sys.stderr)
+            return 2
         (staging / ".complete").write_text(PACKAGE["sha256"] + "\n")
-        if folder.exists():
-            shutil.rmtree(folder)
+        if folder.exists():  # the old cache moves aside first, so a crash never leaves no cache at all
+            folder.rename(Path(tmp) / "old")
         staging.rename(folder)
     print(f"fetch-aws-icons: unpacked {count} icons", file=sys.stderr)
     for p in missing_from_reference(folder):
