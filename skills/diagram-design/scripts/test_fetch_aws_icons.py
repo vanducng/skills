@@ -111,6 +111,23 @@ class FetchTest(unittest.TestCase):
     def root(self) -> Path:
         return self.tmp / "cache" / "diagram-design" / "aws-icons"
 
+    def test_a_swap_stopped_between_its_renames_restores_the_old_cache(self):
+        self.assertEqual(self.run_main("--zip", str(self.zip))[0], 0)
+        folder = self.root() / D
+        folder.rename(folder.with_name(D + ".old"))  # the crash: the old cache moved aside, the new one not in
+        (self.root() / (D + ".new")).mkdir()
+        with mock.patch.object(fetch, "download", side_effect=AssertionError("fetched again")):
+            code, out, _ = self.run_main()
+        self.assertEqual((code, out.strip()), (0, str(folder)))
+        self.assertEqual([p.name for p in self.root().iterdir()], [D])
+
+    def test_the_download_is_hashed_as_it_streams(self):
+        with (
+            mock.patch.object(fetch, "open_url", return_value=io.BytesIO(self.zip.read_bytes())),
+            mock.patch.object(fetch, "sha256", side_effect=AssertionError("read the file again")),
+        ):
+            self.assertEqual(self.run_main()[0], 0)
+
     def test_a_download_past_the_recorded_size_stops_and_keeps_nothing(self):
         body = self.zip.read_bytes() + b"x" * (3 << 20)
         with mock.patch.object(fetch, "open_url", return_value=io.BytesIO(body)):

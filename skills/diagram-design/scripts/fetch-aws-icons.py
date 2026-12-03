@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import stat
 import sys
 import tempfile
@@ -69,16 +70,18 @@ def open_url(url: str):
     return urllib.request.build_opener(AwsOnlyRedirects).open(url, timeout=120)
 
 
-def download(dest: Path) -> None:
-    """Stream the package to dest, stopping as soon as it outgrows the recorded size."""
+def download(dest: Path) -> str:
+    """Stream the package to dest and return its sha256, stopping as soon as it outgrows the recorded size."""
     print(f"fetch-aws-icons: downloading {PACKAGE['url']}", file=sys.stderr)
-    got = 0
+    got, h = 0, hashlib.sha256()
     with open_url(PACKAGE["url"]) as r, open(dest, "wb") as f:
         while block := r.read(1 << 20):
             got += len(block)
             if got > PACKAGE["bytes"]:
                 raise OSError(f"the download is larger than the recorded {PACKAGE['bytes']} bytes; stopped")
+            h.update(block)
             f.write(block)
+    return h.hexdigest()
 
 
 def sha256(path: Path) -> str:
@@ -121,6 +124,10 @@ def main() -> int:
     ap.add_argument("--zip", help="use this package file instead of downloading it")
     args = ap.parse_args()
     folder = cache_dir()
+    new, old = folder.with_name(folder.name + ".new"), folder.with_name(folder.name + ".old")
+    if old.is_dir() and not folder.exists():  # a swap stopped between its two renames: put the old cache back
+        old.rename(folder)
+    shutil.rmtree(new, ignore_errors=True)
     stamp = folder / ".complete"
     if stamp.is_file() and stamp.read_text().strip() == PACKAGE["sha256"]:
         print(str(folder))
@@ -128,13 +135,12 @@ def main() -> int:
     folder.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{PACKAGE['date']}-", dir=folder.parent) as tmp:
         package = Path(args.zip) if args.zip else Path(tmp) / "package.zip"
-        if not args.zip:
-            try:
-                download(package)
-            except OSError as e:
-                print(f"fetch-aws-icons: cannot download the package: {e}", file=sys.stderr)
-                return 1
-        size, got = package.stat().st_size, sha256(package)
+        try:
+            got = sha256(package) if args.zip else download(package)
+        except OSError as e:
+            print(f"fetch-aws-icons: cannot download the package: {e}", file=sys.stderr)
+            return 1
+        size = package.stat().st_size
         if size != PACKAGE["bytes"] or got != PACKAGE["sha256"]:
             print(
                 f"fetch-aws-icons: the package is {size} bytes with sha256 {got}, expected {PACKAGE['bytes']} bytes "
@@ -151,9 +157,13 @@ def main() -> int:
             print(f"fetch-aws-icons: {e}. Nothing was unpacked.", file=sys.stderr)
             return 2
         (staging / ".complete").write_text(PACKAGE["sha256"] + "\n")
-        if folder.exists():  # the old cache moves aside first, so a crash never leaves no cache at all
-            folder.rename(Path(tmp) / "old")
-        staging.rename(folder)
+        staging.rename(new)
+    # Swap beside the cache, never inside the temp folder: at every step either the cache or its .old copy exists.
+    if folder.exists():
+        shutil.rmtree(old, ignore_errors=True)
+        folder.rename(old)
+    new.rename(folder)
+    shutil.rmtree(old, ignore_errors=True)
     print(f"fetch-aws-icons: unpacked {count} icons", file=sys.stderr)
     for p in missing_from_reference(folder):
         print(f"fetch-aws-icons: warning: {p} (listed in references/aws-icons.md) is not in this package", file=sys.stderr)
