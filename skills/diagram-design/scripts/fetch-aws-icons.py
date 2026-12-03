@@ -135,11 +135,18 @@ def main() -> int:
     folder.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{PACKAGE['date']}-", dir=folder.parent) as tmp:
         package = Path(args.zip) if args.zip else Path(tmp) / "package.zip"
-        try:
-            got = sha256(package) if args.zip else download(package)
-        except OSError as e:
-            print(f"fetch-aws-icons: cannot download the package: {e}", file=sys.stderr)
-            return 1
+        if args.zip:
+            try:
+                got = sha256(package)
+            except OSError as e:
+                print(f"fetch-aws-icons: --zip {package}: not a readable file ({e.strerror or e}). Nothing was unpacked.", file=sys.stderr)
+                return 2
+        else:
+            try:
+                got = download(package)
+            except OSError as e:
+                print(f"fetch-aws-icons: cannot download the package: {e}", file=sys.stderr)
+                return 1
         size = package.stat().st_size
         if size != PACKAGE["bytes"] or got != PACKAGE["sha256"]:
             print(
