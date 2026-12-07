@@ -2,6 +2,18 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.105.0](https://github.com/vanducng/skills/compare/v1.104.0...v1.105.0) (2026-12-07)
+
+
+### Features
+
+* **diagram-design:** fetch and inline the official AWS Architecture Icons ([de1c8a0](https://github.com/vanducng/skills/commit/de1c8a077a9fa02761edc69f54f4b64d0db6f646))
+
+
+### Bug Fixes
+
+* **travel-vlog:** keep the last frame of a captioned shot ([d42b615](https://github.com/vanducng/skills/commit/d42b6156aa6a30a6b81391f8931235ff8effae2c))
+
 ## [1.104.0](https://github.com/vanducng/skills/compare/v1.103.0...v1.104.0) (2026-12-07)
 
 
