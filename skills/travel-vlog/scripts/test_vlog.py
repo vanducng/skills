@@ -273,6 +273,46 @@ class Steady(unittest.TestCase):
             self.assertEqual(int(n.stdout.strip()), 99)
 
     @needs_ffmpeg
+    def test_short_clip_audio_is_padded_to_the_shot(self):
+        with tempfile.TemporaryDirectory() as td:
+            clip = Path(td) / "short_audio.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:r=30000/1001:d=3",
+                            "-f", "lavfi", "-i", "sine=d=2.9", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
+            s = {"src": str(clip), "in": 0, "out": 3.0, "afade_out": 0.6}
+            out = vlog.render_shot(1, s, {"shots": [s]}, 640, 360, 30000 / 1001, Path(td), True)
+            d = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=duration",
+                                "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True)
+            self.assertAlmostEqual(float(d.stdout.strip()), 3.0, delta=0.01)
+
+    @needs_ffmpeg
+    def test_an_insert_plays_at_its_film_time_and_ducks_the_bed(self):
+        def levels(fc, inputs):
+            raw = subprocess.run(["ffmpeg", "-v", "error", *inputs, "-filter_complex", fc + "[mix]anull[out]", "-map", "[out]",
+                                  "-t", "4", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], capture_output=True, check=True).stdout
+            x = [int.from_bytes(raw[i:i + 2], "little", signed=True) for i in range(0, len(raw), 2)]
+            return [max(abs(v) for v in x[k * 2000:(k + 1) * 2000]) for k in range(16)]
+        with tempfile.TemporaryDirectory() as td:
+            line, cam = Path(td) / "line.wav", Path(td) / "cam.wav"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=3", str(line)], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:d=4", str(cam)], check=True)
+            ins = [{"src": str(line), "ss": 0.5, "dur": 1.0, "at": 2.0, "cam_duck": {"from": 2.0, "to": 3.0, "db": -20}}]
+            # no bed: the line plays only at 2.0-3.0 s of the film
+            inputs, fc = vlog.insert_mix(ins, 1, "c", None)
+            lv = levels("[0:a]volume=0[c];" + fc, ["-i", str(cam), *inputs])
+            self.assertLess(max(lv[:8] + lv[12:]), 50)
+            self.assertGreater(min(lv[8:12]), 3000)
+            # the camera sound is ducked 20 dB under the line
+            cam_only = [dict(ins[0], gain_db=-120)]
+            inputs, fc = vlog.insert_mix(cam_only, 1, "0:a", None)
+            lv = levels(fc, ["-i", str(cam), *inputs])
+            self.assertLess(max(lv[9:11]), lv[2] / 5)
+            # with a bed label the bed is mixed in and ducked by mus_duck
+            ins[0]["mus_duck"] = {"from": 2.0, "to": 3.0, "db": -20}
+            inputs, fc = vlog.insert_mix(ins, 1, "c", "m")
+            self.assertIn("amix=inputs=3", fc)
+            self.assertIn("[m]volume=eval=frame", fc)
+
+    @needs_ffmpeg
     def test_a_slide_past_the_picture_fails_and_a_dark_sky_does_not(self):
         with tempfile.TemporaryDirectory() as td:
             sky, slid = Path(td) / "sky.mp4", Path(td) / "slid.mp4"
