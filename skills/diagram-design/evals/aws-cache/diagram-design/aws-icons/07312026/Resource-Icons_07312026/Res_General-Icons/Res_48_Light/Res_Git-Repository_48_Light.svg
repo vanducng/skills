@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="48px" height="48px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" data-eval="eval-placeholder:Res_Git-Repository_48_Light">
+  <title>eval-placeholder:Res_Git-Repository_48_Light</title>
+  <desc>Placeholder drawn for the diagram-design evals; not an AWS icon.</desc>
+  <defs><linearGradient id="fill" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4b5563"/><stop offset="1" stop-color="#9ca3af"/></linearGradient></defs>
+  <rect width="48" height="48" rx="4" fill="url(#fill)"/>
+  <path d="M3.040 39.25h42.5v4.125H3.040z" fill="#ffffff" fill-opacity="0.35"/>
+  <text x="24" y="27" font-family="sans-serif" font-size="8" text-anchor="middle" fill="#ffffff">Git-Re</text>
+</svg>
