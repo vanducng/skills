@@ -1563,6 +1563,29 @@ def _best_lag(film: list[float], shot: list[float], pad: int) -> tuple[int, floa
     return best
 
 
+def _wave(src: str, start: float, length: float, rate: int = 8000) -> list[float]:
+    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start)}", "-t", f"{length}", "-i", src, "-vn", "-ac", "1",
+                        "-ar", f"{rate}", "-f", "s16le", "-"], capture_output=True)
+    return [float(v) for v in array.array("h", p.stdout[: len(p.stdout) // 2 * 2])]
+
+
+def _wave_lag(film: list[float], shot: list[float], pad_ms: int, rate: int = 8000) -> tuple[int, float]:
+    """The lag in whole ms whose waveforms match best. Slower than the envelope, but it cannot lock onto the wrong
+    beat of a rhythmic sound, so it confirms every envelope reading that would fail."""
+    step, pad = rate // 1000, pad_ms * (rate // 1000)
+    nb = math.sqrt(sum(v * v for v in shot)) or 1.0
+    best = (0, -1.0)
+    for ms in range(-pad_ms, pad_ms + 1):
+        a = film[pad + ms * step: pad + ms * step + len(shot)]
+        if len(a) < len(shot):
+            continue
+        na = math.sqrt(sum(v * v for v in a)) or 1.0
+        c = sum(p * q for p, q in zip(a, shot)) / (na * nb)
+        if c > best[1]:
+            best = (ms, c)
+    return best
+
+
 def av_sync_problems(e: dict, video: Path, fps: float, limit_ms: float = AV_SYNC_LIMIT_MS) -> tuple[list[str], list[dict]]:
     """Lip sync per shot: the shot's own source sound, found in the film by correlating loudness envelopes around the
     shot's first frame. A lag means the camera sound drifted from its picture (shot sounds joined end to end at the
@@ -1585,10 +1608,16 @@ def av_sync_problems(e: dict, video: Path, fps: float, limit_ms: float = AV_SYNC
         lag, corr = _best_lag(film, shot, pad)
         if corr < 0.8:
             continue
-        rows.append({"shot": i, "lag_ms": float(lag), "corr": round(corr, 3)})
+        how = "envelope"
+        if abs(lag) > limit_ms:
+            wl, wc = _wave_lag(_wave(str(video), start + 0.3 - pad / AV_ENV_RATE, win + 2 * pad / AV_ENV_RATE),
+                               _wave(src, float(s["in"]) + 0.3, win), pad)
+            if wc >= 0.5:
+                lag, corr, how = wl, wc, "waveform"
+        rows.append({"shot": i, "lag_ms": float(lag), "corr": round(corr, 3), "by": how})
         if abs(lag) > limit_ms:
             fails.append(f"shot {i}: its sound plays {abs(lag)} ms {'early' if lag < 0 else 'late'} against its picture "
-                         f"(limit {limit_ms:.0f} ms)")
+                         f"(limit {limit_ms:.0f} ms; {how} corr {corr:.2f})")
     return fails, rows
 
 

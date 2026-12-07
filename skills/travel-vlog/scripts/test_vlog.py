@@ -309,6 +309,17 @@ class Steady(unittest.TestCase):
             self.assertEqual([r["shot"] for r in rows], [1, 3, 5])
             self.assertEqual(fails, [])
 
+    def test_the_waveform_lag_reads_a_rhythmic_sound_exactly(self):
+        import random
+        rng = random.Random(7)
+        rate, pad = 8000, 60
+        beat = [rng.uniform(-1, 1) if (k // 400) % 4 == 0 else 0.0 for k in range(rate * 2)]  # bursts every 0.2 s
+        shot = beat[2000:2000 + rate]
+        for early_ms in (-33, 0, 17):
+            start = 2000 + early_ms * 8 - pad * 8
+            film = beat[start:start + rate + 2 * pad * 8]
+            self.assertEqual(vlog._wave_lag(film, shot, pad)[0], -early_ms)
+
     @needs_ffmpeg
     def test_an_insert_plays_at_its_film_time_and_ducks_the_bed(self):
         def levels(fc, inputs):
