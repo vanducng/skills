@@ -997,8 +997,9 @@ def render_still(i: int, s: dict, w: int, h: int, fps: float, tmp: Path, draft: 
     if fout:
         vf += f",fade=t=out:st={max(0.0, dur - fout)}:d={fout}:color={col}"
     out = tmp / f"shot{i:02d}.mov"
-    ffmpeg(["-loop", "1", "-t", f"{dur}", "-i", str(upright(Path(s["src"]), tmp)), "-f", "lavfi", "-t", f"{dur}", "-i", "anullsrc=r=48000:cl=stereo",
-            "-vf", vf, "-map", "0:v", "-map", "1:a", "-t", f"{dur}", "-c:v", "libx264",
+    n = shot_frames(dur, fps)
+    ffmpeg(["-loop", "1", "-t", f"{dur + 1}", "-i", str(upright(Path(s["src"]), tmp)), "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+            "-vf", vf, "-af", f"atrim=end_sample={shot_samples(n, fps)}", "-map", "0:v", "-map", "1:a", "-frames:v", str(n), "-c:v", "libx264",
             "-preset", "ultrafast" if draft else "medium", "-crf", "26" if draft else "17", "-c:a", "pcm_s16le", str(out)])
     return out
 
@@ -1062,6 +1063,17 @@ def insert_mix(inserts: list, first_input: int, cam: str, mus: str | None) -> tu
     return inputs, fc + "".join(streams) + f"amix=inputs={len(streams)}:normalize=0:duration=first[mix];"
 
 
+def shot_frames(dur: float, fps: float) -> int:
+    """Frames the picture of a `dur`-second shot has at `fps`: the fps filter keeps every frame that starts before `dur`."""
+    return max(1, math.ceil(dur * fps - 0.01))
+
+
+def shot_samples(frames: int, fps: float, rate: int = 48000) -> int:
+    """Audio samples that last exactly as long as `frames` of picture. The shots are joined end to end, so a shot whose
+    sound is shorter than its picture moves every later sound early; a few ms per shot adds up to visible lip lag."""
+    return round(frames / fps * rate)
+
+
 def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path, draft: bool) -> Path:
     if s.get("still"):
         return render_still(i, s, w, h, fps, tmp, draft)
@@ -1123,18 +1135,21 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
         n_in += 1
     gain = float(s.get("audio", 1.0)) if 0.5 <= speed <= 2 else 0.0
     afade = float(s.get("afade_out", 0.06))
+    n = shot_frames(dur, fps)
+    samples = shot_samples(n, fps)
+    length = samples / 48000
     if info["has_audio"] and 0.5 <= speed <= 2:
         atempo = f"atempo={speed}," if speed != 1 else ""
         mutes = "".join(
             f"volume=enable='between(t,{max(0.0, (a - tin) / speed):.3f},{(b - tin) / speed:.3f})':volume=0,"
             for a, b in mute if b > tin and a < tout)
         fc += (f";[0:a]{atempo}aresample=48000,aformat=channel_layouts=stereo,volume={gain},{mutes}"
-               f"apad,afade=t=in:d=0.04,afade=t=out:st={max(0, dur - afade)}:d={afade}[a]")
+               f"apad,atrim=end_sample={samples},afade=t=in:d=0.04,afade=t=out:st={max(0, length - afade)}:d={afade}[a]")
     else:
-        inputs += ["-f", "lavfi", "-t", f"{dur}", "-i", "anullsrc=r=48000:cl=stereo"]
-        fc += f";[{n_in}:a]anull[a]"
+        inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        fc += f";[{n_in}:a]atrim=end_sample={samples}[a]"
     out = tmp / f"shot{i:02d}.mp4"
-    ffmpeg([*inputs, "-filter_complex", fc, "-map", f"[{last}]", "-map", "[a]", "-t", f"{dur}",
+    ffmpeg([*inputs, "-filter_complex", fc, "-map", f"[{last}]", "-map", "[a]", "-frames:v", str(n),
             "-c:v", "libx264", "-preset", "ultrafast" if draft else "medium", "-crf", "26" if draft else "17",
             "-c:a", "pcm_s16le", str(out).replace(".mp4", ".mov")])
     return Path(str(out).replace(".mp4", ".mov"))
@@ -1520,6 +1535,92 @@ def shake_problems(e: dict, video: Path, fps: float, dur: float) -> tuple[list[s
 EDGE_W, EDGE_H, EDGE_FPS = 96, 54, 4
 
 
+AV_SYNC_LIMIT_MS = 20.0
+AV_ENV_RATE = 1000  # 1 ms loudness envelope: fine enough for lip sync, cheap enough to correlate in pure Python
+
+
+def _envelope(src: str, start: float, length: float) -> list[float]:
+    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start)}", "-t", f"{length}", "-i", src, "-vn", "-ac", "1",
+                        "-ar", "16000", "-f", "s16le", "-"], capture_output=True)
+    x = array.array("h", p.stdout[: len(p.stdout) // 2 * 2])
+    k = 16000 // AV_ENV_RATE
+    return [sum(abs(v) for v in x[i:i + k]) / k for i in range(0, len(x) - k + 1, k)]
+
+
+def _best_lag(film: list[float], shot: list[float], pad: int) -> tuple[int, float]:
+    def norm(v):
+        m = sum(v) / len(v)
+        d = [a - m for a in v]
+        n = math.sqrt(sum(a * a for a in d)) or 1.0
+        return [a / n for a in d]
+    b = norm(shot)
+    best = (0, -1.0)
+    for lag in range(-pad, pad + 1):
+        a = norm(film[pad + lag: pad + lag + len(b)])
+        c = sum(p * q for p, q in zip(a, b))
+        if c > best[1]:
+            best = (lag, c)
+    return best
+
+
+def _wave(src: str, start: float, length: float, rate: int = 8000) -> list[float]:
+    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start)}", "-t", f"{length}", "-i", src, "-vn", "-ac", "1",
+                        "-ar", f"{rate}", "-f", "s16le", "-"], capture_output=True)
+    return [float(v) for v in array.array("h", p.stdout[: len(p.stdout) // 2 * 2])]
+
+
+def _wave_lag(film: list[float], shot: list[float], pad_ms: int, rate: int = 8000) -> tuple[int, float]:
+    """The lag in whole ms whose waveforms match best. Slower than the envelope, but it cannot lock onto the wrong
+    beat of a rhythmic sound, so it confirms every envelope reading that would fail."""
+    step, pad = rate // 1000, pad_ms * (rate // 1000)
+    nb = math.sqrt(sum(v * v for v in shot)) or 1.0
+    best = (0, -1.0)
+    for ms in range(-pad_ms, pad_ms + 1):
+        a = film[pad + ms * step: pad + ms * step + len(shot)]
+        if len(a) < len(shot):
+            continue
+        na = math.sqrt(sum(v * v for v in a)) or 1.0
+        c = sum(p * q for p, q in zip(a, shot)) / (na * nb)
+        if c > best[1]:
+            best = (ms, c)
+    return best
+
+
+def av_sync_problems(e: dict, video: Path, fps: float, limit_ms: float = AV_SYNC_LIMIT_MS) -> tuple[list[str], list[dict]]:
+    """Lip sync per shot: the shot's own source sound, found in the film by correlating loudness envelopes around the
+    shot's first frame. A lag means the camera sound drifted from its picture (shot sounds joined end to end at the
+    wrong lengths). Shots whose sound is buried under music or muted do not correlate and are skipped."""
+    fails, rows, frame = [], [], 0
+    win, pad = 1.5, 150
+    for i, s in enumerate(e["shots"], 1):
+        dur = (float(s["out"]) - float(s["in"])) / float(s.get("speed", 1))
+        start = frame / fps
+        frame += shot_frames(dur, fps)
+        src = s.get("src")
+        if s.get("still") or not src or float(s.get("speed", 1)) != 1 or float(s.get("audio", 1.0)) == 0 or dur < win + 0.6:
+            continue
+        if not media_info(src).get("has_audio"):
+            continue
+        shot = _envelope(src, float(s["in"]) + 0.3, win)
+        film = _envelope(str(video), start + 0.3 - pad / AV_ENV_RATE, win + 2 * pad / AV_ENV_RATE)
+        if len(shot) < win * AV_ENV_RATE * 0.9 or len(film) < len(shot) + 2 * pad:
+            continue
+        lag, corr = _best_lag(film, shot, pad)
+        if corr < 0.8:
+            continue
+        how = "envelope"
+        if abs(lag) > limit_ms:
+            wl, wc = _wave_lag(_wave(str(video), start + 0.3 - pad / AV_ENV_RATE, win + 2 * pad / AV_ENV_RATE),
+                               _wave(src, float(s["in"]) + 0.3, win), pad)
+            if wc >= 0.5:
+                lag, corr, how = wl, wc, "waveform"
+        rows.append({"shot": i, "lag_ms": float(lag), "corr": round(corr, 3), "by": how})
+        if abs(lag) > limit_ms:
+            fails.append(f"shot {i}: its sound plays {abs(lag)} ms {'early' if lag < 0 else 'late'} against its picture "
+                         f"(limit {limit_ms:.0f} ms; {how} corr {corr:.2f})")
+    return fails, rows
+
+
 def edge_problems(e: dict, video: Path) -> list[str]:
     """A black band at a frame edge while the middle is lit: a roll, pan or slide that ran past the picture.
     The shake meter does not see it."""
@@ -1729,6 +1830,8 @@ def cmd_verify(args) -> None:
     fails += ending.ending_problems({**e, "ending": {"picture_fade": fade_used}}, info["duration"], tail_db, track_lv)
     shake_fails, shake = shake_problems(e, video, info.get("fps", 0.0), info["duration"])
     fails += shake_fails + edge_problems(e, video)
+    sync_fails, _ = av_sync_problems(e, video, info.get("fps", 0.0) or float(e.get("fps", 29.97)))
+    fails += sync_fails
     li, tpk = measure_loudness(video)
     if e.get("music"):
         for a, b in bed_gaps(video, info["duration"]):
