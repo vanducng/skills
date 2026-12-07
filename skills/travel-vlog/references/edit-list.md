@@ -63,6 +63,7 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `shots[].hook` | Big centred words over the first seconds of the shot. Use on shot 1. |
 | `shots[].title` | Lower-left place and time; `at` and `hold` in seconds. |
 | `shots[].audio` | Camera sound gain, 0 to mute. |
+| `shots[].afade_out` | Seconds the shot's camera sound fades out before the cut (default 0.06). Use 0.5-1 s when the next shot is silent (a still, a card), so the sound does not stop dead. Each shot's sound is padded with silence to the shot's length, so a baked clip whose audio runs short cannot pull the later shots early. |
 | `shots[].mute` | `[[a, b], ...]` source seconds where the camera sound is silenced (the music keeps playing). |
 | `transcripts` | Folder of `<clip>.transcript.json` from `transcribe`; default `<output_dir>/index` when it exists, else the output folder. |
 | `private_names` | Names that must not be heard; `sound` and `verify` flag them. |
@@ -77,5 +78,6 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `moments` | Ids of moments the list claims to hold (`["m59"]`); `verify` fails one no shot holds. |
 | `shots[].map` | `true` on a map card whose file name lacks "map"; `verify` reads the `.card.json` that `vlog.py card` writes beside the PNG (drawn geography, the pin check, name, name_zh, district, city, time). A pin with no search match within 1 km needs `pin_check.checked_by` (for example "phone GPS EXIF") in the card JSON. |
 | `duck` | Sidechain from the camera sound's speech band; `false` turns it off. |
+| `inserts[]` | Extra sound laid over the film: a line spoken off camera, a J-cut. `{"src", "ss", "dur", "at", "gain_db", "fade", "cam_duck", "mus_duck"}`: `ss` and `dur` in the source's seconds, `at` in the film's, `fade` the in and out fade (default 0.05 s). `cam_duck` and `mus_duck` (`{"from", "to", "db", "ramp"}`, film seconds) lower the camera sound and the bed under it. Put the line where nobody on screen is talking. |
 | `music[].gain_db` | The bed's level before ducking (default -14). `render` measures how far the ducked bed sits under the camera sound (`music_bed` in the recipe: the median gap where the camera is audible, and where it is loudest); `verify` fails a bed less than about 10 dB under the camera or 18 dB under voices (2 dB slack). Voices are the transcript's heard lines (not muted, not doubtful); with no transcript, the loudest fifth of the windows (`voices_from` says which). Gaps and cards, where the bed may rise, are left out. |
 | `thumbnail` | `src` and `t` pick the frame; `view` as for a shot; `lines` overrides how the words break; `colors` per line; `y` the top of the first line (share of the height); `width` the most a line may span (share of the width, default 0.5, so the face side stays clear). |

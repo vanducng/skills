@@ -1036,6 +1036,32 @@ def stitched(s: dict, view: dict, w: int, h: int, fps: float) -> Path:
     return out
 
 
+def _duck(label: str, dk: dict, out: str) -> str:
+    a, b, db, r = float(dk["from"]), float(dk["to"]), float(dk["db"]), float(dk.get("ramp", 0.05))
+    return f"[{label}]volume=eval=frame:volume='pow(10,({db}/20)*clip(min((t-{a})/{r},({b}-t)/{r}),0,1))'[{out}];"
+
+
+def insert_mix(inserts: list, first_input: int, cam: str, mus: str | None) -> tuple[list, str]:
+    """Inputs and filters that lay `inserts` over the camera sound and the bed (if any) into [mix]."""
+    inputs, fc, labels = [], "", []
+    for q, it in enumerate(inserts):
+        inputs += ["-ss", f"{float(it['ss'])}", "-t", f"{float(it['dur'])}", "-i", it["src"]]
+        dur, fd = float(it["dur"]), float(it.get("fade", 0.05))
+        fc += (f"[{first_input + q}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(it.get('gain_db', 0))}dB,"
+               f"afade=t=in:d={fd},afade=t=out:st={max(0, dur - fd)}:d={fd},adelay={int(float(it['at']) * 1000)}:all=1[ins{q}];")
+        labels.append(f"[ins{q}]")
+        if it.get("cam_duck"):
+            fc += _duck(cam, it["cam_duck"], f"camk{q}")
+            cam = f"camk{q}"
+        if it.get("mus_duck") and mus:
+            fc += _duck(mus, it["mus_duck"], f"musk{q}")
+            mus = f"musk{q}"
+    streams = [f"[{cam}]"] + ([f"[{mus}]"] if mus else []) + labels
+    if len(streams) == 1:
+        return inputs, fc + f"{streams[0]}anull[mix];"
+    return inputs, fc + "".join(streams) + f"amix=inputs={len(streams)}:normalize=0:duration=first[mix];"
+
+
 def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path, draft: bool) -> Path:
     if s.get("still"):
         return render_still(i, s, w, h, fps, tmp, draft)
@@ -1096,13 +1122,14 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
         last = f"v{k}"
         n_in += 1
     gain = float(s.get("audio", 1.0)) if 0.5 <= speed <= 2 else 0.0
+    afade = float(s.get("afade_out", 0.06))
     if info["has_audio"] and 0.5 <= speed <= 2:
         atempo = f"atempo={speed}," if speed != 1 else ""
         mutes = "".join(
             f"volume=enable='between(t,{max(0.0, (a - tin) / speed):.3f},{(b - tin) / speed:.3f})':volume=0,"
             for a, b in mute if b > tin and a < tout)
         fc += (f";[0:a]{atempo}aresample=48000,aformat=channel_layouts=stereo,volume={gain},{mutes}"
-               f"afade=t=in:d=0.04,afade=t=out:st={max(0, dur - 0.06)}:d=0.06[a]")
+               f"apad,afade=t=in:d=0.04,afade=t=out:st={max(0, dur - afade)}:d={afade}[a]")
     else:
         inputs += ["-f", "lavfi", "-t", f"{dur}", "-i", "anullsrc=r=48000:cl=stereo"]
         fc += f";[{n_in}:a]anull[a]"
@@ -1263,10 +1290,12 @@ def cmd_render(args) -> None:
                        f":attack={duck.get('attack', 80)}:release={duck.get('release', 600)}:makeup=1[musd];")
             else:
                 fc += "[mus]anull[musd];"
-            fc += ("[cam]asplit=2[cam1][camo];[musd]asplit=2[musd1][muso];"
-                   "[cam1][musd1]amix=inputs=2:normalize=0:duration=first[mix];")
+            fc += "[cam]asplit=2[cam1][camo];[musd]asplit=2[musd1][muso];"
+            ins_inputs, ins_fc = insert_mix(e.get("inserts") or [], len(music) + 1, "cam1", "musd1")
         else:
-            fc += "[0:a]anull[mix];"
+            ins_inputs, ins_fc = insert_mix(e.get("inserts") or [], 1, "0:a", None)
+        inputs += ins_inputs
+        fc += ins_fc
         fc += f"[mix]afade=t=in:d={fade / 2},afade=t=out:st={max(0, total - sfade)}:d={sfade}[am]"
         # The audio is mixed in its own pass: in one graph with the video encode, ffmpeg 9 starved the looped
         # music input behind a slow video chain and wrote seconds of digital silence under a card.
