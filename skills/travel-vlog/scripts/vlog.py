@@ -999,7 +999,7 @@ def render_still(i: int, s: dict, w: int, h: int, fps: float, tmp: Path, draft: 
     out = tmp / f"shot{i:02d}.mov"
     n = shot_frames(dur, fps)
     ffmpeg(["-loop", "1", "-t", f"{dur + 1}", "-i", str(upright(Path(s["src"]), tmp)), "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-            "-vf", vf, "-af", f"atrim=end_sample={shot_samples(n, fps)}", "-map", "0:v", "-map", "1:a", "-frames:v", str(n), "-c:v", "libx264",
+            "-vf", f"{vf},trim=end_frame={n}", "-af", f"atrim=end_sample={shot_samples(n, fps)}", "-map", "0:v", "-map", "1:a", "-c:v", "libx264",
             "-preset", "ultrafast" if draft else "medium", "-crf", "26" if draft else "17", "-c:a", "pcm_s16le", str(out)])
     return out
 
@@ -1149,7 +1149,8 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         fc += f";[{n_in}:a]atrim=end_sample={samples}[a]"
     out = tmp / f"shot{i:02d}.mp4"
-    ffmpeg([*inputs, "-filter_complex", fc, "-map", f"[{last}]", "-map", "[a]", "-frames:v", str(n),
+    fc += f";[{last}]trim=end_frame={n}[vout]"
+    ffmpeg([*inputs, "-filter_complex", fc, "-map", "[vout]", "-map", "[a]",
             "-c:v", "libx264", "-preset", "ultrafast" if draft else "medium", "-crf", "26" if draft else "17",
             "-c:a", "pcm_s16le", str(out).replace(".mp4", ".mov")])
     return Path(str(out).replace(".mp4", ".mov"))
