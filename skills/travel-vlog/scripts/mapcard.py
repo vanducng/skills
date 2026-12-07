@@ -25,6 +25,7 @@ NOMINATIM = os.environ.get("TRAVEL_VLOG_NOMINATIM", "https://nominatim.openstree
 ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL)"
 PAPER, LAND_EDGE = (246, 241, 231), (226, 219, 205)
 GREEN = (216, 225, 211)
+SHORE = (120, 160, 182)  # a thin shoreline on a filled sea
 POND = tuple(round(0.4 * w + 0.6 * p) for w, p in zip((170, 205, 222), (246, 241, 231)))  # 40% water on Paper
 SMALL_WATER_KM2 = 0.05  # Jade #2F7D6D at about 14% on Paper
 WATER, ROAD, ROAD_MAJOR, METRO, BORDER, INK, PIN = ((170, 205, 222), (255, 255, 255), (250, 214, 150), (47, 125, 109),
@@ -134,11 +135,11 @@ def ways(osm: dict):
     for el in osm.get("elements", []):
         tags = el.get("tags", {})
         if el["type"] == "way" and el.get("geometry"):
-            yield tags, [(g["lat"], g["lon"]) for g in el["geometry"]]
+            yield tags, [(g["lat"], g["lon"]) for g in el["geometry"] if g]
         elif el["type"] == "relation":
             for m in el.get("members", []):
                 if m.get("geometry"):
-                    yield tags, [(g["lat"], g["lon"]) for g in m["geometry"]]
+                    yield tags, [(g["lat"], g["lon"]) for g in m["geometry"] if g]
 
 
 def kind_of(tags: dict) -> str | None:
@@ -200,6 +201,8 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
             edge = -50 if sea == "north" else H + 50
             poly = [(-50, chain[0][1])] + chain + [(W + 50, chain[-1][1]), (W + 50, edge), (-50, edge)]
         d.polygon(poly, fill=WATER)
+    filled_sea = bool(sea and len(coast) > 2)
+    river_w = max(4, round(14 * 2.5 / float(card.get("radius_km", 2.5))))  # thinner at wide radii so the coast leads
     items = sorted(((kind_of(t), t, pts) for t, pts in ways(osm)), key=lambda x: order.index(x[0]) if x[0] in order else 99)
     for kind, tags, pts in items:
         if not kind or len(pts) < 2:
@@ -215,11 +218,14 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
             small = tags.get("water") in ("pond", "basin") or area_px / px_per_km ** 2 < SMALL_WATER_KM2
             d.polygon(xy, fill=POND if small else WATER)  # fish ponds and basins stay quiet beside the sea
         elif kind == "coast":
-            d.line(xy, fill=WATER, width=28, joint="curve")
+            if filled_sea:
+                d.line(xy, fill=SHORE, width=2, joint="curve")
+            else:
+                d.line(xy, fill=WATER, width=28, joint="curve")
         elif kind == "canal":  # irrigation grids stay quiet so the river reads
             d.line(xy, fill=POND, width=6, joint="curve")
         elif kind in ("water_area", "river"):
-            d.line(xy, fill=WATER, width=14 if kind == "river" else 6, joint="curve")
+            d.line(xy, fill=WATER, width=river_w if kind == "river" else 6, joint="curve")
         elif kind == "border":
             for i in range(0, len(xy) - 1, 2):
                 d.line(xy[i:i + 2], fill=BORDER, width=3)
