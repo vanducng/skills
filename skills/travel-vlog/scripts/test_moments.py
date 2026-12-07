@@ -170,6 +170,19 @@ class MapCard(unittest.TestCase):
             self.assertEqual(m["features"], {"green": 1, "river": 1, "place": 1})
             self.assertEqual(m["geography"], 1)
 
+    def test_null_points_split_a_way(self):
+        g = [{"lat": 1, "lon": 1}, {"lat": 2, "lon": 2}, None, None, {"lat": 3, "lon": 3}, {"lat": 4, "lon": 4}]
+        self.assertEqual(mapcard.runs(g), [[(1, 1), (2, 2)], [(3, 3), (4, 4)]])
+        osm = {"elements": [{"type": "relation", "tags": {"x": "y"}, "members": [{"geometry": g}, {"geometry": None}]}]}
+        self.assertEqual(len(list(mapcard.ways(osm))), 2)
+
+    def test_line_styles(self):
+        self.assertEqual(mapcard.line_style("coast", 7.0, True), (mapcard.SHORE, 2))
+        self.assertEqual(mapcard.line_style("coast", 7.0, False), (mapcard.WATER, 28))
+        self.assertEqual(mapcard.line_style("river", 2.5, True)[1], 14)
+        self.assertEqual(mapcard.line_style("river", 7.0, True)[1], 5)
+        self.assertEqual(mapcard.line_style("river", 20.0, False)[1], 4)
+
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
     def test_sea_fill_and_null_points(self):
         from PIL import Image
