@@ -1084,7 +1084,7 @@ def shot_samples(frames: int, fps: float, rate: int = 48000) -> int:
     return round(frames / fps * rate)
 
 
-MUTE_RAMP = 0.15
+MUTE_RAMP = 0.3
 
 
 def mute_filter(spans: list[tuple[float, float]], ramp: float = MUTE_RAMP) -> str:
@@ -1096,6 +1096,25 @@ def mute_filter(spans: list[tuple[float, float]], ramp: float = MUTE_RAMP) -> st
     gain = "*".join(f"min(1,max(0,max(({a:.3f}-t-0.001)/{ramp},(t-{b:.3f})/{ramp})))" for a, b in spans)
     hard = "".join(f"volume=enable='between(t,{a:.3f},{b:.3f})':volume=0," for a, b in spans)
     return f"asetnsamples=n=48:p=0,volume='{gain}':eval=frame,{hard}"
+
+
+def film_mutes(e: dict, fps: float) -> list[tuple[float, float]]:
+    """Every shot's muted span in film seconds."""
+    spans, at = [], 0.0
+    for s in e["shots"]:
+        tin, tout, speed = float(s["in"]), float(s["out"]), float(s.get("speed", 1))
+        n = shot_frames((tout - tin) / speed, fps)
+        spans += [(at + max(0.0, (float(a) - tin) / speed), at + (float(b) - tin) / speed)
+                  for a, b in s.get("mute", []) if float(b) > tin and float(a) < tout]
+        at += n / fps
+    return spans
+
+
+def bed_lift(spans: list[tuple[float, float]], release_ms: float) -> str:
+    """Silence the ducking key from one release time before each mute to its end, so the bed has
+    already risen when the camera sound goes quiet, and the mix never falls into a hole."""
+    lead = release_ms / 1000
+    return mute_filter([(max(0.0, a - lead), b) for a, b in spans], ramp=0.1) if spans else ""
 
 
 def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path, draft: bool) -> Path:
@@ -1323,7 +1342,7 @@ def cmd_render(args) -> None:
             else:
                 fc += f"{mus_labels[0]}anull[mus];"
             if duck:
-                fc += ("[sc]highpass=f=250,lowpass=f=3500[scf];"
+                fc += (f"[sc]{bed_lift(film_mutes(e, fps), float(duck.get('release', 600)))}highpass=f=250,lowpass=f=3500[scf];"
                        f"[mus][scf]sidechaincompress=threshold={duck.get('threshold', 0.03)}:ratio={duck.get('ratio', 6)}"
                        f":attack={duck.get('attack', 80)}:release={duck.get('release', 600)}:makeup=1[musd];")
             else:
