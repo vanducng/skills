@@ -2,6 +2,26 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.104.0](https://github.com/vanducng/skills/compare/v1.103.0...v1.104.0) (2026-12-07)
+
+
+### Features
+
+* add gitops skills from fluxcd/agent-skills ([ecbf0b3](https://github.com/vanducng/skills/commit/ecbf0b3c3e36868d730aac01f4a71b0bbbf2505e))
+* add gitops skills from fluxcd/agent-skills ([5e1da83](https://github.com/vanducng/skills/commit/5e1da83b49c061a87c3f8ca0a66b6ef066821f5b))
+
+
+### Bug Fixes
+
+* **jira:** show the one-pipe Area | Task title with an imperative verb ([fbe0c60](https://github.com/vanducng/skills/commit/fbe0c606e8865463b242a1462a44550c31e72d37))
+* **scripts:** accept the username placeholder in the home path check ([8b99167](https://github.com/vanducng/skills/commit/8b99167201af207536d3c5ec655d223ae8ebffdd))
+* **travel-vlog:** a thin shoreline on a filled sea and thinner rivers on wide cards ([500f490](https://github.com/vanducng/skills/commit/500f490c55eb8307a62622ec81e7bcdd8f80f345))
+* **travel-vlog:** a thin shoreline on a filled sea and thinner rivers on wide cards ([2ca35e7](https://github.com/vanducng/skills/commit/2ca35e7426c9ba7247f1f17bd787a428c4388dbe))
+* **travel-vlog:** a thin shoreline on a filled sea and thinner rivers on wide cards ([89a782c](https://github.com/vanducng/skills/commit/89a782c38ae6f51630233e2a509dd7057abcd43e))
+* **travel-vlog:** draw a map card when Overpass returns null points ([500f490](https://github.com/vanducng/skills/commit/500f490c55eb8307a62622ec81e7bcdd8f80f345))
+* **travel-vlog:** draw a map card when Overpass returns null points ([2ca35e7](https://github.com/vanducng/skills/commit/2ca35e7426c9ba7247f1f17bd787a428c4388dbe))
+* **travel-vlog:** draw a map card when Overpass returns null points ([89a782c](https://github.com/vanducng/skills/commit/89a782c38ae6f51630233e2a509dd7057abcd43e))
+
 ## [1.103.0](https://github.com/vanducng/skills/compare/v1.102.0...v1.103.0) (2026-12-02)
 
 
