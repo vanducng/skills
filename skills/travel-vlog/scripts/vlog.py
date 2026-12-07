@@ -1036,6 +1036,32 @@ def stitched(s: dict, view: dict, w: int, h: int, fps: float) -> Path:
     return out
 
 
+def _duck(label: str, dk: dict, out: str) -> str:
+    a, b, db, r = float(dk["from"]), float(dk["to"]), float(dk["db"]), float(dk.get("ramp", 0.05))
+    return f"[{label}]volume=eval=frame:volume='pow(10,({db}/20)*clip(min((t-{a})/{r},({b}-t)/{r}),0,1))'[{out}];"
+
+
+def insert_mix(inserts: list, first_input: int, cam: str, mus: str | None) -> tuple[list, str]:
+    """Inputs and filters that lay `inserts` over the camera sound and the bed (if any) into [mix]."""
+    inputs, fc, labels = [], "", []
+    for q, it in enumerate(inserts):
+        inputs += ["-ss", f"{float(it['ss'])}", "-t", f"{float(it['dur'])}", "-i", it["src"]]
+        dur, fd = float(it["dur"]), float(it.get("fade", 0.05))
+        fc += (f"[{first_input + q}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(it.get('gain_db', 0))}dB,"
+               f"afade=t=in:d={fd},afade=t=out:st={max(0, dur - fd)}:d={fd},adelay={int(float(it['at']) * 1000)}:all=1[ins{q}];")
+        labels.append(f"[ins{q}]")
+        if it.get("cam_duck"):
+            fc += _duck(cam, it["cam_duck"], f"camk{q}")
+            cam = f"camk{q}"
+        if it.get("mus_duck") and mus:
+            fc += _duck(mus, it["mus_duck"], f"musk{q}")
+            mus = f"musk{q}"
+    streams = [f"[{cam}]"] + ([f"[{mus}]"] if mus else []) + labels
+    if len(streams) == 1:
+        return inputs, fc + f"{streams[0]}anull[mix];"
+    return inputs, fc + "".join(streams) + f"amix=inputs={len(streams)}:normalize=0:duration=first[mix];"
+
+
 def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path, draft: bool) -> Path:
     if s.get("still"):
         return render_still(i, s, w, h, fps, tmp, draft)
@@ -1264,28 +1290,12 @@ def cmd_render(args) -> None:
                        f":attack={duck.get('attack', 80)}:release={duck.get('release', 600)}:makeup=1[musd];")
             else:
                 fc += "[mus]anull[musd];"
-            ins = e.get("inserts") or []
-            n_music = len(music)
-            def _duck(lbl, dk, out):
-                a, b_, db, r = float(dk["from"]), float(dk["to"]), float(dk["db"]), float(dk.get("ramp", 0.05))
-                return (f"[{lbl}]volume=eval=frame:volume='pow(10,({db}/20)*clip(min((t-{a})/{r},({b_}-t)/{r}),0,1))'[{out}];")
-            cam_l, mus_l = "cam1", "musd1"
             fc += "[cam]asplit=2[cam1][camo];[musd]asplit=2[musd1][muso];"
-            ilabels = []
-            for q, it in enumerate(ins):
-                inputs += ["-ss", f"{float(it['ss'])}", "-t", f"{float(it['dur'])}", "-i", it["src"]]
-                idx = n_music + 1 + q
-                dd = float(it["dur"]); fd = float(it.get("fade", 0.05))
-                fc += (f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(it.get('gain_db', 0))}dB,"
-                       f"afade=t=in:d={fd},afade=t=out:st={max(0, dd - fd)}:d={fd},adelay={int(float(it['at']) * 1000)}:all=1[ins{q}];")
-                ilabels.append(f"[ins{q}]")
-                if it.get("cam_duck"):
-                    fc += _duck(cam_l, it["cam_duck"], f"camd{q}"); cam_l = f"camd{q}"
-                if it.get("mus_duck"):
-                    fc += _duck(mus_l, it["mus_duck"], f"musdd{q}"); mus_l = f"musdd{q}"
-            fc += (f"[{cam_l}][{mus_l}]" + "".join(ilabels) + f"amix=inputs={2 + len(ilabels)}:normalize=0:duration=first[mix];")
+            ins_inputs, ins_fc = insert_mix(e.get("inserts") or [], len(music) + 1, "cam1", "musd1")
         else:
-            fc += "[0:a]anull[mix];"
+            ins_inputs, ins_fc = insert_mix(e.get("inserts") or [], 1, "0:a", None)
+        inputs += ins_inputs
+        fc += ins_fc
         fc += f"[mix]afade=t=in:d={fade / 2},afade=t=out:st={max(0, total - sfade)}:d={sfade}[am]"
         # The audio is mixed in its own pass: in one graph with the video encode, ffmpeg 9 starved the looped
         # music input behind a slow video chain and wrote seconds of digital silence under a card.
