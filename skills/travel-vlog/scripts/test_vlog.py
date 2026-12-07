@@ -301,6 +301,11 @@ class Steady(unittest.TestCase):
                      {"src": str(clip), "in": 6.0, "out": 6.0 + q(90)}]
             e = {"shots": shots}
             parts = [vlog.render_shot(i, s, e, 320, 180, fps, td, True) for i, s in enumerate(shots, 1)]
+            for s, p in zip(shots, parts):
+                n = vlog.shot_frames(float(s["out"]) - float(s["in"]), fps)
+                got = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=duration_ts",
+                                      "-of", "csv=p=0", str(p)], capture_output=True, text=True, check=True).stdout.strip()
+                self.assertEqual(int(got), vlog.shot_samples(n, fps))
             (td / "list.txt").write_text("".join(f"file '{p}'\n" for p in parts))
             film = td / "film.mov"
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(td / "list.txt"), "-c", "copy",
