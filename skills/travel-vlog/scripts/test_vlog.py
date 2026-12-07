@@ -273,6 +273,18 @@ class Steady(unittest.TestCase):
             self.assertEqual(int(n.stdout.strip()), 99)
 
     @needs_ffmpeg
+    def test_short_clip_audio_is_padded_to_the_shot(self):
+        with tempfile.TemporaryDirectory() as td:
+            clip = Path(td) / "short_audio.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:r=30000/1001:d=3",
+                            "-f", "lavfi", "-i", "sine=d=2.9", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
+            s = {"src": str(clip), "in": 0, "out": 3.0, "afade_out": 0.6}
+            out = vlog.render_shot(1, s, {"shots": [s]}, 640, 360, 30000 / 1001, Path(td), True)
+            d = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=duration",
+                                "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True)
+            self.assertAlmostEqual(float(d.stdout.strip()), 3.0, delta=0.01)
+
+    @needs_ffmpeg
     def test_a_slide_past_the_picture_fails_and_a_dark_sky_does_not(self):
         with tempfile.TemporaryDirectory() as td:
             sky, slid = Path(td) / "sky.mp4", Path(td) / "slid.mp4"
