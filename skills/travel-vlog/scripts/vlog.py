@@ -1090,7 +1090,7 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
         c0 = float(c["at"])
         overlays.append((cp, c0, min(dur - 0.1, c0 + float(c["dur"])), float(STYLE["caption"]["fade"])))
     for k, (png, a, b, fd) in enumerate(overlays):
-        inputs += ["-loop", "1", "-t", f"{dur}", "-i", str(png)]
+        inputs += ["-loop", "1", "-framerate", f"{fps}", "-t", f"{dur + 1}", "-i", str(png)]
         fc += (f";[{n_in}:v]format=rgba,fade=t=in:st={a}:d={fd}:alpha=1,fade=t=out:st={max(a, b - fd)}:d={fd}:alpha=1[o{k}]"
                f";[{last}][o{k}]overlay=0:0:shortest=1[v{k}]")
         last = f"v{k}"
