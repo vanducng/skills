@@ -285,6 +285,42 @@ class Steady(unittest.TestCase):
             self.assertAlmostEqual(float(d.stdout.strip()), 3.0, delta=0.01)
 
     @needs_ffmpeg
+    def test_joined_shots_keep_their_sound_on_their_picture(self):
+        fps = 30000 / 1001
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            clip, card = td / "clip.mp4", td / "card.png"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=30000/1001:d=12",
+                            "-f", "lavfi", "-i", "aevalsrc='(random(0)-0.5)*gt(mod(t*t\\,0.53)\\,0.4)':s=48000:d=12",
+                            "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=320x180", "-frames:v", "1", str(card)],
+                           check=True)
+            q = lambda frames: (frames - 0.25) / fps  # the 0.25 rule: an out a quarter frame before the next frame
+            shots = [{"src": str(clip), "in": 0.0, "out": q(70)}, {"still": True, "src": str(card), "in": 0, "out": q(99)},
+                     {"src": str(clip), "in": 3.0, "out": 3.0 + q(80)}, {"still": True, "src": str(card), "in": 0, "out": q(99)},
+                     {"src": str(clip), "in": 6.0, "out": 6.0 + q(90)}]
+            e = {"shots": shots}
+            parts = [vlog.render_shot(i, s, e, 320, 180, fps, td, True) for i, s in enumerate(shots, 1)]
+            (td / "list.txt").write_text("".join(f"file '{p}'\n" for p in parts))
+            film = td / "film.mov"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(td / "list.txt"), "-c", "copy",
+                            str(film)], check=True)
+            fails, rows = vlog.av_sync_problems(e, film, fps, limit_ms=5)
+            self.assertEqual([r["shot"] for r in rows], [1, 3, 5])
+            self.assertEqual(fails, [])
+
+    def test_the_waveform_lag_reads_a_rhythmic_sound_exactly(self):
+        import random
+        rng = random.Random(7)
+        rate, pad = 8000, 60
+        beat = [rng.uniform(-1, 1) if (k // 400) % 4 == 0 else 0.0 for k in range(rate * 2)]  # bursts every 0.2 s
+        shot = beat[2000:2000 + rate]
+        for early_ms in (-33, 0, 17):
+            start = 2000 + early_ms * 8 - pad * 8
+            film = beat[start:start + rate + 2 * pad * 8]
+            self.assertEqual(vlog._wave_lag(film, shot, pad)[0], -early_ms)
+
+    @needs_ffmpeg
     def test_an_insert_plays_at_its_film_time_and_ducks_the_bed(self):
         def levels(fc, inputs):
             raw = subprocess.run(["ffmpeg", "-v", "error", *inputs, "-filter_complex", fc + "[mix]anull[out]", "-map", "[out]",
