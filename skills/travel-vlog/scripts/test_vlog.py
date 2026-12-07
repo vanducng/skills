@@ -346,6 +346,13 @@ class Steady(unittest.TestCase):
             self.assertLess(level(0.92, 0.96), 0.8 * full)
             self.assertGreater(level(0.92, 0.96), 0.1 * full)
 
+    def test_the_bed_is_let_up_one_release_before_each_mute(self):
+        e = {"shots": [{"in": 10.0, "out": 12.0}, {"in": 145.4, "out": 151.0, "mute": [[148.1, 149.7]]}]}
+        spans = vlog.film_mutes(e, 25.0)
+        self.assertEqual([(round(a, 3), round(b, 3)) for a, b in spans], [(4.7, 6.3)])
+        self.assertIn("(4.100-t-0.001)", vlog.bed_lift(spans, 600))
+        self.assertEqual(vlog.bed_lift([], 600), "")
+
     @needs_ffmpeg
     def test_a_29_97_film_is_written_at_30000_1001(self):
         self.assertEqual(vlog.video_rate(29.97), 30000 / 1001)
