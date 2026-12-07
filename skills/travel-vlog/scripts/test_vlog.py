@@ -315,6 +315,19 @@ class Steady(unittest.TestCase):
             self.assertEqual(fails, [])
 
     @needs_ffmpeg
+    def test_a_shot_cut_between_source_frames_starts_on_its_first_frame(self):
+        with tempfile.TemporaryDirectory() as td:
+            clip = Path(td) / "c.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=30000/1001:d=6",
+                            "-f", "lavfi", "-i", "sine=d=6", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
+            s = {"src": str(clip), "in": 1.035, "out": 3.035}
+            out = vlog.render_shot(1, s, {"shots": [s]}, 320, 180, 25.0, Path(td), True)
+            pts = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time",
+                                  "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(min(float(t) for t in pts), 0.0)
+            self.assertEqual(len(pts), vlog.shot_frames(2.0, 25.0))
+
+    @needs_ffmpeg
     def test_a_29_97_film_is_written_at_30000_1001(self):
         self.assertEqual(vlog.video_rate(29.97), 30000 / 1001)
         self.assertEqual(vlog.video_rate(25), 25.0)
