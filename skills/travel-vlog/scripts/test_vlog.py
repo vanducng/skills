@@ -314,6 +314,20 @@ class Steady(unittest.TestCase):
             self.assertEqual([r["shot"] for r in rows], [1, 3, 5])
             self.assertEqual(fails, [])
 
+    @needs_ffmpeg
+    def test_a_29_97_film_is_written_at_30000_1001(self):
+        self.assertEqual(vlog.video_rate(29.97), 30000 / 1001)
+        self.assertEqual(vlog.video_rate(25), 25.0)
+        with tempfile.TemporaryDirectory() as td:
+            clip = Path(td) / "c.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=30000/1001:d=4",
+                            "-f", "lavfi", "-i", "sine=d=4", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
+            s = {"src": str(clip), "in": 0, "out": 3.0}
+            out = vlog.render_shot(1, s, {"shots": [s]}, 320, 180, vlog.video_rate(29.97), Path(td), True)
+            rate = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=r_frame_rate",
+                                   "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(rate, "30000/1001")
+
     def test_the_waveform_lag_reads_a_rhythmic_sound_exactly(self):
         import random
         rng = random.Random(7)

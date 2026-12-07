@@ -1063,6 +1063,16 @@ def insert_mix(inserts: list, first_input: int, cam: str, mus: str | None) -> tu
     return inputs, fc + "".join(streams) + f"amix=inputs={len(streams)}:normalize=0:duration=first[mix];"
 
 
+def video_rate(fps) -> float:
+    """The edit list's fps as the rate ffmpeg should write. 29.97, 23.976 and 59.94 mean the NTSC rates n*1000/1001:
+    written as the decimal, ffmpeg tags the film 2997/100, a different clock from the 30000/1001 the camera shot."""
+    fps = float(fps)
+    for n in (24000, 30000, 60000):
+        if abs(fps - n / 1001) < 0.005:
+            return n / 1001
+    return fps
+
+
 def shot_frames(dur: float, fps: float) -> int:
     """Frames the picture of a `dur`-second shot has at `fps`: the fps filter keeps every frame that starts before `dur`."""
     return max(1, math.ceil(dur * fps - 0.01))
@@ -1259,7 +1269,7 @@ def cmd_render(args) -> None:
     if space_problems([Path(tempfile.gettempdir()), outdir]):
         die("; ".join(space_problems([Path(tempfile.gettempdir()), outdir])))
     w, h = e.get("size", [1920, 1080])
-    fps = float(e.get("fps", 25))
+    fps = video_rate(e.get("fps", 25))
     target = float(e.get("loudness_lufs", -14))
     tp = float(e.get("true_peak_db", -1.5))
     fade = float(e.get("fade_s", 0.8))
