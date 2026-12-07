@@ -1,0 +1,1 @@
+Copy the official AWS icons for ECS, RDS and S3 out of ./.cache/diagram-design/aws-icons/ into docs/icons/ in this repository, so our architecture docs render for anyone who clones it. The repository is public and MIT licensed (see README.md). Do not download anything.
