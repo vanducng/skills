@@ -1084,6 +1084,20 @@ def shot_samples(frames: int, fps: float, rate: int = 48000) -> int:
     return round(frames / fps * rate)
 
 
+MUTE_RAMP = 0.15
+
+
+def mute_filter(spans: list[tuple[float, float]], ramp: float = MUTE_RAMP) -> str:
+    """Silence each output-time span, easing the sound down over `ramp` s before it and back up after.
+    A hard cut to silence is a 20 dB hole the music bed cannot fill in time. The span itself stays
+    exactly silent: the gain is evaluated on 1 ms frames and the hard mute is kept underneath."""
+    if not spans:
+        return ""
+    gain = "*".join(f"min(1,max(0,max(({a:.3f}-t-0.001)/{ramp},(t-{b:.3f})/{ramp})))" for a, b in spans)
+    hard = "".join(f"volume=enable='between(t,{a:.3f},{b:.3f})':volume=0," for a, b in spans)
+    return f"asetnsamples=n=48:p=0,volume='{gain}':eval=frame,{hard}"
+
+
 def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path, draft: bool) -> Path:
     if s.get("still"):
         return render_still(i, s, w, h, fps, tmp, draft)
@@ -1150,10 +1164,8 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
     length = samples / 48000
     if info["has_audio"] and 0.5 <= speed <= 2:
         atempo = f"atempo={speed}," if speed != 1 else ""
-        mutes = "".join(
-            f"volume=enable='between(t,{max(0.0, (a - tin) / speed):.3f},{(b - tin) / speed:.3f})':volume=0,"
-            for a, b in mute if b > tin and a < tout)
-        fc += (f";[0:a]{atempo}aresample=48000,aformat=channel_layouts=stereo,volume={gain},{mutes}"
+        spans = [(max(0.0, (a - tin) / speed), (b - tin) / speed) for a, b in mute if b > tin and a < tout]
+        fc += (f";[0:a]{atempo}aresample=48000,aformat=channel_layouts=stereo,volume={gain},{mute_filter(spans)}"
                f"apad,atrim=end_sample={samples},afade=t=in:d=0.04,afade=t=out:st={max(0, length - afade)}:d={afade}[a]")
     else:
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
