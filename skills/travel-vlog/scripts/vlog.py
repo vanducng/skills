@@ -1143,7 +1143,7 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
         vf.append(e["grade"])
     if speed != 1:
         vf.append(f"setpts=PTS/{speed}")
-    vf += [f"fps={fps}:start_time=0", "format=yuv420p", "setsar=1"]
+    vf += [f"fps={fps}:start_time=0", "tpad=stop_mode=clone:stop=-1", "format=yuv420p", "setsar=1"]
     chain = ",".join(vf)
     inputs = ["-ss", f"{tin}", "-to", f"{tout}", "-i", src]
     fc = f"{video_in(proj)}{chain}[base]"
