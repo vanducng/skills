@@ -170,6 +170,24 @@ class MapCard(unittest.TestCase):
             self.assertEqual(m["features"], {"green": 1, "river": 1, "place": 1})
             self.assertEqual(m["geography"], 1)
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
+    def test_sea_fill_and_null_points(self):
+        from PIL import Image
+        coast = [{"lat": 24.90, "lon": 121.90}, None, {"lat": 24.95, "lon": 121.91}, {"lat": 25.00, "lon": 121.93}]
+        osm = {"elements": [{"type": "way", "tags": {"natural": "coastline"}, "geometry": coast},
+                            {"type": "relation", "tags": {"boundary": "administrative", "admin_level": "7"},
+                             "members": [{"type": "way", "geometry": [{"lat": 24.94, "lon": 121.85}, None,
+                                                                      {"lat": 24.96, "lon": 121.86}]}]}]}
+        card = {"name": "X", "name_zh": "X", "lat": 24.95, "lon": 121.90, "district": "D", "city": "C",
+                "time": "14:44", "radius_km": 7.0, "sea": "east"}
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "x-map.png"
+            out.with_suffix(".osm.json").write_text(json.dumps({**osm, "layers": list(mapcard.LAYERS)}))
+            mapcard.make_card(card, out, check=False)
+            im = Image.open(out)
+            self.assertEqual(im.getpixel((im.width - 5, im.height // 2))[:3], mapcard.WATER)
+            self.assertEqual(im.getpixel((5, im.height // 3))[:3], mapcard.PAPER)
+
 
 if __name__ == "__main__":
     unittest.main()
