@@ -328,6 +328,25 @@ class Steady(unittest.TestCase):
             self.assertEqual(len(pts), vlog.shot_frames(2.0, 25.0))
 
     @needs_ffmpeg
+    def test_a_mute_is_silent_and_eased_into(self):
+        import array
+        with tempfile.TemporaryDirectory() as td:
+            clip = Path(td) / "c.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=25:d=4",
+                            "-f", "lavfi", "-i", "sine=f=440:d=4", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le",
+                            str(clip.with_suffix(".mov"))], check=True)
+            s = {"src": str(clip.with_suffix(".mov")), "in": 0.5, "out": 3.5, "mute": [[1.5, 2.0]]}
+            out = vlog.render_shot(1, s, {"shots": [s]}, 320, 180, 25.0, Path(td), True)
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-map", "0:a", "-ac", "1", "-ar", "48000",
+                                  "-f", "s16le", "-"], capture_output=True, check=True).stdout
+            a = array.array("h", raw)
+            level = lambda t0, t1: max(abs(x) for x in a[int(t0 * 48000):int(t1 * 48000)])
+            self.assertLess(level(1.03, 1.47), 40)
+            full = level(0.3, 0.6)
+            self.assertLess(level(0.92, 0.96), 0.8 * full)
+            self.assertGreater(level(0.92, 0.96), 0.1 * full)
+
+    @needs_ffmpeg
     def test_a_29_97_film_is_written_at_30000_1001(self):
         self.assertEqual(vlog.video_rate(29.97), 30000 / 1001)
         self.assertEqual(vlog.video_rate(25), 25.0)
