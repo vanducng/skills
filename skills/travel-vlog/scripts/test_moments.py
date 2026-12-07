@@ -170,6 +170,37 @@ class MapCard(unittest.TestCase):
             self.assertEqual(m["features"], {"green": 1, "river": 1, "place": 1})
             self.assertEqual(m["geography"], 1)
 
+    def test_null_points_split_a_way(self):
+        g = [{"lat": 1, "lon": 1}, {"lat": 2, "lon": 2}, None, None, {"lat": 3, "lon": 3}, {"lat": 4, "lon": 4}]
+        self.assertEqual(mapcard.runs(g), [[(1, 1), (2, 2)], [(3, 3), (4, 4)]])
+        osm = {"elements": [{"type": "relation", "tags": {"x": "y"}, "members": [{"geometry": g}, {"geometry": None}]}]}
+        self.assertEqual(len(list(mapcard.ways(osm))), 2)
+
+    def test_line_styles(self):
+        self.assertEqual(mapcard.line_style("coast", 7.0, True), (mapcard.SHORE, 2))
+        self.assertEqual(mapcard.line_style("coast", 7.0, False), (mapcard.WATER, 28))
+        self.assertEqual(mapcard.line_style("river", 2.5, True)[1], 14)
+        self.assertEqual(mapcard.line_style("river", 7.0, True)[1], 5)
+        self.assertEqual(mapcard.line_style("river", 20.0, False)[1], 4)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
+    def test_sea_fill_and_null_points(self):
+        from PIL import Image
+        coast = [{"lat": 24.90, "lon": 121.90}, None, {"lat": 24.95, "lon": 121.91}, {"lat": 25.00, "lon": 121.93}]
+        osm = {"elements": [{"type": "way", "tags": {"natural": "coastline"}, "geometry": coast},
+                            {"type": "relation", "tags": {"boundary": "administrative", "admin_level": "7"},
+                             "members": [{"type": "way", "geometry": [{"lat": 24.94, "lon": 121.85}, None,
+                                                                      {"lat": 24.96, "lon": 121.86}]}]}]}
+        card = {"name": "X", "name_zh": "X", "lat": 24.95, "lon": 121.90, "district": "D", "city": "C",
+                "time": "14:44", "radius_km": 7.0, "sea": "east"}
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "x-map.png"
+            out.with_suffix(".osm.json").write_text(json.dumps({**osm, "layers": list(mapcard.LAYERS)}))
+            mapcard.make_card(card, out, check=False)
+            im = Image.open(out)
+            self.assertEqual(im.getpixel((im.width - 5, im.height // 2))[:3], mapcard.WATER)
+            self.assertEqual(im.getpixel((5, im.height // 3))[:3], mapcard.PAPER)
+
 
 if __name__ == "__main__":
     unittest.main()
