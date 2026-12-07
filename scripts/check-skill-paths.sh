@@ -39,12 +39,13 @@ while IFS= read -r f; do
 done < <(find "$SKILLS_ROOT" -type f \( -name 'SKILL.md' -o -path '*/references/*.md' \) | sort)
 
 # Second pass: absolute home paths. Skills are publishable, so a machine-specific
-# /Users/<name> or /home/<name> must be $HOME, ~, or a <placeholder>. No allowlist -
+# /Users/<name> or /home/<name> must be $HOME, ~, or a placeholder (<name> or the literal
+# "username"). No allowlist -
 # a real fixed system path (/usr/local, /etc) never matches these prefixes.
 HOME_PATH_RE='(/Users/|/home/)[A-Za-z0-9_.-]+/'
 while IFS= read -r f; do
   git -C "$REPO" check-ignore -q "$f" 2>/dev/null && continue
-  hits="$(grep -nE "$HOME_PATH_RE" "$f" || true)"
+  hits="$(grep -nE "$HOME_PATH_RE" "$f" | grep -vE '(/Users/|/home/)username/' || true)"
   [[ -z "$hits" ]] && continue
   flagged_files=$((flagged_files + 1))
   echo "  ${f#"$SKILLS_ROOT"/} (absolute home path):"
