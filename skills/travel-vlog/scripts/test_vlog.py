@@ -354,6 +354,19 @@ class Steady(unittest.TestCase):
         self.assertEqual(vlog.bed_lift([], 600), "")
 
     @needs_ffmpeg
+    def test_a_shot_longer_than_its_clip_holds_the_last_frame(self):
+        with tempfile.TemporaryDirectory() as td:
+            clip = Path(td) / "c.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=30000/1001:d=2",
+                            "-f", "lavfi", "-i", "sine=d=2", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
+            s = {"src": str(clip), "in": 0, "out": 2.01}
+            fps = vlog.video_rate(29.97)
+            out = vlog.render_shot(1, s, {"shots": [s]}, 320, 180, fps, Path(td), True)
+            pts = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts",
+                                  "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(len(pts), vlog.shot_frames(2.01, fps))
+
+    @needs_ffmpeg
     def test_a_29_97_film_is_written_at_30000_1001(self):
         self.assertEqual(vlog.video_rate(29.97), 30000 / 1001)
         self.assertEqual(vlog.video_rate(25), 25.0)
