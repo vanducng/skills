@@ -1096,13 +1096,14 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
         last = f"v{k}"
         n_in += 1
     gain = float(s.get("audio", 1.0)) if 0.5 <= speed <= 2 else 0.0
+    afade = float(s.get("afade_out", 0.06))
     if info["has_audio"] and 0.5 <= speed <= 2:
         atempo = f"atempo={speed}," if speed != 1 else ""
         mutes = "".join(
             f"volume=enable='between(t,{max(0.0, (a - tin) / speed):.3f},{(b - tin) / speed:.3f})':volume=0,"
             for a, b in mute if b > tin and a < tout)
         fc += (f";[0:a]{atempo}aresample=48000,aformat=channel_layouts=stereo,volume={gain},{mutes}"
-               f"afade=t=in:d=0.04,afade=t=out:st={max(0, dur - 0.06)}:d=0.06[a]")
+               f"apad,afade=t=in:d=0.04,afade=t=out:st={max(0, dur - afade)}:d={afade}[a]")
     else:
         inputs += ["-f", "lavfi", "-t", f"{dur}", "-i", "anullsrc=r=48000:cl=stereo"]
         fc += f";[{n_in}:a]anull[a]"
@@ -1263,8 +1264,26 @@ def cmd_render(args) -> None:
                        f":attack={duck.get('attack', 80)}:release={duck.get('release', 600)}:makeup=1[musd];")
             else:
                 fc += "[mus]anull[musd];"
-            fc += ("[cam]asplit=2[cam1][camo];[musd]asplit=2[musd1][muso];"
-                   "[cam1][musd1]amix=inputs=2:normalize=0:duration=first[mix];")
+            ins = e.get("inserts") or []
+            n_music = len(music)
+            def _duck(lbl, dk, out):
+                a, b_, db, r = float(dk["from"]), float(dk["to"]), float(dk["db"]), float(dk.get("ramp", 0.05))
+                return (f"[{lbl}]volume=eval=frame:volume='pow(10,({db}/20)*clip(min((t-{a})/{r},({b_}-t)/{r}),0,1))'[{out}];")
+            cam_l, mus_l = "cam1", "musd1"
+            fc += "[cam]asplit=2[cam1][camo];[musd]asplit=2[musd1][muso];"
+            ilabels = []
+            for q, it in enumerate(ins):
+                inputs += ["-ss", f"{float(it['ss'])}", "-t", f"{float(it['dur'])}", "-i", it["src"]]
+                idx = n_music + 1 + q
+                dd = float(it["dur"]); fd = float(it.get("fade", 0.05))
+                fc += (f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(it.get('gain_db', 0))}dB,"
+                       f"afade=t=in:d={fd},afade=t=out:st={max(0, dd - fd)}:d={fd},adelay={int(float(it['at']) * 1000)}:all=1[ins{q}];")
+                ilabels.append(f"[ins{q}]")
+                if it.get("cam_duck"):
+                    fc += _duck(cam_l, it["cam_duck"], f"camd{q}"); cam_l = f"camd{q}"
+                if it.get("mus_duck"):
+                    fc += _duck(mus_l, it["mus_duck"], f"musdd{q}"); mus_l = f"musdd{q}"
+            fc += (f"[{cam_l}][{mus_l}]" + "".join(ilabels) + f"amix=inputs={2 + len(ilabels)}:normalize=0:duration=first[mix];")
         else:
             fc += "[0:a]anull[mix];"
         fc += f"[mix]afade=t=in:d={fade / 2},afade=t=out:st={max(0, total - sfade)}:d={sfade}[am]"
