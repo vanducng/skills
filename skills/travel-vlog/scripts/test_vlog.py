@@ -260,6 +260,19 @@ class Steady(unittest.TestCase):
             self.assertEqual(len(vlog.shake_problems(e, clips["shaky"], 25, 5)[0]), 1)
 
     @needs_ffmpeg
+    def test_a_captioned_shot_keeps_every_frame(self):
+        with tempfile.TemporaryDirectory() as td:
+            clip = Path(td) / "hold.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:r=30000/1001",
+                            "-frames:v", "99", "-pix_fmt", "yuv420p", str(clip)], check=True)
+            fps = 30000 / 1001
+            s = {"src": str(clip), "in": 0, "out": 98.75 / fps, "audio": 0, "caption": {"text": "The kids found the comfy chairs", "at": 0.4, "dur": 2.5}}
+            out = vlog.render_shot(1, s, {"shots": [s]}, 640, 360, fps, Path(td), True)
+            n = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_frames", "-show_entries",
+                                "stream=nb_read_frames", "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True)
+            self.assertEqual(int(n.stdout.strip()), 99)
+
+    @needs_ffmpeg
     def test_a_slide_past_the_picture_fails_and_a_dark_sky_does_not(self):
         with tempfile.TemporaryDirectory() as td:
             sky, slid = Path(td) / "sky.mp4", Path(td) / "slid.mp4"
