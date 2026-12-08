@@ -2,6 +2,30 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.106.0](https://github.com/vanducng/skills/compare/v1.105.0...v1.106.0) (2026-12-08)
+
+
+### Features
+
+* **travel-vlog:** de-click the cuts and fill them in sync, verify the join steps ([87fb5e0](https://github.com/vanducng/skills/commit/87fb5e06e8f310e217a071cc6c2ebb70619e3ec7))
+* **travel-vlog:** off-camera sound inserts, per-shot sound fade, shot audio padded to length ([01452bf](https://github.com/vanducng/skills/commit/01452bf5ce32e75b9073f0a0b57ecd8ad960ccfe))
+
+
+### Bug Fixes
+
+* **travel-vlog:** confirm a failing sync reading on the waveform ([ba64982](https://github.com/vanducng/skills/commit/ba6498299a3c8d93dcc45a2c8afcc7cb637aebc6))
+* **travel-vlog:** ease the camera sound into and out of a mute ([9058e3c](https://github.com/vanducng/skills/commit/9058e3c4fb242613bd8450a4a35f424312422903))
+* **travel-vlog:** end a shot's picture with trim so its padded sound is written ([52c74ac](https://github.com/vanducng/skills/commit/52c74acd43f4517620fe5df5b013aa6158c36320))
+* **travel-vlog:** hold a clip's last frame when its shot asks for one more ([8bac518](https://github.com/vanducng/skills/commit/8bac518406c6dc9b445981054d13975ab3307567))
+* **travel-vlog:** keep each shot's sound as long as its picture; verify A/V sync ([7afa87f](https://github.com/vanducng/skills/commit/7afa87f24196ebc050c3a2d89c93886e4685c796))
+* **travel-vlog:** lay inserts without a music bed; test the insert mix ([3d7ddef](https://github.com/vanducng/skills/commit/3d7ddef38e8a240378d6282405ae796d8d57b4cc))
+* **travel-vlog:** let the music bed up before a mute and ease the mute over 0.3 s ([ea063ed](https://github.com/vanducng/skills/commit/ea063ed169d0813585700c9f8e0f04b917cd3f7c))
+* **travel-vlog:** no join fill under a slow fade-in; the join check stops when it cannot read the sound ([10407dd](https://github.com/vanducng/skills/commit/10407ddca43ad4aa41d8bb3728efe85c883088fa))
+* **travel-vlog:** play the first decodable audio stream and start each shot's sound at zero ([6d5790c](https://github.com/vanducng/skills/commit/6d5790c085ff252575d2bc558f14916d5c6accb3))
+* **travel-vlog:** read the decodable audio stream in every source extraction; fail loudly when ffmpeg -decoders fails ([c1ec41f](https://github.com/vanducng/skills/commit/c1ec41f55f998bbed158f046e6954d62ae7a93ff))
+* **travel-vlog:** start every shot on its first frame ([4b1f873](https://github.com/vanducng/skills/commit/4b1f873f10684de05e24f5fa069acf51f2c004e0))
+* **travel-vlog:** write 29.97 films at 30000/1001 ([c8ed66a](https://github.com/vanducng/skills/commit/c8ed66add3eafa99abbec9107423dfea31cf3584))
+
 ## [1.105.0](https://github.com/vanducng/skills/compare/v1.104.0...v1.105.0) (2026-12-07)
 
 
