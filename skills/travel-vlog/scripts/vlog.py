@@ -78,8 +78,17 @@ def probe(path: str | Path) -> dict:
 def audio_decoders() -> frozenset[str]:
     """Audio codecs this ffmpeg can decode. An iPhone .mov can carry Apple's spatial audio (apple_apac) as its
     first audio stream; ffmpeg has no decoder for it, so the shot must use the AAC stream beside it."""
-    out = subprocess.run(["ffmpeg", "-hide_banner", "-decoders"], capture_output=True, text=True).stdout
-    return frozenset(ln.split()[1] for ln in out.splitlines() if len(ln.split()) > 1 and ln.split()[0].startswith("A"))
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-decoders"], capture_output=True, text=True)
+    if p.returncode != 0:
+        die(f"ffmpeg -decoders failed ({p.returncode}): {p.stderr.strip()}")
+    rows = (ln.split() for ln in p.stdout.splitlines())
+    return frozenset(r[1] for r in rows if len(r) > 1 and r[0].startswith("A"))
+
+
+def audio_map(src: str | Path) -> list[str]:
+    """ffmpeg arguments that read a clip's decodable audio stream (see `audio_decoders`), not ffmpeg's own pick."""
+    idx = media_info(src)["audio_index"]
+    return ["-map", f"0:{idx}"] if idx is not None else []
 
 
 def media_info(path: str | Path) -> dict:
@@ -843,7 +852,7 @@ def contact_sheet(grabs: list[tuple[float, Path]], out: Path, cols: int, label: 
 
 def audio_activity(src: str, dur: float) -> list[float]:
     """Per-second loudness (dBFS) of the speech band, a cheap hint for where people talk."""
-    p = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-i", src, "-vn",
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-i", src, *audio_map(src), "-vn",
                         "-af", "highpass=f=250,lowpass=f=3500", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
                        capture_output=True)
     if p.returncode != 0 or not p.stdout:
@@ -1669,7 +1678,7 @@ AV_ENV_RATE = 1000  # 1 ms loudness envelope: fine enough for lip sync, cheap en
 
 
 def _envelope(src: str, start: float, length: float) -> list[float]:
-    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start)}", "-t", f"{length}", "-i", src, "-vn", "-ac", "1",
+    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start)}", "-t", f"{length}", "-i", src, *audio_map(src), "-vn", "-ac", "1",
                         "-ar", "16000", "-f", "s16le", "-"], capture_output=True)
     x = array.array("h", p.stdout[: len(p.stdout) // 2 * 2])
     k = 16000 // AV_ENV_RATE
@@ -1693,7 +1702,7 @@ def _best_lag(film: list[float], shot: list[float], pad: int) -> tuple[int, floa
 
 
 def _wave(src: str, start: float, length: float, rate: int = 8000) -> list[float]:
-    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start)}", "-t", f"{length}", "-i", src, "-vn", "-ac", "1",
+    p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, start)}", "-t", f"{length}", "-i", src, *audio_map(src), "-vn", "-ac", "1",
                         "-ar", f"{rate}", "-f", "s16le", "-"], capture_output=True)
     return [float(v) for v in array.array("h", p.stdout[: len(p.stdout) // 2 * 2])]
 
@@ -2075,7 +2084,7 @@ def cmd_transcribe(args) -> None:
             continue
         with tempfile.TemporaryDirectory() as td:
             wav = Path(td) / f"{Path(src).stem}.wav"
-            ffmpeg(["-i", src, "-vn", "-ac", "1", "-ar", "16000", str(wav)])
+            ffmpeg(["-i", src, *audio_map(src), "-vn", "-ac", "1", "-ar", "16000", str(wav)])
             cmd = whisper_cmd() + [str(wav), "--model", args.model, "--output-format", "json", "--output-dir", td,
                                    "--condition-on-previous-text", "False", "--word-timestamps", "True",
                                    "--hallucination-silence-threshold", "2", "--verbose", "False"]
@@ -2209,7 +2218,7 @@ def swift_tool(src: Path, env_name: str, what: str) -> list[str]:
 
 def sound_rows(src: str, tmp: Path) -> list[dict]:
     wav = tmp / "sound.wav"
-    ffmpeg(["-i", src, "-vn", "-ac", "1", "-ar", "16000", str(wav)])
+    ffmpeg(["-i", src, *audio_map(src), "-vn", "-ac", "1", "-ar", "16000", str(wav)])
     out = run(swift_tool(SOUNDS_SWIFT, "TRAVEL_VLOG_SOUNDS", "finding sound events") + [str(wav), "1.5", "0.3"],
               capture=True).stdout
     return [json.loads(line) for line in out.splitlines() if line.strip()]

@@ -314,6 +314,7 @@ class Steady(unittest.TestCase):
                 mock.patch.object(vlog, "audio_decoders", lambda: frozenset({"aac"})):
             info = vlog.media_info("IMG_1034.mov")
             self.assertEqual((info["has_audio"], info["audio_index"]), (True, 2))
+            self.assertEqual(vlog.audio_map("IMG_1034.mov"), ["-map", "0:2"])
         with mock.patch.object(vlog, "probe", lambda p: {"format": {"duration": "5"}, "streams": streams[:2]}), \
                 mock.patch.object(vlog, "audio_decoders", lambda: frozenset({"aac"})):
             self.assertEqual(vlog.media_info("x.mov")["has_audio"], False)
