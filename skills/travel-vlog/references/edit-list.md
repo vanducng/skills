@@ -63,7 +63,8 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `shots[].hook` | Big centred words over the first seconds of the shot. Use on shot 1. |
 | `shots[].title` | Lower-left place and time; `at` and `hold` in seconds. |
 | `shots[].audio` | Camera sound gain, 0 to mute. |
-| `shots[].afade_out` | Seconds the shot's camera sound fades out before the cut (default 0.06). Use 0.5-1 s when the next shot is silent (a still, a card), so the sound does not stop dead. Each shot's sound is padded with silence to the shot's length, so a baked clip whose audio runs short cannot pull the later shots early. |
+| `shots[].afade_in`, `shots[].join_fill` | Seconds the shot's camera sound fades in after the cut (default 0.01, a de-click). `render` lays the shot's own first 0.12 s at -4 dB under the cut into it, in sync, so the two de-click fades leave no V-dip; `"join_fill": false` on a shot (or on the edit list) skips it. No fill goes into a still, a speed change, a flow-stitched or silent shot, a shot muted at its start, or a cut an `inserts[]` entry already covers. The recipe lists the fills under `join_fills`. |
+| `shots[].afade_out` | Seconds the shot's camera sound fades out before the cut (default 0.02, a de-click). Use 0.5-1 s when the next shot is silent (a still, a card), so the sound does not stop dead. Each shot's sound is padded with silence to the shot's length, so a baked clip whose audio runs short cannot pull the later shots early. |
 | `shots[].mute` | `[[a, b], ...]` source seconds where the camera sound is silenced (the music keeps playing). |
 | `transcripts` | Folder of `<clip>.transcript.json` from `transcribe`; default `<output_dir>/index` when it exists, else the output folder. |
 | `private_names` | Names that must not be heard; `sound` and `verify` flag them. |
