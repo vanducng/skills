@@ -357,11 +357,17 @@ class Steady(unittest.TestCase):
         fps = 25.0
         clip = {"src": "c.mp4", "in": 0, "out": 2}
         shots = [clip, {"still": True, "src": "card.png", "in": 0, "out": 3}, dict(clip),
-                 dict(clip, mute=[[0.0, 1.0]]), dict(clip, speed=0.5), dict(clip, audio=0), dict(clip, audio=0.5), dict(clip)]
+                 dict(clip, mute=[[0.0, 1.0]]), dict(clip, speed=0.5), dict(clip, audio=0), dict(clip, audio=0.5), dict(clip),
+                 dict(clip, afade_in=0.5)]
         e = {"shots": shots, "inserts": [{"src": "x.wav", "ss": 0, "dur": 0.2, "at": 16.95}]}
         got = vlog.join_fills(e, fps, has_audio=lambda src: True)
         self.assertEqual([(f["at"], f["gain_db"]) for f in got], [(5.0, -4.0), (15.0, -10.02)])
         self.assertEqual(vlog.join_fills(dict(e, join_fill=False), fps, has_audio=lambda src: True), [])
+
+    @needs_ffmpeg
+    def test_the_join_check_stops_when_it_cannot_read_the_sound(self):
+        with self.assertRaises(SystemExit):
+            vlog.join_steps(Path("/nonexistent/film.mp4"), [1.0])
 
     @needs_ffmpeg
     def test_a_shot_cut_between_source_frames_starts_on_its_first_frame(self):
