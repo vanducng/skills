@@ -285,6 +285,40 @@ class Steady(unittest.TestCase):
             self.assertAlmostEqual(float(d.stdout.strip()), 3.0, delta=0.01)
 
     @needs_ffmpeg
+    def test_a_shot_starting_before_zero_joins_without_a_frame_hole(self):
+        fps = 30000 / 1001
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            clip = td / "clip.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=30000/1001:d=4",
+                            "-f", "lavfi", "-i", "sine=d=4", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)], check=True)
+            shots = [{"src": str(clip), "in": -0.00834, "out": 2.99466}, {"src": str(clip), "in": 0.0, "out": 3.003}]
+            parts = [vlog.render_shot(i, s, {"shots": shots}, 320, 180, fps, td, True) for i, s in enumerate(shots, 1)]
+            start = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=start_time",
+                                    "-of", "csv=p=0", str(parts[0])], capture_output=True, text=True, check=True).stdout
+            self.assertEqual(float(start), 0.0)
+            (td / "list.txt").write_text("".join(f"file '{p}'\n" for p in parts))
+            film = td / "film.mov"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(td / "list.txt"), "-c", "copy",
+                            str(film)], check=True)
+            pts = sorted(map(int, subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts",
+                                                  "-of", "csv=p=0", str(film)], capture_output=True, text=True,
+                                                 check=True).stdout.split()))
+            self.assertEqual({b - a for a, b in zip(pts, pts[1:])}, {pts[1] - pts[0]})
+
+    def test_media_info_takes_the_first_audio_stream_ffmpeg_can_decode(self):
+        streams = [{"index": 0, "codec_type": "video", "width": 1920, "height": 1080, "r_frame_rate": "30/1"},
+                   {"index": 1, "codec_type": "audio", "codec_name": "apple_apac"},
+                   {"index": 2, "codec_type": "audio", "codec_name": "aac"}]
+        with mock.patch.object(vlog, "probe", lambda p: {"format": {"duration": "5"}, "streams": streams}), \
+                mock.patch.object(vlog, "audio_decoders", lambda: frozenset({"aac"})):
+            info = vlog.media_info("IMG_1034.mov")
+            self.assertEqual((info["has_audio"], info["audio_index"]), (True, 2))
+        with mock.patch.object(vlog, "probe", lambda p: {"format": {"duration": "5"}, "streams": streams[:2]}), \
+                mock.patch.object(vlog, "audio_decoders", lambda: frozenset({"aac"})):
+            self.assertEqual(vlog.media_info("x.mov")["has_audio"], False)
+
+    @needs_ffmpeg
     def test_joined_shots_keep_their_sound_on_their_picture(self):
         fps = 30000 / 1001
         with tempfile.TemporaryDirectory() as td:
