@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import array
 import datetime as dt
+import functools
 import hashlib
 import json
 import math
@@ -73,12 +74,22 @@ def probe(path: str | Path) -> dict:
     return json.loads(out.stdout)
 
 
+@functools.cache
+def audio_decoders() -> frozenset[str]:
+    """Audio codecs this ffmpeg can decode. An iPhone .mov can carry Apple's spatial audio (apple_apac) as its
+    first audio stream; ffmpeg has no decoder for it, so the shot must use the AAC stream beside it."""
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-decoders"], capture_output=True, text=True).stdout
+    return frozenset(ln.split()[1] for ln in out.splitlines() if len(ln.split()) > 1 and ln.split()[0].startswith("A"))
+
+
 def media_info(path: str | Path) -> dict:
     j = probe(path)
     v = next((s for s in j["streams"] if s.get("codec_type") == "video"), None)
-    a = next((s for s in j["streams"] if s.get("codec_type") == "audio"), None)
+    a = next((s for s in j["streams"] if s.get("codec_type") == "audio" and s.get("codec_name") in audio_decoders()),
+             None)
     info = {"path": str(path), "duration": float(j["format"].get("duration", 0) or 0),
-            "has_audio": a is not None, "video_streams": sum(1 for s in j["streams"] if s.get("codec_type") == "video")}
+            "has_audio": a is not None, "audio_index": a["index"] if a else None,
+            "video_streams": sum(1 for s in j["streams"] if s.get("codec_type") == "video")}
     if v:
         num, den = (v.get("avg_frame_rate") or v.get("r_frame_rate") or "0/1").split("/")
         sn, sd = (v.get("sample_aspect_ratio") or "1:1").replace("0:1", "1:1").split(":")
@@ -1048,7 +1059,9 @@ def insert_mix(inserts: list, first_input: int, cam: str, mus: str | None) -> tu
     for q, it in enumerate(inserts):
         inputs += ["-ss", f"{float(it['ss'])}", "-t", f"{float(it['dur'])}", "-i", it["src"]]
         dur, fd = float(it["dur"]), float(it.get("fade", 0.05))
-        fc += (f"[{first_input + q}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(it.get('gain_db', 0))}dB,"
+        stream = f"{first_input + q}:{media_info(it['src'])['audio_index']}"
+        fc += (f"[{stream}]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,"
+               f"volume={float(it.get('gain_db', 0))}dB,"
                f"afade=t=in:d={fd},afade=t=out:st={max(0, dur - fd)}:d={fd},adelay={int(float(it['at']) * 1000)}:all=1[ins{q}];")
         labels.append(f"[ins{q}]")
         if it.get("cam_duck"):
@@ -1256,7 +1269,7 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
     if info["has_audio"] and 0.5 <= speed <= 2:
         atempo = f"atempo={speed}," if speed != 1 else ""
         spans = [(max(0.0, (a - tin) / speed), (b - tin) / speed) for a, b in mute if b > tin and a < tout]
-        fc += (f";[0:a]{atempo}aresample=48000,aformat=channel_layouts=stereo,volume={gain},{mute_filter(spans)}"
+        fc += (f";[0:{info['audio_index']}]asetpts=PTS-STARTPTS,{atempo}aresample=48000,aformat=channel_layouts=stereo,volume={gain},{mute_filter(spans)}"
                f"apad,atrim=end_sample={samples},afade=t=in:d={afade_in},afade=t=out:st={max(0, length - afade)}:d={afade}[a]")
     else:
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
