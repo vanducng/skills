@@ -1086,6 +1086,77 @@ def shot_samples(frames: int, fps: float, rate: int = 48000) -> int:
 
 MUTE_RAMP = 0.3
 
+# Each shot's sound only de-clicks at its ends: a longer fade on both sides of a cut is a V-dip qa hears as a
+# step of 10 dB or more on every join. The in-sync fill puts the next shot's own first moment under the cut.
+AFADE_IN_S, AFADE_OUT_S = 0.01, 0.02
+JOIN_FILL = {"dur": 0.12, "gain_db": -4.0, "fade": 0.01}
+JOIN_STEP_DB = 10.0
+
+
+def shot_starts(e: dict, fps: float) -> list[float]:
+    """Film time of each shot's first frame, as the joined parts lay them end to end."""
+    out, at = [], 0.0
+    for s in e["shots"]:
+        out.append(at)
+        at += shot_frames((float(s["out"]) - float(s["in"])) / float(s.get("speed", 1)), fps) / fps
+    return out
+
+
+def join_fills(e: dict, fps: float, has_audio=lambda src: media_info(src)["has_audio"]) -> list[dict]:
+    """An in-sync insert of each incoming shot's own sound across the cut into it. It plays the same samples the shot
+    plays, so it adds no new sound; it only fills the de-click fades. Skipped where the edit list already lays an insert
+    over the cut, the incoming shot is a still, a speed change, flow-stitched, silent, muted at its start or fades in
+    slower than the fill lasts, or where
+    the shot or the edit sets `"join_fill": false`."""
+    if e.get("join_fill") is False:
+        return []
+    starts, fd = shot_starts(e, fps), JOIN_FILL["dur"]
+    own = [(float(i["at"]), float(i["at"]) + float(i["dur"])) for i in e.get("inserts") or []]
+    out = []
+    for k, s in enumerate(e["shots"][1:], 1):
+        t = starts[k]
+        gain = float(s.get("audio", 1.0))
+        tin = float(s["in"])
+        if (s.get("still") or s.get("join_fill") is False or float(s.get("speed", 1)) != 1 or gain <= 0
+                or float(s.get("afade_in", AFADE_IN_S)) > fd
+                or (s.get("view") or {}).get("stitch") == "flow"
+                or any(a < t + fd and b > t - 0.1 for a, b in own)
+                or any(float(a) < tin + fd + MUTE_RAMP and float(b) > tin for a, b in s.get("mute", []))
+                or not has_audio(s["src"])):
+            continue
+        out.append({"src": s["src"], "ss": tin, "dur": fd, "at": round(t, 4), "fade": JOIN_FILL["fade"],
+                    "gain_db": round(JOIN_FILL["gain_db"] + 20 * math.log10(gain), 2), "join_fill": True})
+    return out
+
+
+def join_steps(audio: Path, joins: list[float], win: float = 0.05, reach: float = 0.3) -> list[tuple[float, float]]:
+    """The largest fall in level between two neighbouring `win`-second windows near each join, over every grid offset
+    in 5 ms steps: the read qa makes. Returns (join, dB) per join."""
+    rate, out = 48000, []
+    for t in joins:
+        a = max(0.0, t - reach - win)
+        p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a}", "-t", f"{2 * (reach + win)}", "-i", str(audio),
+                            "-map", "0:a", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"], capture_output=True)
+        if p.returncode != 0 or not p.stdout:
+            die(f"join check could not read the sound of {audio} at {t:.2f} s: {p.stderr.decode(errors='replace').strip()}")
+        x = array.array("f", p.stdout)
+        n, worst = int(win * rate), 0.0
+        for off in range(0, n, int(0.005 * rate)):
+            lv = [10 * math.log10(sum(v * v for v in x[i:i + n]) / n + 1e-12) for i in range(off, len(x) - n + 1, n)]
+            worst = max([worst] + [lv[k] - lv[k + 1] for k in range(len(lv) - 1)
+                                   if abs(a + off / rate + (k + 1) * win - t) <= 0.1])
+        out.append((round(t, 3), round(worst, 1)))
+    return out
+
+
+def join_step_problems(e: dict, video: Path, fps: float, limit_db: float = JOIN_STEP_DB) -> list[str]:
+    """Cuts where the sound falls `limit_db` or more within 0.1 s: a V-dip of the fades, or a loud shot cut into a
+    quiet one. Fix with a fill or an L-cut tail of the outgoing clip; a step inside a shot is not this check."""
+    joins = shot_starts(e, fps)[1:]
+    return [f"the sound falls {db:g} dB at the cut at {t:.2f} s (into shot {k + 2}); lay a fill or an "
+            f"L-cut tail of the outgoing clip over it"
+            for k, (t, db) in enumerate(join_steps(video, joins)) if db >= limit_db]
+
 
 def mute_filter(spans: list[tuple[float, float]], ramp: float = MUTE_RAMP) -> str:
     """Silence each output-time span, easing the sound down over `ramp` s before it and back up after.
@@ -1177,7 +1248,8 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
         last = f"v{k}"
         n_in += 1
     gain = float(s.get("audio", 1.0)) if 0.5 <= speed <= 2 else 0.0
-    afade = float(s.get("afade_out", 0.06))
+    afade = float(s.get("afade_out", AFADE_OUT_S))
+    afade_in = float(s.get("afade_in", AFADE_IN_S))
     n = shot_frames(dur, fps)
     samples = shot_samples(n, fps)
     length = samples / 48000
@@ -1185,7 +1257,7 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
         atempo = f"atempo={speed}," if speed != 1 else ""
         spans = [(max(0.0, (a - tin) / speed), (b - tin) / speed) for a, b in mute if b > tin and a < tout]
         fc += (f";[0:a]{atempo}aresample=48000,aformat=channel_layouts=stereo,volume={gain},{mute_filter(spans)}"
-               f"apad,atrim=end_sample={samples},afade=t=in:d=0.04,afade=t=out:st={max(0, length - afade)}:d={afade}[a]")
+               f"apad,atrim=end_sample={samples},afade=t=in:d={afade_in},afade=t=out:st={max(0, length - afade)}:d={afade}[a]")
     else:
         inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         fc += f";[{n_in}:a]atrim=end_sample={samples}[a]"
@@ -1321,6 +1393,7 @@ def cmd_render(args) -> None:
         inputs = ["-i", str(joined)]
         fc = ""
         music = e.get("music") or []
+        inserts = (e.get("inserts") or []) + join_fills(e, fps)
         if music:
             duck = e.get("duck", {"threshold": 0.03, "ratio": 6, "attack": 80, "release": 600})
             mus_labels = []
@@ -1348,9 +1421,9 @@ def cmd_render(args) -> None:
             else:
                 fc += "[mus]anull[musd];"
             fc += "[cam]asplit=2[cam1][camo];[musd]asplit=2[musd1][muso];"
-            ins_inputs, ins_fc = insert_mix(e.get("inserts") or [], len(music) + 1, "cam1", "musd1")
+            ins_inputs, ins_fc = insert_mix(inserts, len(music) + 1, "cam1", "musd1")
         else:
-            ins_inputs, ins_fc = insert_mix(e.get("inserts") or [], 1, "0:a", None)
+            ins_inputs, ins_fc = insert_mix(inserts, 1, "0:a", None)
         inputs += ins_inputs
         fc += ins_fc
         fc += f"[mix]afade=t=in:d={fade / 2},afade=t=out:st={max(0, total - sfade)}:d={sfade}[am]"
@@ -1382,6 +1455,7 @@ def cmd_render(args) -> None:
               "music": [{k: m.get(k) for k in ("file", "title", "artist", "licence", "credit", "from", "end")}
                         for m in music],
               "ending": {"picture_fade": pfade, "sound_fade": sfade},
+              "join_fills": [i["at"] for i in inserts if i.get("join_fill")],
               "music_bed": bed}
     final.with_suffix(".recipe.json").write_text(json.dumps(recipe, indent=2))
     print(f"rendered {final} ({fmt_t(media_info(final)['duration'])})")
@@ -1873,7 +1947,7 @@ def cmd_verify(args) -> None:
     shake_fails, shake = shake_problems(e, video, info.get("fps", 0.0), info["duration"])
     fails += shake_fails + edge_problems(e, video)
     sync_fails, _ = av_sync_problems(e, video, info.get("fps", 0.0) or float(e.get("fps", 29.97)))
-    fails += sync_fails
+    fails += sync_fails + join_step_problems(e, video, info.get("fps", 0.0) or video_rate(e.get("fps", 25)))
     li, tpk = measure_loudness(video)
     if e.get("music"):
         for a, b in bed_gaps(video, info["duration"]):

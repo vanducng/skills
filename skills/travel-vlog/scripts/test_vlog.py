@@ -315,6 +315,61 @@ class Steady(unittest.TestCase):
             self.assertEqual(fails, [])
 
     @needs_ffmpeg
+    def test_a_cut_between_two_shots_of_steady_sound_has_no_v_dip(self):
+        fps = 30000 / 1001
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            clip = td / "noise.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=30000/1001:d=8",
+                            "-f", "lavfi", "-i", "anoisesrc=a=0.2:d=8", "-pix_fmt", "yuv420p", "-c:a", "aac", str(clip)],
+                           check=True)
+
+            def film(shots, name):
+                e = {"shots": shots}
+                parts = [vlog.render_shot(i, s, e, 320, 180, fps, td / name, True) for i, s in enumerate(shots, 1)]
+                (td / f"{name}.txt").write_text("".join(f"file '{p}'\n" for p in parts))
+                joined, wav = td / f"{name}.mov", td / f"{name}.wav"
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(td / f"{name}.txt"),
+                                "-c", "copy", str(joined)], check=True)
+                inputs, fc = vlog.insert_mix(vlog.join_fills(e, fps), 1, "0:a", None)
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(joined), *inputs, "-filter_complex",
+                                fc + "[mix]anull[o]", "-map", "[o]", str(wav)], check=True)
+                return e, wav
+
+            for name in ("old", "new"):
+                (td / name).mkdir()
+            old = [{"src": str(clip), "in": 0.5, "out": 2.5, "afade_in": 0.04, "afade_out": 0.06, "join_fill": False},
+                   {"src": str(clip), "in": 4.0, "out": 6.0, "afade_in": 0.04, "afade_out": 0.06, "join_fill": False}]
+            e, wav = film(old, "old")
+            self.assertEqual(vlog.join_fills(e, fps), [])
+            before = vlog.join_steps(wav, vlog.shot_starts(e, fps)[1:])[0][1]
+            self.assertGreater(before, 8)  # steady noise; louder-before-the-cut footage tips this over 10
+            self.assertEqual(len(vlog.join_step_problems(e, wav, fps, limit_db=8)), 1)
+            new = [{"src": str(clip), "in": 0.5, "out": 2.5}, {"src": str(clip), "in": 4.0, "out": 6.0}]
+            e, wav = film(new, "new")
+            fill = vlog.join_fills(e, fps)
+            self.assertEqual([(f["ss"], f["at"]) for f in fill], [(4.0, round(vlog.shot_starts(e, fps)[1], 4))])
+            after = vlog.join_steps(wav, vlog.shot_starts(e, fps)[1:])[0][1]
+            self.assertLess(after, before - 4, (before, after))
+            self.assertEqual(vlog.join_step_problems(e, wav, fps, limit_db=8), [])
+
+    def test_join_fills_skip_stills_mutes_speed_and_cuts_already_covered(self):
+        fps = 25.0
+        clip = {"src": "c.mp4", "in": 0, "out": 2}
+        shots = [clip, {"still": True, "src": "card.png", "in": 0, "out": 3}, dict(clip),
+                 dict(clip, mute=[[0.0, 1.0]]), dict(clip, speed=0.5), dict(clip, audio=0), dict(clip, audio=0.5), dict(clip),
+                 dict(clip, afade_in=0.5)]
+        e = {"shots": shots, "inserts": [{"src": "x.wav", "ss": 0, "dur": 0.2, "at": 16.95}]}
+        got = vlog.join_fills(e, fps, has_audio=lambda src: True)
+        self.assertEqual([(f["at"], f["gain_db"]) for f in got], [(5.0, -4.0), (15.0, -10.02)])
+        self.assertEqual(vlog.join_fills(dict(e, join_fill=False), fps, has_audio=lambda src: True), [])
+
+    @needs_ffmpeg
+    def test_the_join_check_stops_when_it_cannot_read_the_sound(self):
+        with self.assertRaises(SystemExit):
+            vlog.join_steps(Path("/nonexistent/film.mp4"), [1.0])
+
+    @needs_ffmpeg
     def test_a_shot_cut_between_source_frames_starts_on_its_first_frame(self):
         with tempfile.TemporaryDirectory() as td:
             clip = Path(td) / "c.mp4"
