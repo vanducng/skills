@@ -1105,7 +1105,8 @@ def shot_starts(e: dict, fps: float) -> list[float]:
 def join_fills(e: dict, fps: float, has_audio=lambda src: media_info(src)["has_audio"]) -> list[dict]:
     """An in-sync insert of each incoming shot's own sound across the cut into it. It plays the same samples the shot
     plays, so it adds no new sound; it only fills the de-click fades. Skipped where the edit list already lays an insert
-    over the cut, the incoming shot is a still, a speed change, flow-stitched, silent or muted at its start, or where
+    over the cut, the incoming shot is a still, a speed change, flow-stitched, silent, muted at its start or fades in
+    slower than the fill lasts, or where
     the shot or the edit sets `"join_fill": false`."""
     if e.get("join_fill") is False:
         return []
@@ -1117,6 +1118,7 @@ def join_fills(e: dict, fps: float, has_audio=lambda src: media_info(src)["has_a
         gain = float(s.get("audio", 1.0))
         tin = float(s["in"])
         if (s.get("still") or s.get("join_fill") is False or float(s.get("speed", 1)) != 1 or gain <= 0
+                or float(s.get("afade_in", AFADE_IN_S)) > fd
                 or (s.get("view") or {}).get("stitch") == "flow"
                 or any(a < t + fd and b > t - 0.1 for a, b in own)
                 or any(float(a) < tin + fd + MUTE_RAMP and float(b) > tin for a, b in s.get("mute", []))
@@ -1133,9 +1135,11 @@ def join_steps(audio: Path, joins: list[float], win: float = 0.05, reach: float 
     rate, out = 48000, []
     for t in joins:
         a = max(0.0, t - reach - win)
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a}", "-t", f"{2 * (reach + win)}", "-i", str(audio),
-                              "-map", "0:a", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"], capture_output=True).stdout
-        x = array.array("f", raw)
+        p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{a}", "-t", f"{2 * (reach + win)}", "-i", str(audio),
+                            "-map", "0:a", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"], capture_output=True)
+        if p.returncode != 0 or not p.stdout:
+            die(f"join check could not read the sound of {audio} at {t:.2f} s: {p.stderr.decode(errors='replace').strip()}")
+        x = array.array("f", p.stdout)
         n, worst = int(win * rate), 0.0
         for off in range(0, n, int(0.005 * rate)):
             lv = [10 * math.log10(sum(v * v for v in x[i:i + n]) / n + 1e-12) for i in range(off, len(x) - n + 1, n)]
