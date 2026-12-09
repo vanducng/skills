@@ -28,9 +28,9 @@ Cross-correlate the export's audio with the source's camera audio (e.g. `_wave_l
 - Before each click: the person at the machine has been idle at least 10 s (HID idle time), `open -a "Insta360 Studio"`, and Studio's main window is frontmost. Check that it is still frontmost after the click. Set a value through the accessibility tree (AX SetValue) where you can, rather than with keystrokes. Take a screenshot of Studio's window only, and delete it after reading. Stop on anything unexpected.
 - At a "New storage device detected / Import automatically?" prompt, answer Later.
 
-## Known issue: blank right-hand panels
+## Blank right-hand panels: un-maximise the window
 
-On 6.0.8 the Stabilization, Stitching and Imaging tabs can open empty after the first session: the panel area is reserved, but the accessibility tree shows no Direction Lock, FlowState or Color Plus controls. Importing in place or from a copy made no difference, and neither did moving `~/Library/Application Support/Insta360/Insta360 Studio/workspace/view_state` aside (move it, never delete it). Until the panels render, export with the dialog defaults (FlowState on, Direction Lock off, default stitching). Name those exports variant `A0`, and fit each aim to the camera's smoothed heading. They are still valid for comparing stabilisation, stitching and detail.
+On 6.0.8, the Stabilization, Stitching and Imaging tabs open empty while Studio's window is maximised. The panel area is reserved, but the accessibility tree shows no FlowState, Direction Lock or Color Plus controls. Restore the window to its normal size (for example `agent-desktop restore --window-id <id>`; about 1440x932), and the panels render with every control reachable by AX. Neither the import route nor Studio's `workspace/view_state` file makes any difference. Studio remembers Direction Lock per clip, so read it back after each change.
 
 ## From the equirect to a flat shot
 
