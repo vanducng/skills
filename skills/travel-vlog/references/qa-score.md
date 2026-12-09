@@ -4,11 +4,11 @@ A person who did not cut the video scores it out of 10 and writes `<stem>.qa.md`
 
 ## Hard checks (one point each; any miss caps the score at 8)
 
-1. **Level.** Horizon level and verticals vertical within about 2°. A shot that cannot be levelled cleanly is cut. Measured: `verify` (from `vlog.py level`).
+1. **Level.** Horizon level and verticals vertical within about 2°. A shot that cannot be levelled cleanly is cut. Measured: `verify` (from `vlog.py level`); a disputed shot is settled by numbers on the film, a line fit on the centre verticals every few frames, not by eye. Verticals leaning together at the top of a frame looking up are keystone, not roll. A camera that rolls on through a calm shot, further than a crop can level with the subject whole, cannot be levelled: cut it, or ask the owner when it is a key moment.
 2. **Steady.** The camera meter under 9 px. Measured: `verify` (`shake`). A swinging arm is not shake.
 3. **Pace.** Every shot, card and freeze at least 3 s (`min_hold_s` may raise it). Measured: `verify`.
 4. **Eye level.** Never up from under a chin, down onto the top of a head, or the lens close to a face (about 1 m at least). By eye, full size.
-5. **Aim.** The group when it fits; the person talking, not a listener; nobody who is not part of the moment. Cut rather than aim at the wrong person. By eye, with the sound.
+5. **Aim.** The group when it fits; the person talking, not a listener; nobody who is not part of the moment. Cut rather than aim at the wrong person. By eye, with the sound. A voice laid over another shot plays over its speaker or the group it belongs to, in frame for the whole line; read the frames under the line, not the shot's name.
 6. **Whole.** The person or thing the shot rests on is whole. Measured in part: `verify` (`subject`); the rest by eye.
 7. **Privacy.** No phone number, plate, payment code, screen, door or room number, or a private name heard. A number that reads in an enlarged crop counts.
 
