@@ -14,6 +14,7 @@ Insta360 Studio (macOS desktop app, checked on 6.0.8, 2026-12-09) stitches, stab
 | Range | the edit's window plus 1 s handles each side | Studio's trim handles land within about ±0.3 s, so find the real start (next section). |
 
 - The preset is not stored: the export dialog needs one physical click on the 360 radio each time.
+- Studio's Imaging toggles (Color Plus, Clarity Plus and the others) persist from one clip to the next, so a clip can open with an effect left on from the last one. Before each export, set every toggle on purpose, check it in a screenshot of the panel, and list the toggles in the export's `.settings.md`. Two exports that should differ but measure the same (luma, saturation, sharpness at one frame) mean a toggle never reached the export.
 - Studio ignores the filename you type. It writes to its own Exports folder, so `mv` the file afterwards to `<clip>_<in>-<out>_<variant>_fs.mp4` beside a `.settings.md` that lists every setting above.
 - Budget: about 1.2 GB per footage-minute; an export takes about 0.6x realtime on an idle Apple-silicon Mac, and 3-4 s per footage-second when the host is busy.
 
