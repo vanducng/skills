@@ -151,6 +151,14 @@ MAX_FOV = 95  # wider than this stretches the edges of a 360 reframe
 LENS = {"x5": {"k1": 0.12, "k2": 0.015, "crop": 1.14}}
 
 
+def shot_lens(s: dict, e: dict):
+    """The lens correction for one shot: its own `lens`, else the edit's. A card clip (`"card": true`, a rendered map
+    or title) has no barrel to straighten, so the edit's lens never reaches it: on a card it is a 1.12x crop."""
+    if "lens" in s:
+        return s["lens"]
+    return None if s.get("card") or s.get("still") else e.get("lens")
+
+
 def lens_filter(lens, w: int, h: int) -> str:
     """Straighten a barrel-distorted flat clip and crop until no edge is empty; '' when lens is off."""
     if not lens:
@@ -493,7 +501,7 @@ def shot_people(s: dict, e: dict, tmp: Path, every: float) -> dict:
             spheres.append(sp)
             wides.append(wp)
         else:
-            lens = s.get("lens", e.get("lens"))
+            lens = shot_lens(s, e)
             vf = square_pixels(info) + lens_filter(lens, w, h) + view_filter(view, proj, w, h, is_portrait(info, view))
         vp = tmp / f"v{k:04d}.jpg"
         ffmpeg(["-ss", f"{t}", "-i", s["src"], "-frames:v", "1", "-filter_complex", f"{video_in(proj)}{vf}", str(vp)])
@@ -763,6 +771,11 @@ def caption_of(s: dict) -> dict | None:
     return c
 
 
+def looks_like_card(src: str) -> bool:
+    p = Path(str(src))
+    return "card" in p.stem.lower() or p.stem.endswith(".clip") or "cards" in (x.lower() for x in p.parts[:-1])
+
+
 def card_problems(e: dict) -> list[str]:
     """Map cards and captions: the limits the style guide sets."""
     probs, stills, pos, last_cap = [], 0, 0.0, None
@@ -778,6 +791,9 @@ def card_problems(e: dict) -> list[str]:
                 probs.append(f"shot {i + 1}: a card draws no caption, title or hook; put it on a footage shot")
             if not 2.5 <= dur <= 4:
                 probs.append(f"shot {i + 1}: a card holds 2.5 to 4 s, not {dur:.1f}")
+        elif e.get("lens") and "lens" not in s and not s.get("card") and looks_like_card(s.get("src", "")):
+            probs.append(f"shot {i + 1}: {Path(str(s['src'])).name} looks like a rendered card; mark it "
+                         '`"card": true` (or `"lens": null`) so the edit\'s lens does not crop it 1.12x')
         c = caption_of(s)
         if c:
             a, b = float(c["at"]), float(c["at"]) + float(c["dur"])
@@ -1127,7 +1143,8 @@ def shot_starts(e: dict, fps: float) -> list[float]:
 def join_fills(e: dict, fps: float, has_audio=lambda src: media_info(src)["has_audio"]) -> list[dict]:
     """An in-sync insert of each incoming shot's own sound across the cut into it. It plays the same samples the shot
     plays, so it adds no new sound; it only fills the de-click fades. Skipped where the edit list already lays an insert
-    over the cut, the incoming shot is a still, a speed change, flow-stitched, silent, muted at its start or fades in
+    over the cut, the outgoing shot is silent (a still, a card or `"audio": 0`: the fill would sound under its
+    picture), the incoming shot is a still, a speed change, flow-stitched, silent, muted at its start or fades in
     slower than the fill lasts, or where
     the shot or the edit sets `"join_fill": false`."""
     if e.get("join_fill") is False:
@@ -1139,7 +1156,9 @@ def join_fills(e: dict, fps: float, has_audio=lambda src: media_info(src)["has_a
         t = starts[k]
         gain = float(s.get("audio", 1.0))
         tin = float(s["in"])
-        if (s.get("still") or s.get("join_fill") is False or float(s.get("speed", 1)) != 1 or gain <= 0
+        prev = e["shots"][k - 1]
+        if (s.get("still") or prev.get("still") or prev.get("card") or float(prev.get("audio", 1.0)) <= 0
+                or s.get("join_fill") is False or float(s.get("speed", 1)) != 1 or gain <= 0
                 or float(s.get("afade_in", AFADE_IN_S)) > fd
                 or (s.get("view") or {}).get("stitch") == "flow"
                 or any(a < t + fd and b > t - 0.1 for a, b in own)
@@ -1220,7 +1239,7 @@ def render_shot(i: int, s: dict, e: dict, w: int, h: int, fps: float, tmp: Path,
     speed = float(s.get("speed", 1))
     dur = (tout - tin) / speed
     view = s.get("view", {})
-    lens = s.get("lens", e.get("lens")) if proj == "flat" else None
+    lens = shot_lens(s, e) if proj == "flat" else None
     mute = [(float(a), float(b)) for a, b in s.get("mute", [])]
     if view.get("stitch") == "flow" and proj in ("dfisheye", "insv"):
         src, proj, view, lens = str(stitched(s, view, w, h, fps)), "flat", {}, None
@@ -1656,12 +1675,24 @@ def corner_shake(rows: list[tuple[float, float, float]], fps: float) -> float | 
     return math.sqrt(sum(m * m for m in mags) / len(mags))
 
 
+def meter_window(e: dict, a: float, b: float, dur: float) -> tuple[float, float]:
+    """The span of one shot the shake meter reads: its own frames only, 0.2 s in from each cut, and never inside the
+    film's fade up from black or its closing picture fade, where the tracker reads the brightness ramp as motion."""
+    end = e.get("ending") or {}
+    head = float(e.get("fade_s", 0.8))
+    tail = float(end.get("picture_fade", ending.PICTURE_FADE_S))
+    return max(a + 0.2, head), min(b - 0.2, dur - tail)
+
+
 def shake_problems(e: dict, video: Path, fps: float, dur: float) -> tuple[list[str], list[dict]]:
     rows = motion_rows(video)
     fps = fps or 25.0
     per, fails = [], []
     for i, a, b in shot_spans(e):
-        lo, hi = max(a + 0.2, 0.8), min(b - 0.2, dur - 0.8)
+        if e["shots"][i - 1].get("still"):
+            per.append({"shot": i, "start": round(a, 2), "rms_px": None})
+            continue
+        lo, hi = meter_window(e, a, b, dur)
         rms = corner_shake(rows[int(lo * fps):int(hi * fps)], fps) if hi > lo else None
         per.append({"shot": i, "start": round(a, 2), "rms_px": None if rms is None else round(rms, 1)})
         if rms is not None and rms >= SHAKE_LIMIT_PX:
@@ -1906,7 +1937,7 @@ def cmd_level(args) -> None:
             continue
         if args.apply:
             view["roll"] = round(-tilt, 1)
-        lens = s.get("lens", lens_default)
+        lens = shot_lens(s, e)
         if not is_portrait(info, view):
             s["kept_px"] = kept_source_px(info, view, lens, w, h)
             s["kept_min_px"] = min_kept_px(max(info["width"], info["height"]) if int(view.get("rotate", 0)) % 180 else info["width"])
