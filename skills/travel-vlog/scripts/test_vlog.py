@@ -396,8 +396,17 @@ class Steady(unittest.TestCase):
                  dict(clip, afade_in=0.5)]
         e = {"shots": shots, "inserts": [{"src": "x.wav", "ss": 0, "dur": 0.2, "at": 16.95}]}
         got = vlog.join_fills(e, fps, has_audio=lambda src: True)
-        self.assertEqual([(f["at"], f["gain_db"]) for f in got], [(5.0, -4.0), (15.0, -10.02)])
+        self.assertEqual(got, [])
         self.assertEqual(vlog.join_fills(dict(e, join_fill=False), fps, has_audio=lambda src: True), [])
+        plain = {"shots": [clip, dict(clip), dict(clip, audio=0.5)]}
+        got = vlog.join_fills(plain, fps, has_audio=lambda src: True)
+        self.assertEqual([(f["at"], f["gain_db"]) for f in got], [(2.0, -4.0), (4.0, -10.02)])
+
+    def test_no_join_fill_out_of_a_silent_shot(self):
+        clip = {"src": "c.mp4", "in": 0, "out": 2}
+        for silent in ({"still": True, "src": "card.png", "in": 0, "out": 3}, dict(clip, card=True), dict(clip, audio=0)):
+            e = {"shots": [silent, dict(clip)]}
+            self.assertEqual(vlog.join_fills(e, 25.0, has_audio=lambda src: True), [], silent)
 
     @needs_ffmpeg
     def test_the_join_check_stops_when_it_cannot_read_the_sound(self):
@@ -757,6 +766,28 @@ class Picture(unittest.TestCase):
         e = {"shots": [shot(4, True), shot(1), shot(4, True), shot(1), shot(4, True), shot(10)]}
         self.assertTrue(any("on screen 12.0 s" in p for p in vlog.holder_problems(e)))
         self.assertTrue(vlog.holder_problems({"shots": [], "thumbnail": {"holder": True}}))
+
+    def test_the_edit_lens_never_reaches_a_card(self):
+        e = {"lens": "x5"}
+        self.assertEqual(vlog.shot_lens({"src": "a.mp4"}, e), "x5")
+        self.assertIsNone(vlog.shot_lens({"src": "cards/route.clip.mp4", "card": True}, e))
+        self.assertIsNone(vlog.shot_lens({"still": "map.png"}, e))
+        self.assertEqual(vlog.shot_lens({"src": "b.mp4", "lens": None}, e), None)
+        self.assertEqual(vlog.shot_lens({"src": "b.mp4", "card": True, "lens": "x5"}, e), "x5")
+
+    def test_card_problems_flags_an_unmarked_card_clip_under_the_edit_lens(self):
+        vlog.use_style({})
+        shot = {"src": "/w/cards/title-route.clip.mp4", "in": 0, "out": 4}
+        self.assertIn("looks like a rendered card", " | ".join(vlog.card_problems({"lens": "x5", "shots": [shot]})))
+        for ok in ({"lens": "x5", "shots": [dict(shot, card=True)]}, {"lens": "x5", "shots": [dict(shot, lens=None)]},
+                   {"shots": [shot]}, {"lens": "x5", "shots": [{"src": "/f/VID_093.mp4", "in": 0, "out": 4}]}):
+            self.assertNotIn("rendered card", " | ".join(vlog.card_problems(ok)))
+
+    def test_meter_window_leaves_out_the_film_fades(self):
+        e = {"fade_s": 0.8, "ending": {"picture_fade": 2.0}}
+        self.assertEqual(vlog.meter_window(e, 0.0, 5.0, 20.0), (0.8, 4.8))
+        self.assertEqual(vlog.meter_window(e, 15.0, 20.0, 20.0), (15.2, 18.0))
+        self.assertEqual(vlog.meter_window(e, 5.0, 10.0, 20.0), (5.2, 9.8))
 
     def test_lens_filter(self):
         self.assertEqual(vlog.lens_filter(None, 1920, 1080), "")
