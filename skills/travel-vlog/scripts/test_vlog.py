@@ -78,6 +78,7 @@ class Sound(unittest.TestCase):
         e["shots"][0]["src"] = "/x/VID_20261125_090000_00_002.mp4"
         self.assertTrue(vlog.sound_report(e, self.tmp, [])["missing"])
 
+    @needs_ffmpeg
     def test_transcribe_writes_an_empty_transcript_for_a_clip_with_no_audio(self):
         clip = self.tmp / "silent.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x36:d=1", str(clip)], check=True)
