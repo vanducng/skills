@@ -2113,6 +2113,11 @@ def cmd_transcribe(args) -> None:
         if dest.exists() and not args.force:
             print(f"have {dest.name}")
             continue
+        if not media_info(src)["has_audio"]:
+            dest.write_text(json.dumps({"clip": Path(src).name, "path": str(Path(src).resolve()), "model": None,
+                                        "language": None, "no_audio": True, "segments": []}, indent=1))
+            print(f"no audio in {Path(src).name}: empty transcript")
+            continue
         with tempfile.TemporaryDirectory() as td:
             wav = Path(td) / f"{Path(src).stem}.wav"
             ffmpeg(["-i", src, *audio_map(src), "-vn", "-ac", "1", "-ar", "16000", str(wav)])

@@ -38,7 +38,7 @@ A day of footage becomes short videos, one topic each. `scripts/vlog.py` runs th
 ```bash
 V=scripts/vlog.py   # inside this skill
 python3 $V index /footage/LRV_*.lrv --out WORK/index --every 8 --clock-offset-hours 1
-python3 $V transcribe /footage/LRV_*.lrv --out WORK/index --language vi   # once per clip, cached
+python3 $V transcribe /footage/LRV_*.lrv --out WORK/index --language vi   # once per clip, cached; a clip with no audio gets an empty transcript
 # read the sheets, fill WORK/index/<clip>.md, group the day into topics
 # each edit list sets "transcripts": "WORK/index" so sound and verify find them
 python3 $V moments /footage/VID_*.mp4 --out WORK/index --names Ben Mia   # starred moments, cause -> reaction
