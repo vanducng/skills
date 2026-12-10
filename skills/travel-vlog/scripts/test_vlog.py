@@ -67,6 +67,12 @@ class Sound(unittest.TestCase):
         rep = vlog.sound_report(self.edit(mute=[[4.5, 9.5]]), self.tmp, ["Lan"])
         self.assertEqual(rep["flagged_unmuted"], [])
 
+    def test_transcript_without_clip_key_matches_by_file_name(self):
+        f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
+        f.write_text(json.dumps({"segments": [{"start": 5.0, "end": 7.0, "text": "mật khẩu là 4821"}]}))
+        rep = vlog.sound_report(self.edit(), self.tmp, [])
+        self.assertEqual([r["source"][0] for r in rep["flagged_unmuted"]], [5.0])
+
     def test_missing_transcript(self):
         e = self.edit()
         e["shots"][0]["src"] = "/x/VID_20261125_090000_00_002.mp4"
