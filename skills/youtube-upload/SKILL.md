@@ -9,7 +9,7 @@ metadata:
 
 # youtube-upload
 
-`scripts/yt.sh` does the upload; do not drive YouTube Studio by hand. Each step that broke in real uploads is in the script: Aside reads files only from its own session folder, the upload wizard leaves a draft when it closes early, the playlist checkbox can click without saving, and a fresh video shows Visibility "Pending" until YouTube's checks run.
+`scripts/yt.sh` does the upload; do not drive YouTube Studio by hand. Each step that broke in real uploads is in the script: Aside reads files only from its own session folder, the upload wizard leaves a draft when it closes early, the playlist checkbox can click without saving, a video in two or more playlists shows only "2 playlists" (the read-back opens the list), and a fresh video shows Visibility "Pending" until YouTube's checks run.
 
 ## Rules
 
