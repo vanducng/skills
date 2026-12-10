@@ -78,6 +78,14 @@ class Sound(unittest.TestCase):
         e["shots"][0]["src"] = "/x/VID_20261125_090000_00_002.mp4"
         self.assertTrue(vlog.sound_report(e, self.tmp, [])["missing"])
 
+    def test_transcribe_writes_an_empty_transcript_for_a_clip_with_no_audio(self):
+        clip = self.tmp / "silent.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x36:d=1", str(clip)], check=True)
+        with mock.patch.object(vlog, "whisper_cmd", side_effect=AssertionError("whisper must not run")):
+            vlog.cmd_transcribe(mock.Mock(out=str(self.tmp / "tr"), clips=[str(clip)], force=False))
+        t = json.loads((self.tmp / "tr" / "silent.transcript.json").read_text())
+        self.assertEqual((t["segments"], t["no_audio"]), ([], True))
+
     def test_english_the_is_not_a_card_and_doubtful_hits_are_listen(self):
         f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
         f.write_text(json.dumps({"clip": "LRV_20261125_080000_01_001.lrv", "segments": [
