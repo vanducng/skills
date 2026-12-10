@@ -2140,12 +2140,17 @@ def clip_key(path: str) -> str:
     return f"{m['d']}_{m['t']}_{m['n']}" if m else Path(path).stem
 
 
+def transcript_key(f: Path, d: dict) -> str:
+    """A transcript names its clip, or else its file does: <clip>.transcript.json (hand-made ones often lack "clip")."""
+    return clip_key(d.get("clip") or f.name.removesuffix(".transcript.json"))
+
+
 def sound_report(e: dict, outdir: Path, names: list[str]) -> dict:
     tdir = Path(e.get("transcripts") or (outdir / "index" if (outdir / "index").is_dir() else outdir))
     trans = {}
     for f in tdir.glob("*.transcript.json"):
         d = json.loads(f.read_text())
-        trans[clip_key(d["clip"])] = d
+        trans[transcript_key(f, d)] = d
     name_re = re.compile("|".join(re.escape(n) for n in names), re.I) if names else None
     rows, missing, flagged, listen, pos = [], [], [], [], 0.0
     for i, s in enumerate(e["shots"]):
@@ -2342,7 +2347,7 @@ def moments_problems(e: dict, outdir: Path) -> list[str]:
     if mdir.is_dir():
         for f in mdir.glob("*.moments.json"):
             d = json.loads(f.read_text())
-            found[d.get("clip_key") or clip_key(d["clip"])] = d
+            found[d.get("clip_key") or clip_key(d.get("clip") or f.name.removesuffix(".moments.json"))] = d
     return mo.content_problems(e["shots"], found, e.get("dropped_moments") or [], e.get("moments") or [], clip_key)
 
 
