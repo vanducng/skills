@@ -838,5 +838,19 @@ class FreeSpace(unittest.TestCase):
             self.assertEqual(vlog.space_problems([Path("/")]), [])
 
 
+class MapCard(unittest.TestCase):
+    def test_minor_roads_layer_is_fetched_only_when_the_card_asks(self):
+        import mapcard
+        asked = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(
+                mapcard, "http", side_effect=lambda url, data: asked.append(data) or b'{"elements": []}'), \
+                mock.patch.object(mapcard, "LAYER_PAUSE_S", 0):
+            mapcard.fetch_osm((22.99, 120.19, 23.0, 120.21), Path(d) / "a.osm.json")
+            self.assertFalse(any(b"tertiary" in q for q in asked))
+            mapcard.fetch_osm((22.99, 120.19, 23.0, 120.21), Path(d) / "a.osm.json", minor_roads=True)
+            self.assertTrue(any(b"tertiary" in q for q in asked))
+            self.assertEqual(mapcard.kind_of({"highway": "tertiary"}), "road_minor")
+
+
 if __name__ == "__main__":
     unittest.main()
