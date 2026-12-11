@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import ssl
 import time
 import urllib.parse
 import urllib.request
@@ -19,8 +20,9 @@ from pathlib import Path
 W, H = 1920, 1080
 UA = "travel-vlog-mapcard/1.0 (+https://github.com/vanducng/skills)"
 OVERPASS = [u for u in os.environ.get("TRAVEL_VLOG_OVERPASS", "").split() if u] or [
-    "https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter"]
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter", "https://overpass-api.de/api/interpreter"]
+LAYER_PAUSE_S = 2  # a burst of layer queries is what got one host banned from overpass-api.de
 NOMINATIM = os.environ.get("TRAVEL_VLOG_NOMINATIM", "https://nominatim.openstreetmap.org")
 ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL)"
 PAPER, LAND_EDGE = (246, 241, 231), (226, 219, 205)
@@ -59,9 +61,18 @@ def query(b: tuple[float, float, float, float], layer: str) -> str:
     return f'[out:json][timeout:90];({"".join(q + box + ";" for q in LAYERS[layer])});out geom;'
 
 
+def tls() -> ssl.SSLContext:
+    """certifi's bundle when present: a uv-built python has no system CAs, and the mail.ru mirror fails without one."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
 def http(url: str, data: bytes | None = None, timeout: int = 90) -> bytes:
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urllib.request.urlopen(req, timeout=timeout, context=tls()) as r:
         return r.read()
 
 
@@ -85,6 +96,7 @@ def fetch_osm(b, cache: Path) -> dict:
             raise RuntimeError(f"no Overpass mirror answered the {layer} layer: " + "; ".join(errors))
         d["layers"] = sorted(have)
         cache.write_text(json.dumps(d))
+        time.sleep(LAYER_PAUSE_S)
     return d
 
 
