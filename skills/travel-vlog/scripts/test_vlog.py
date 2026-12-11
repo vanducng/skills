@@ -586,6 +586,25 @@ class Level(unittest.TestCase):
         cut = self.shot(tilt_deg=40, view={"roll": -40}, kept_px=1500, kept_min_px=1920)
         self.assertIn("keeps 1500", vlog.level_problems({"shots": [cut]})[0])
 
+    def test_no_shot_upscales_its_source_past_four_thirds(self):
+        infos = {"k.mp4": {"width": 3840, "height": 2160}, "p.mov": {"width": 1080, "height": 1920},
+                 "v.insv": {"width": 2880, "height": 2880}, "b.mp4": {"width": 1920, "height": 1080}}
+
+        def probs(*shots, **edit):
+            return vlog.resolution_problems({"shots": list(shots), **edit}, infos)
+
+        flat = {"src": "k.mp4", "in": 0, "out": 6}
+        portrait = {"src": "p.mov", "in": 0, "out": 4}
+        punch = dict(flat, view={"zoom": 3.0})
+        insv = {"src": "v.insv", "in": 0, "out": 6, "view": {"fov": 95}}
+        push = {"src": "v.insv", "in": 0, "out": 2, "view": {"fov": 95, "fov_end": 90}}
+        self.assertEqual(probs(flat, portrait, push), [])
+        self.assertIn("holds 1280 real px", probs(punch)[0])
+        self.assertIn("holds 1368 real px", probs(insv)[0])
+        self.assertIn("shot 1", probs(dict(push, out=6))[0])
+        self.assertIn("aim wider or cut", probs({"src": "b.mp4", "in": 0, "out": 4, "view": {"zoom": 1.5}})[0])
+        self.assertEqual(probs(insv, min_real_px=1300), [])
+
     def test_turn_counts_the_display_matrix_then_view_rotate(self):
         self.assertEqual(vlog.turn_cw({"rotation": 270}, {}), 90)
         self.assertEqual(vlog.turn_cw({"rotation": 270}, {"rotate": -90}), 0)
