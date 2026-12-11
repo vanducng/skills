@@ -4,7 +4,8 @@ pin, with the place's full location. Used by `vlog.py card`; `verify` reads the 
 The card JSON:
   {"name": "Lehua Night Market", "name_zh": "樂華夜市", "lat": 25.0071, "lon": 121.5127,
    "district": "Yonghe District", "city": "New Taipei", "time": "20:49", "from": "Taipei Main Station",
-   "radius_km": 2.5, "sea": "east" (on a coast: the side the sea is on), "font": "style/fonts/BeVietnamPro-Bold.ttf", "font_cjk": "/System/Library/Fonts/PingFang.ttc"}
+   "radius_km": 2.5, "sea": "east" (on a coast: the side the sea is on),
+   "minor_roads": true (a town centre: tertiary streets too, so the grid around the pin shows), "font": "style/fonts/BeVietnamPro-Bold.ttf", "font_cjk": "/System/Library/Fonts/PingFang.ttc"}
 """
 from __future__ import annotations
 
@@ -47,6 +48,7 @@ LAYERS = {
     "water": ['way["natural"="water"]', 'relation["natural"="water"]', 'way["waterway"~"^(river|canal)$"]',
               'way["natural"="coastline"]'],
     "roads": ['way["highway"~"^(motorway|trunk|primary|secondary)$"]'],
+    "minor_roads": ['way["highway"="tertiary"]'],
     "rail": ['way["railway"~"^(subway|light_rail|rail)$"]'],
     "borders": ['relation["boundary"="administrative"]["admin_level"~"^(5|7)$"]'],
     "places": ['node["place"~"^(city|town|suburb|island)$"]'],
@@ -76,13 +78,13 @@ def http(url: str, data: bytes | None = None, timeout: int = 90) -> bytes:
         return r.read()
 
 
-def fetch_osm(b, cache: Path) -> dict:
+def fetch_osm(b, cache: Path, minor_roads: bool = False) -> dict:
     """Overpass, one small query per layer (a busy mirror times out on one big one), each tried on every mirror;
     cached beside the card with the layers it holds, so a re-render is offline and a new layer fetches only itself."""
     d = json.loads(cache.read_text()) if cache.is_file() else {"elements": []}
-    have = set(d.get("layers") or ([k for k in LAYERS if k != "green"] if d["elements"] else []))
+    have = set(d.get("layers") or ([k for k in LAYERS if k not in ("green", "minor_roads")] if d["elements"] else []))
     for layer in LAYERS:
-        if layer in have:
+        if layer in have or (layer == "minor_roads" and not minor_roads):
             continue
         errors = []
         for url in OVERPASS:
@@ -193,6 +195,8 @@ def kind_of(tags: dict) -> str | None:
         return "road_major"
     if tags.get("highway") in ("primary", "secondary"):
         return "road"
+    if tags.get("highway") == "tertiary":
+        return "road_minor"
     if tags.get("boundary") == "administrative":
         return "border"
     return None
@@ -217,7 +221,7 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
     im = Image.new("RGB", (W, H), PAPER)
     d = ImageDraw.Draw(im)
     counts: dict[str, int] = {}
-    order = ["green", "coast", "water_area", "border", "canal", "river", "road", "road_major", "rail", "metro"]
+    order = ["green", "coast", "water_area", "border", "canal", "river", "road_minor", "road", "road_major", "rail", "metro"]
     px_per_km = H / (2 * float(card.get("radius_km", 2.5)))
     sea = card.get("sea")  # "east", "west", "north" or "south": the side of the coastline the sea is on
     coast = [proj(lat, lon) for t, pts in ways(osm) if t.get("natural") == "coastline" for lat, lon in pts]
@@ -261,6 +265,8 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
             d.line(xy, fill=ROAD_MAJOR, width=9, joint="curve")
         elif kind == "road":
             d.line(xy, fill=ROAD, width=6, joint="curve")
+        elif kind == "road_minor":
+            d.line(xy, fill=ROAD, width=4, joint="curve")
         elif kind == "metro":
             d.line(xy, fill=METRO, width=6, joint="curve")
         elif kind == "rail":
@@ -334,7 +340,7 @@ def draw(card: dict, osm: dict, out: Path) -> dict:
 
 def make_card(card: dict, out: Path, check: bool = True) -> dict:
     b = bbox_of(card["lat"], card["lon"], float(card.get("radius_km", 2.5)))
-    osm = fetch_osm(b, out.with_suffix(".osm.json"))
+    osm = fetch_osm(b, out.with_suffix(".osm.json"), bool(card.get("minor_roads")))
     counts = draw(card, osm, out)
     pin = card.get("pin_check") or (check_pin(card) if check else {"skipped": True})
     manifest = {"card": card, "png": out.name, "bbox": [round(x, 5) for x in b], "features": counts,
