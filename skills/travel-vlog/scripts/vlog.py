@@ -786,22 +786,57 @@ def title_png(title: dict, w: int, h: int, out: Path) -> None:
     img.save(out)
 
 
+CJK_FONTS = ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc",
+             "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"]
+
+
+def is_cjk(ch: str) -> bool:
+    o = ord(ch)
+    return 0x2E80 <= o <= 0x9FFF or 0x3000 <= o <= 0x303F or 0xF900 <= o <= 0xFAFF or 0xFF00 <= o <= 0xFFEF
+
+
+def runs(line: str) -> list[tuple[bool, str]]:
+    """Split a line into (cjk, text) runs, so a Latin caption font can carry a Chinese name in a fallback font."""
+    out: list[tuple[bool, str]] = []
+    for ch in line:
+        c = is_cjk(ch) if not ch.isspace() else (out[-1][0] if out else False)
+        if out and out[-1][0] == c:
+            out[-1] = (c, out[-1][1] + ch)
+        else:
+            out.append((c, ch))
+    return out
+
+
 def caption_png(text: str, w: int, h: int, out: Path) -> None:
-    """One or two lines centred low in the frame on a rounded translucent box (style.caption, sizes in 1080p pixels)."""
+    """One or two lines centred low in the frame on a rounded translucent box (style.caption, sizes in 1080p pixels).
+    Chinese characters fall back to `style.caption.font_cjk` (or a system CJK font): the Latin caption fonts have none."""
     from PIL import Image, ImageDraw, ImageFont
     c, k = STYLE["caption"], h / 1080
-    font = ImageFont.truetype(c["font"], int(c["size"] * k)) if c.get("font") and Path(c["font"]).is_file() \
-        else load_font(int(c["size"] * k))
+    size = int(c["size"] * k)
+    font = ImageFont.truetype(c["font"], size) if c.get("font") and Path(c["font"]).is_file() else load_font(size)
+    cjk_path = next((p for p in [c.get("font_cjk")] + CJK_FONTS if p and Path(p).is_file()), None)
+    cjk = ImageFont.truetype(cjk_path, size) if cjk_path else font
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    gap = int(c["size"] * k * 0.25)
-    left, top, right, bottom = d.multiline_textbbox((0, 0), text, font=font, spacing=gap, align="center")
+    gap = int(size * 0.25)
+    lines = [runs(line) for line in text.split("\n")]
+    widths = [sum((cjk if j else font).getlength(t) for j, t in line) for line in lines]
+    top = min(f.getbbox("Hg漢")[1] for f in (font, cjk))
+    bottom = max(f.getbbox("Hg漢")[3] for f in (font, cjk))
+    line_h = bottom - top
     px, py = int(c["pad"][0] * k), int(c["pad"][1] * k)
-    bw, bh = right - left + 2 * px, bottom - top + 2 * py
+    bw = int(max(widths)) + 2 * px
+    bh = len(lines) * line_h + (len(lines) - 1) * gap + 2 * py
     x0, y1 = (w - bw) // 2, h - int(c["bottom"] * k)
     d.rounded_rectangle([x0, y1 - bh, x0 + bw, y1], int(c["radius"] * k), fill=rgb(c["box"], int(255 * float(c["box_alpha"]))))
-    d.multiline_text((x0 + px - left, y1 - bh + py - top), text, font=font, spacing=gap, align="center",
-                     fill=rgb(c["color"], 255))
+    y = y1 - bh + py - top
+    for line, lw in zip(lines, widths):
+        x = (w - lw) / 2
+        for j, t in line:
+            f = cjk if j else font
+            d.text((x, y), t, font=f, fill=rgb(c["color"], 255))
+            x += f.getlength(t)
+        y += line_h + gap
     img.save(out)
 
 
@@ -851,8 +886,9 @@ def card_problems(e: dict) -> list[str]:
                 probs.append(f"shot {i + 1}: caption ends after the shot")
             if s.get("title") or s.get("hook"):
                 probs.append(f"shot {i + 1}: caption and a title on the same shot")
-            if last_cap is not None and pos + a - last_cap < 10:
-                probs.append(f"shot {i + 1}: captions less than 10 s apart")
+            gap = float(s.get("caption_gap_s", 10))
+            if last_cap is not None and pos + a - last_cap < gap:
+                probs.append(f"shot {i + 1}: captions less than {gap:g} s apart")
             last_cap = pos + b
         pos += dur
     if stills > 1:

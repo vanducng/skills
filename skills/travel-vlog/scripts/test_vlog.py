@@ -852,5 +852,20 @@ class MapCard(unittest.TestCase):
             self.assertEqual(mapcard.kind_of({"highway": "tertiary"}), "road_minor")
 
 
+class CaptionScript(unittest.TestCase):
+    def test_a_chinese_name_runs_in_its_own_font(self):
+        self.assertEqual(vlog.runs("Fu Tai Table 福泰飯桌 rice"),
+                         [(False, "Fu Tai Table "), (True, "福泰飯桌 "), (False, "rice")])
+        self.assertEqual(vlog.runs("Flying home"), [(False, "Flying home")])
+
+    def test_caption_gap_can_be_lowered_for_one_shot(self):
+        e = {"shots": [{"src": "a.mp4", "in": 0, "out": 6, "title": "T"},
+                       {"src": "b.mp4", "in": 0, "out": 4, "caption": {"text": "3 Dec", "at": 0.5, "dur": 2}},
+                       {"src": "c.mp4", "in": 0, "out": 4, "caption": {"text": "4 Dec", "at": 0.5, "dur": 2}}]}
+        self.assertTrue(any("apart" in p for p in vlog.card_problems(e)))
+        e["shots"][2]["caption_gap_s"] = 1
+        self.assertFalse(any("apart" in p for p in vlog.card_problems(e)))
+
+
 if __name__ == "__main__":
     unittest.main()
