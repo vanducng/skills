@@ -19,8 +19,9 @@ from pathlib import Path
 W, H = 1920, 1080
 UA = "travel-vlog-mapcard/1.0 (+https://github.com/vanducng/skills)"
 OVERPASS = [u for u in os.environ.get("TRAVEL_VLOG_OVERPASS", "").split() if u] or [
-    "https://overpass.private.coffee/api/interpreter", "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter"]
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter", "https://overpass-api.de/api/interpreter"]
+LAYER_PAUSE_S = 2  # a burst of layer queries is what got one host banned from overpass-api.de
 NOMINATIM = os.environ.get("TRAVEL_VLOG_NOMINATIM", "https://nominatim.openstreetmap.org")
 ATTRIBUTION = "Map data © OpenStreetMap contributors (ODbL)"
 PAPER, LAND_EDGE = (246, 241, 231), (226, 219, 205)
@@ -85,6 +86,7 @@ def fetch_osm(b, cache: Path) -> dict:
             raise RuntimeError(f"no Overpass mirror answered the {layer} layer: " + "; ".join(errors))
         d["layers"] = sorted(have)
         cache.write_text(json.dumps(d))
+        time.sleep(LAYER_PAUSE_S)
     return d
 
 
