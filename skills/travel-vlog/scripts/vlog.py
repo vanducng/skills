@@ -145,7 +145,7 @@ def clip_clock(path: str, offset_hours: float) -> dict:
     return {"clip_no": m["n"], "camera_start": cam.isoformat(), "local_start": local.isoformat()}
 
 
-DEFAULT_FOV = 85
+DEFAULT_FOV = 90  # 1440 real px from a 5760 export (16 px per degree): the MAX_UPSCALE floor
 MAX_FOV = 95  # wider than this stretches the edges of a 360 reframe
 # X5 flat (single-lens) clips are barrel-distorted; this straightens them and crops away the bent edges
 LENS = {"x5": {"k1": 0.12, "k2": 0.015, "crop": 1.14}}
@@ -181,6 +181,51 @@ def fov_problems(e: dict) -> list[str]:
         for k in ("fov", "fov_end"):
             if k in v and float(v[k]) > MAX_FOV:
                 out.append(f"{name}: {k} {v[k]} is over {MAX_FOV}; edges stretch")
+    return out
+
+
+MAX_UPSCALE = 4 / 3  # owner 2026-12-11: "don't zoom too close if the quality drops"
+MOVE_UPSCALE = 1.5  # a move may tighten past it (to ~80 deg on a 5760 export) for at most MOVE_TIGHT_S
+MOVE_TIGHT_S = 2.0
+
+
+def real_px(info: dict, proj: str, view: dict, lens, w: int, h: int, fov: float | None = None) -> int:
+    """Source pixels across the output width: what the picture really holds before it is scaled to `w`.
+
+    A 360 view holds `fov` degrees of one lens (an X5 .insv: 2880 px over 200 degrees, so even 95 degrees is a 1.4x
+    upscale: reframe in Insta360 Studio and cut its flat export); a flat crop holds what is left after lens crop,
+    roll and zoom; a portrait fit over a blur holds its own height across `h`."""
+    iw, ih = info["width"], info["height"]
+    if proj in ("dfisheye", "insv"):
+        f = float(fov if fov is not None else view.get("fov", DEFAULT_FOV))
+        return int(f * (iw / 2 if proj == "dfisheye" else iw) / float(view.get("lens_fov", 200)))
+    if int(view.get("rotate", 0)) % 180:
+        iw, ih = ih, iw
+    if view.get("fit", "blur" if iw < ih else "crop") == "blur":
+        return int(max(iw, ih * w / h) / float(view.get("zoom", 1.0)))
+    return kept_source_px({"width": iw, "height": ih}, {**view, "rotate": 0}, lens, w, h)
+
+
+def resolution_problems(e: dict, infos: dict) -> list[str]:
+    """No shot scales its source up by more than MAX_UPSCALE (1440 real px for a 1920 film). A moving 360 view may
+    tighten to MOVE_UPSCALE at one end when the whole move lasts MOVE_TIGHT_S or less. `infos` maps src to
+    media_info; cards and sources missing from it are skipped. `min_real_px` in the edit list overrides the floor."""
+    w, h = e.get("size", [1920, 1080])
+    floor = float(e.get("min_real_px", w / MAX_UPSCALE))
+    out = []
+    for i, s in enumerate(e.get("shots", [])):
+        info = infos.get(s.get("src"))
+        if not info or s.get("card") or not info.get("width"):
+            continue
+        v = s.get("view") or {}
+        proj = s.get("projection") or projection_of(info, s["src"])
+        fovs = [v.get("fov", DEFAULT_FOV)] + ([v["fov_end"]] if "fov_end" in v else [])
+        px = min(real_px(info, proj, v, shot_lens(s, e), w, h, float(f)) for f in fovs)
+        dur = (float(s["out"]) - float(s["in"])) / float(s.get("speed", 1))
+        allowed = w / MOVE_UPSCALE if len(fovs) > 1 and dur <= MOVE_TIGHT_S else floor
+        if px < allowed - 0.5:
+            out.append(f"shot {i + 1}: holds {px} real px across {w} (a {w / px:.2f}x upscale; floor {allowed:.0f}); "
+                       "aim wider or cut")
     return out
 
 
@@ -1974,6 +2019,8 @@ def cmd_verify(args) -> None:
     use_style(e)
     fails += (fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + hold_problems(e)
               + level_problems(e) + moments_problems(e, outdir))
+    srcs = {s["src"] for s in e.get("shots", []) if s.get("src") and Path(s["src"]).is_file()}
+    fails += resolution_problems(e, {src: media_info(src) for src in srcs})
     pj = outdir / f"{stem}.people.json"
     prep = json.loads(pj.read_text()) if pj.is_file() else None
     if prep and prep.get("edit_sha256") != sha256(Path(args.edit)):
