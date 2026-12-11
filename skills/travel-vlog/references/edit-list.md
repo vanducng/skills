@@ -24,7 +24,7 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
                 "side": "left", "view": {"x": 0.6}, "badge": "DAY 1"},
   "shots": [
     {"src": "/footage/LRV_..._083.lrv", "in": 48.0, "out": 52.5,
-     "view": {"yaw": 0, "pitch": 5, "fov": 85, "yaw_end": 40},
+     "view": {"yaw": 0, "pitch": 5, "fov": 90, "yaw_end": 40},
      "hook": "First time in Taiwan"},
     {"src": "/footage/VID_..._084.mp4", "in": 12.0, "out": 15.0,
      "title": {"text": "Taoyuan Airport", "sub": "06:40"}, "audio": 0.8},
@@ -40,7 +40,7 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `output_dir` | Never the footage folder. Defaults to the edit list's folder. |
 | `fps` | 25 for 50p sources (clean halving); 30 when most shots are 29.97 or 60. |
 | `shots[].in/out` | Seconds on the source. `speed` above 1 makes a time-lapse (audio is sped up between 0.5 and 2, otherwise set `audio: 0`). |
-| `shots[].view` | See [insta360-360.md](insta360-360.md). 360 `fov` defaults to 85 and may not exceed 95. `projection` forces `flat` or `dfisheye` when the frame shape misleads. |
+| `shots[].view` | See [insta360-360.md](insta360-360.md). 360 `fov` defaults to 90 and may not exceed 95. `projection` forces `flat` or `dfisheye` when the frame shape misleads. |
 | `shots[].view.fit` | `blur` places a portrait (or rotated) clip whole over a blurred copy of itself; `crop` fills 16:9 by cropping. Portrait defaults to `blur`. Clips stored with non-square pixels (an X5 portrait clip is 1920x1080 at SAR 81:256, really 608x1080) are resampled to square pixels first, always. With `roll`, a blur fit keeps the largest upright rectangle of the turned frame, so no black wedges show. |
 | `style` | The channel look from its written style guide: `font` (a .ttf path), `text`, `accent`, `rule`, `badge`, `shade`, `stroke` as `#RRGGBB`. Titles, hooks and the thumbnail draw with it; without it they draw white and yellow on black. |
 | `lens`, `shots[].lens` | Straighten a barrel-distorted flat clip before the view: `"x5"` (Insta360 X5 single-lens: k1 0.12, k2 0.015, 14% crop) or `{"k1", "k2", "crop"}`. Off by default; the shot's value wins. The edit's `lens` never reaches a `still` or a `card` shot; `verify` flags an unmarked clip that looks like a rendered card (a `cards/` folder, `card` or `.clip` in its name). |
@@ -57,6 +57,7 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `shots[].subject` | What the shot is about: `"people"` (default), `"sign"`, `"object"`, or `"place"` for a street, a crowd or a view, where strangers, shop signs and stalls at the edge belong to the scene; a place shot is not checked for cuts and is framed by eye (`fit` takes people, sign or object). `people` and `verify` fail when the frame edge cuts it in two or more samples (a face at any edge, a person at the top or the sides, text, the largest object), and a `sign` held under 2 s + 0.3 s a word (max 5 s). Find a 360 view that holds it with `vlog.py fit <src> <t> --yaw --pitch --subject`. |
 | `shots[].landmark` | What a shot shows when nobody is in it on purpose (`"waterfall"`, `"lanterns"`, `"barrels"`). Without it, `verify` fails a view with nobody in it for over 3 s: on 360, while people are elsewhere in the sphere; on flat footage, at all. |
 | `shots[].holder`, `thumbnail.holder` | `true` when the camera holder's face is in the frame (a 360 selfie view, a turned-around flat clip). `verify` and `render` fail when tagged shots run over 4 s in a row (`holder_stretch_s`), over `holder_max_s` in all (default 10 % of the length, at least 4 s), or the thumbnail is tagged. |
+| `min_real_px` | The fewest source pixels a shot may hold across the output width; default 3/4 of it (1440 for 1920). `verify` fails a shot under it: a 360 view holds `fov` x the source's px per degree, a flat crop what is left after lens crop, roll and zoom, a portrait fit its height across the frame height. A 360 move of 2 s or less may tighten to a 1.5x upscale at one end. |
 | `length_s` | Allowed length in seconds for `verify`; default `[0, 360]`: no minimum (a film is as long as its shots that pass), six minutes at most. |
 | `min_hold_s` | The shortest shot `verify` accepts; default and minimum 3. Raise it for a calmer film. `verify` also measures each shot's shake (the fastest frame corner after a 0.5 s high-pass, roll included) and fails 9 px RMS or more; `verify.json` lists every shot's number under `shake`. |
 | `shots[].tilt_deg`, `kept_px`, `kept_min_px` | Written by `vlog.py level` for Insta360 flat clips (its sensor map is the X5's): the source's tilt from the camera's own gravity (`null` when the file has none), and the source pixels a levelled landscape window keeps across (at least 1920 from 4K, at most a 1.08 zoom from 1080). `verify` fails a flat shot whose `tilt_deg + view.roll` is 2° or more, one under its `kept_min_px`, and an Insta360 flat clip with no `tilt_deg`. `level --apply` sets `view.roll = -tilt_deg`. |
