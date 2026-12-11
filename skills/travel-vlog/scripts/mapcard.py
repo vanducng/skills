@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import ssl
 import time
 import urllib.parse
 import urllib.request
@@ -60,9 +61,18 @@ def query(b: tuple[float, float, float, float], layer: str) -> str:
     return f'[out:json][timeout:90];({"".join(q + box + ";" for q in LAYERS[layer])});out geom;'
 
 
+def tls() -> ssl.SSLContext:
+    """certifi's bundle when present: a uv-built python has no system CAs, and the mail.ru mirror fails without one."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
 def http(url: str, data: bytes | None = None, timeout: int = 90) -> bytes:
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urllib.request.urlopen(req, timeout=timeout, context=tls()) as r:
         return r.read()
 
 
