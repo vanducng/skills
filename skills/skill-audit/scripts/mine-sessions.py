@@ -34,6 +34,12 @@ REGISTRY_DIRS = (
     os.path.join(HOME, ".agents", "skills"),
     os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..")),
 )
+# Plugin-installed skills sit two-plus levels deep (<root>/.../skills/<name>/SKILL.md),
+# unlike REGISTRY_DIRS' flat <root>/<name>/SKILL.md layout, so they need their own recursive scan.
+PLUGIN_REGISTRY_ROOTS = (
+    os.path.join(HOME, ".claude", "plugins", "marketplaces"),
+    os.path.join(HOME, ".claude", "plugins", "synced"),
+)
 
 NONE = "(none)"
 MAX_LINE = 4_000_000
@@ -126,7 +132,7 @@ def is_probe_exit(tool, command, content):
     return text == "" or text.isdigit()
 
 
-def load_registry(dirs=REGISTRY_DIRS):
+def load_registry(dirs=REGISTRY_DIRS, plugin_roots=PLUGIN_REGISTRY_ROOTS):
     names = set()
     for root in dirs:
         if not os.path.isdir(root):
@@ -136,6 +142,13 @@ def load_registry(dirs=REGISTRY_DIRS):
                 continue
             if os.path.isfile(os.path.join(root, entry, "SKILL.md")):
                 names.add(entry)
+    for root in plugin_roots:
+        if not os.path.isdir(root):
+            continue
+        for path in glob.glob(os.path.join(root, "**", "SKILL.md"), recursive=True):
+            skill_dir = os.path.dirname(path)
+            if os.path.basename(os.path.dirname(skill_dir)) == "skills":
+                names.add(os.path.basename(skill_dir))
     return names
 
 
