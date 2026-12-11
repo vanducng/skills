@@ -457,6 +457,22 @@ class Normalization(unittest.TestCase):
         self.assertEqual(m.normalize("vd:ship", REGISTRY), "ship")
         self.assertEqual(m.normalize("ship", REGISTRY), "ship")
 
+    def test_load_registry_finds_plugin_skills_nested_under_skills_dir(self):
+        flat_dir = self.root / "flat"
+        (flat_dir / "cook").mkdir(parents=True)
+        (flat_dir / "cook" / "SKILL.md").write_text("x")
+        marketplace_root = self.root / "marketplaces"
+        (marketplace_root / "some-marketplace" / "skills" / "retell-dev").mkdir(parents=True)
+        (marketplace_root / "some-marketplace" / "skills" / "retell-dev" / "SKILL.md").write_text("x")
+        synced_root = self.root / "synced"
+        (synced_root / "session-id" / "transferai" / "skills" / "twilio").mkdir(parents=True)
+        (synced_root / "session-id" / "transferai" / "skills" / "twilio" / "SKILL.md").write_text("x")
+
+        registry = m.load_registry(dirs=(str(flat_dir),), plugin_roots=(str(marketplace_root), str(synced_root)))
+
+        self.assertEqual(registry, {"cook", "retell-dev", "twilio"})
+        self.assertEqual(m.normalize("transferai:retell-dev", registry), "retell-dev")
+
     def test_php_variables_in_a_codex_message_are_not_skills(self):
         path = write(self.root / "rollout-z.jsonl", [
             {"type": "event_msg", "timestamp": "t01",
