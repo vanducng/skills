@@ -14,6 +14,8 @@ Create diagrams as self-contained HTML files with inline SVG and an editorial de
 
 Forty-one visual types. Semantic patterns describe behavior independently; type references describe layout. Details load from `references/` only when selected.
 
+For an editable multi-page draw.io file of AWS or Kubernetes architecture (network, workloads, identity views), use architecture-diagrams instead.
+
 ---
 
 ## 0. Defaults and optional brand onboarding

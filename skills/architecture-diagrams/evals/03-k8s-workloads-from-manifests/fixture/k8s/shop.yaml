@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: shop}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: storefront
+  namespace: shop
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/storefront-prod
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: storefront, namespace: shop}
+spec:
+  replicas: 3
+  selector: {matchLabels: {app: storefront}}
+  template:
+    metadata: {labels: {app: storefront}}
+    spec:
+      serviceAccountName: storefront
+      containers:
+        - name: web
+          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/storefront:1.4.2
+          ports: [{containerPort: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: storefront, namespace: shop}
+spec:
+  selector: {app: storefront}
+  ports: [{port: 80, targetPort: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: storefront
+  namespace: shop
+  annotations: {alb.ingress.kubernetes.io/scheme: internet-facing}
+spec:
+  ingressClassName: alb
+  rules:
+    - host: shop.example.net
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: storefront, port: {number: 80}}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: storefront, namespace: shop}
+spec:
+  podSelector: {matchLabels: {app: storefront}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{port: 8080}]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: payments}}}]
+      ports: [{port: 9090}]
+    - to: [{ipBlock: {cidr: 0.0.0.0/0}}]
+      ports: [{port: 443}]

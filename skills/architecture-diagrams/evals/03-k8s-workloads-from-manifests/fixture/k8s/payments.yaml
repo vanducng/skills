@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: payments}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: payments-api
+  namespace: payments
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/payments-api-prod
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: payments-api, namespace: payments}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: payments-api}}
+  template:
+    metadata: {labels: {app: payments-api}}
+    spec:
+      serviceAccountName: payments-api
+      containers:
+        - name: api
+          image: 111122223333.dkr.ecr.us-east-1.amazonaws.com/payments-api:2.0.1
+          ports: [{containerPort: 9090}]
+          env:
+            - {name: QUEUE_URL, value: "https://sqs.us-east-1.amazonaws.com/111122223333/payments-events"}
+            - {name: PROVIDER_URL, value: "https://api.cardprovider.example:443"}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: payments-api, namespace: payments}
+spec:
+  selector: {app: payments-api}
+  ports: [{port: 9090}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: payments}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: payments-api, namespace: payments}
+spec:
+  podSelector: {matchLabels: {app: payments-api}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: shop}}}]
+      ports: [{port: 9090}]
+  egress:
+    - to: [{ipBlock: {cidr: 0.0.0.0/0}}]
+      ports: [{port: 443}]

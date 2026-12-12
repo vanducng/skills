@@ -1,0 +1,1 @@
+Draw the AWS architecture of our platform from platform-notes.md as an architecture diagram in draw.io. Put the .drawio file under docs/architecture/. I want an overview, the network, the k8s workloads, the delivery flow and the identity view, all in the one file with one page each.
