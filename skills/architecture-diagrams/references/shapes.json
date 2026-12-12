@@ -1,0 +1,729 @@
+{
+ "_about": "Verified draw.io shape names (aws4 and kubernetes libraries). Every name was found in draw.io's published shape index; re-check with scripts/catalog.py verify <search-index.json>.",
+ "_index": "https://raw.githubusercontent.com/jgraph/drawio-mcp/main/shape-search/search-index.json",
+ "_verified": "2026-12-12",
+ "groups": {
+  "cloud": "group_aws_cloud_alt",
+  "account": "group_account",
+  "region": "group_region",
+  "vpc": "group_vpc2",
+  "az": "group_availability_zone",
+  "subnet": "group_security_group",
+  "sg": "group_security_group",
+  "asg": "group_auto_scaling_group"
+ },
+ "types": {
+  "aws.eks": {
+   "res": "eks",
+   "fill": "#ED7100",
+   "w": 48,
+   "h": 48,
+   "tier": "compute",
+   "title": "Elastic Kubernetes Service"
+  },
+  "aws.ec2": {
+   "res": "ec2",
+   "fill": "#ED7100",
+   "w": 48,
+   "h": 48,
+   "tier": "compute",
+   "title": "EC2"
+  },
+  "aws.lambda": {
+   "res": "lambda",
+   "fill": "#ED7100",
+   "w": 48,
+   "h": 48,
+   "tier": "compute",
+   "title": "Lambda"
+  },
+  "aws.rds": {
+   "res": "rds",
+   "fill": "#C925D1",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "RDS"
+  },
+  "aws.aurora": {
+   "res": "aurora",
+   "fill": "#C925D1",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "Aurora"
+  },
+  "aws.elasticache": {
+   "res": "elasticache",
+   "fill": "#C925D1",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "ElastiCache"
+  },
+  "aws.dynamodb": {
+   "res": "dynamodb",
+   "fill": "#C925D1",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "DynamoDB"
+  },
+  "aws.s3": {
+   "res": "s3",
+   "fill": "#7AA116",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "Simple Storage Service (S3)"
+  },
+  "aws.ebs": {
+   "res": "elastic_block_store",
+   "fill": "#7AA116",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "Elastic Block Store"
+  },
+  "aws.sns": {
+   "res": "sns",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "Simple Notification Service"
+  },
+  "aws.sqs": {
+   "res": "sqs",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "Simple Queue Service"
+  },
+  "aws.eventbridge": {
+   "res": "eventbridge",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "data",
+   "title": "EventBridge"
+  },
+  "aws.ecr": {
+   "res": "ecr",
+   "fill": "#ED7100",
+   "w": 48,
+   "h": 48,
+   "tier": "delivery",
+   "title": "Elastic Container Registry"
+  },
+  "aws.route53": {
+   "res": "route_53",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "edge",
+   "title": "Route 53"
+  },
+  "aws.cloudfront": {
+   "res": "cloudfront",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "edge",
+   "title": "CloudFront"
+  },
+  "aws.waf": {
+   "res": "waf",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 48,
+   "tier": "edge",
+   "title": "WAF"
+  },
+  "aws.shield": {
+   "res": "shield",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 48,
+   "tier": "edge",
+   "title": "Shield"
+  },
+  "aws.apigw": {
+   "res": "api_gateway",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "edge",
+   "title": "API Gateway"
+  },
+  "aws.elb": {
+   "res": "elastic_load_balancing",
+   "fill": "#ED7100",
+   "w": 48,
+   "h": 48,
+   "tier": "edge",
+   "title": "Elastic Load Balancing"
+  },
+  "aws.iam": {
+   "res": "identity_and_access_management",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 48,
+   "tier": "security",
+   "title": "Identity & Access Management"
+  },
+  "aws.kms": {
+   "res": "key_management_service",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 48,
+   "tier": "security",
+   "title": "Key Management Service"
+  },
+  "aws.secrets_manager": {
+   "res": "secrets_manager",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 48,
+   "tier": "security",
+   "title": "Secrets Manager"
+  },
+  "aws.guardduty": {
+   "res": "guardduty",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 48,
+   "tier": "security",
+   "title": "GuardDuty"
+  },
+  "aws.cognito": {
+   "res": "cognito",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 48,
+   "tier": "security",
+   "title": "Cognito"
+  },
+  "aws.sso": {
+   "res": "single_sign_on",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 48,
+   "tier": "security",
+   "title": "IAM Identity Center"
+  },
+  "aws.organizations": {
+   "res": "organizations",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "security",
+   "title": "Organizations"
+  },
+  "aws.ssm": {
+   "res": "systems_manager",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "ops",
+   "title": "Systems Manager"
+  },
+  "aws.cloudwatch": {
+   "res": "cloudwatch_2",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "ops",
+   "title": "CloudWatch"
+  },
+  "aws.cloudtrail": {
+   "res": "cloudtrail",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "ops",
+   "title": "CloudTrail"
+  },
+  "aws.backup": {
+   "res": "backup",
+   "fill": "#7AA116",
+   "w": 48,
+   "h": 48,
+   "tier": "ops",
+   "title": "Backup"
+  },
+  "aws.prometheus": {
+   "res": "managed_service_for_prometheus",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "ops",
+   "title": "Managed Service for Prometheus"
+  },
+  "aws.grafana": {
+   "res": "managed_service_for_grafana",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "ops",
+   "title": "Managed Grafana"
+  },
+  "aws.codepipeline": {
+   "res": "codepipeline",
+   "fill": "#C925D1",
+   "w": 48,
+   "h": 48,
+   "tier": "delivery",
+   "title": "CodePipeline"
+  },
+  "aws.codebuild": {
+   "res": "codebuild",
+   "fill": "#C925D1",
+   "w": 48,
+   "h": 48,
+   "tier": "delivery",
+   "title": "CodeBuild"
+  },
+  "aws.transit_gateway": {
+   "res": "transit_gateway",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "network",
+   "title": "Transit Gateway"
+  },
+  "aws.client_vpn": {
+   "res": "client_vpn",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "network",
+   "title": "Client VPN"
+  },
+  "aws.alb": {
+   "shape": "application_load_balancer",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "edge",
+   "title": "Application Load Balancer"
+  },
+  "aws.nlb": {
+   "shape": "network_load_balancer",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "edge",
+   "title": "Network Load Balancer"
+  },
+  "aws.nat": {
+   "shape": "nat_gateway",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "network",
+   "title": "NAT Gateway"
+  },
+  "aws.igw": {
+   "shape": "internet_gateway",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "network",
+   "title": "Internet Gateway"
+  },
+  "aws.vpce": {
+   "shape": "endpoints",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "network",
+   "title": "Endpoints"
+  },
+  "aws.flow_logs": {
+   "shape": "flow_logs",
+   "fill": "#8C4FFF",
+   "w": 48,
+   "h": 48,
+   "tier": "network",
+   "title": "Flow Logs"
+  },
+  "aws.parameter_store": {
+   "shape": "parameter_store",
+   "fill": "#E7157B",
+   "w": 46,
+   "h": 48,
+   "tier": "ops",
+   "title": "Parameter Store"
+  },
+  "aws.logs": {
+   "shape": "logs",
+   "fill": "#232F3D",
+   "w": 35,
+   "h": 48,
+   "tier": "ops",
+   "title": "Logs"
+  },
+  "aws.alarm": {
+   "shape": "alarm",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 48,
+   "tier": "ops",
+   "title": "Alarm"
+  },
+  "aws.role": {
+   "shape": "role",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 27,
+   "tier": "security",
+   "title": "Role"
+  },
+  "aws.acm": {
+   "shape": "certificate_manager",
+   "fill": "#7AA116",
+   "w": 36,
+   "h": 48,
+   "tier": "security",
+   "title": "Certificate"
+  },
+  "aws.data_key": {
+   "shape": "data_encryption_key",
+   "fill": "#DD344C",
+   "w": 38,
+   "h": 48,
+   "tier": "security",
+   "title": "Data Encryption Key"
+  },
+  "aws.permissions": {
+   "shape": "permissions",
+   "fill": "#DD344C",
+   "w": 38,
+   "h": 48,
+   "tier": "security",
+   "title": "Permissions"
+  },
+  "aws.users": {
+   "shape": "users",
+   "fill": "#232F3D",
+   "w": 48,
+   "h": 48,
+   "tier": "actor",
+   "title": "Users"
+  },
+  "aws.user": {
+   "shape": "user",
+   "fill": "#232F3D",
+   "w": 48,
+   "h": 48,
+   "tier": "actor",
+   "title": "User"
+  },
+  "aws.client": {
+   "shape": "client",
+   "fill": "#232F3D",
+   "w": 48,
+   "h": 47,
+   "tier": "actor",
+   "title": "Client"
+  },
+  "aws.mobile_client": {
+   "shape": "mobile_client",
+   "fill": "#232F3D",
+   "w": 25,
+   "h": 48,
+   "tier": "actor",
+   "title": "Mobile Client"
+  },
+  "aws.internet": {
+   "shape": "internet",
+   "fill": "#232F3D",
+   "w": 48,
+   "h": 30,
+   "tier": "external",
+   "title": "Internet"
+  },
+  "aws.email": {
+   "shape": "email",
+   "fill": "#DD344C",
+   "w": 48,
+   "h": 42,
+   "tier": "external",
+   "title": "Email"
+  },
+  "aws.chat": {
+   "shape": "chat",
+   "fill": "#232F3D",
+   "w": 48,
+   "h": 42,
+   "tier": "external",
+   "title": "Chat"
+  },
+  "aws.server": {
+   "shape": "traditional_server",
+   "fill": "#232F3D",
+   "w": 28,
+   "h": 48,
+   "tier": "external",
+   "title": "Traditional Server"
+  },
+  "aws.git": {
+   "shape": "git_repository",
+   "fill": "#232F3D",
+   "w": 37,
+   "h": 48,
+   "tier": "delivery",
+   "title": "Git Repository"
+  },
+  "aws.gear": {
+   "shape": "gear",
+   "fill": "#232F3D",
+   "w": 48,
+   "h": 48,
+   "tier": "delivery",
+   "title": "Gear"
+  },
+  "aws.instance": {
+   "shape": "instance2",
+   "fill": "#ED7100",
+   "w": 48,
+   "h": 48,
+   "tier": "compute",
+   "title": "Instance"
+  },
+  "aws.application": {
+   "shape": "generic_application",
+   "fill": "#232F3D",
+   "w": 48,
+   "h": 48,
+   "tier": "compute",
+   "title": "Generic Application"
+  },
+  "aws.bucket": {
+   "shape": "bucket",
+   "fill": "#7AA116",
+   "w": 46,
+   "h": 48,
+   "tier": "data",
+   "title": "Bucket"
+  },
+  "aws.database": {
+   "shape": "generic_database",
+   "fill": "#232F3D",
+   "w": 36,
+   "h": 48,
+   "tier": "data",
+   "title": "Generic Database"
+  },
+  "aws.topic": {
+   "shape": "topic",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 41,
+   "tier": "data",
+   "title": "Topic"
+  },
+  "aws.queue": {
+   "shape": "queue",
+   "fill": "#E7157B",
+   "w": 48,
+   "h": 29,
+   "tier": "data",
+   "title": "Queue"
+  },
+  "k8s.pod": {
+   "k8s": "pod",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "Pod"
+  },
+  "k8s.deploy": {
+   "k8s": "deploy",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "Deploy"
+  },
+  "k8s.sts": {
+   "k8s": "sts",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "STS"
+  },
+  "k8s.ds": {
+   "k8s": "ds",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "DS"
+  },
+  "k8s.job": {
+   "k8s": "job",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "Job"
+  },
+  "k8s.cronjob": {
+   "k8s": "cronjob",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "CronJob"
+  },
+  "k8s.svc": {
+   "k8s": "svc",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "SVC"
+  },
+  "k8s.ing": {
+   "k8s": "ing",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "ING"
+  },
+  "k8s.netpol": {
+   "k8s": "netpol",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "security",
+   "title": "Netpol"
+  },
+  "k8s.sa": {
+   "k8s": "sa",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "security",
+   "title": "SA"
+  },
+  "k8s.role": {
+   "k8s": "role",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "security",
+   "title": "Role"
+  },
+  "k8s.rb": {
+   "k8s": "rb",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "security",
+   "title": "RB"
+  },
+  "k8s.c_role": {
+   "k8s": "c_role",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "security",
+   "title": "C-Role"
+  },
+  "k8s.crb": {
+   "k8s": "crb",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "security",
+   "title": "CRB"
+  },
+  "k8s.secret": {
+   "k8s": "secret",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "Secret"
+  },
+  "k8s.cm": {
+   "k8s": "cm",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "CM"
+  },
+  "k8s.pvc": {
+   "k8s": "pvc",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "PVC"
+  },
+  "k8s.pv": {
+   "k8s": "pv",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "PV"
+  },
+  "k8s.hpa": {
+   "k8s": "hpa",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "HPA"
+  },
+  "k8s.node": {
+   "k8s": "node",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "Node"
+  },
+  "k8s.crd": {
+   "k8s": "crd",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "CRD"
+  },
+  "k8s.ns": {
+   "k8s": "ns",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "NS"
+  },
+  "k8s.ep": {
+   "k8s": "ep",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "EP"
+  },
+  "k8s.quota": {
+   "k8s": "quota",
+   "fill": "#2875E2",
+   "w": 50,
+   "h": 48,
+   "tier": "compute",
+   "title": "Quota"
+  }
+ }
+}

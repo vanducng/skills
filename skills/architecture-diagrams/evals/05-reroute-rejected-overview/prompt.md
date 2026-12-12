@@ -1,0 +1,1 @@
+The overview and workloads pages drawn from docs/architecture/review.yaml were rejected: arrows ran through the namespace boxes and the cluster title, two numbered arrows sat on one line with their badges on top of each other, and labels covered icons. Regenerate docs/architecture/review.drawio from the model, verify it, and export a PNG for every page next to it.

@@ -1,0 +1,140 @@
+# Example model: a sample online shop on EKS with RDS, an ALB and GitOps delivery.
+# Generate:  python3 scripts/generate.py assets/example-model.yaml -o shop.drawio
+# Schema:    references/model-schema.md
+system: shop
+env: staging
+account: Workload account (staging)
+region: us-east-1
+vpc: {id: shop-vpc, cidr: 10.20.0.0/16, azs: [us-east-1a, us-east-1b]}
+subnets:
+  - {id: public-a, kind: public, az: us-east-1a, cidr: 10.20.0.0/24}
+  - {id: app-a, kind: private, az: us-east-1a, cidr: 10.20.16.0/20}
+  - {id: data-a, kind: private, az: us-east-1a, cidr: 10.20.64.0/24}
+  - {id: public-b, kind: public, az: us-east-1b, cidr: 10.20.1.0/24}
+  - {id: app-b, kind: private, az: us-east-1b, cidr: 10.20.32.0/20}
+  - {id: data-b, kind: private, az: us-east-1b, cidr: 10.20.65.0/24}
+
+nodes:
+  - {id: shoppers, type: aws.users, label: Shoppers}
+  - {id: dns, type: aws.route53, label: Route 53, note: shop.example.com}
+  - {id: cdn, type: aws.cloudfront, label: CloudFront}
+  - {id: waf, type: aws.waf, label: WAF, note: managed rules}
+  - {id: igw, type: aws.igw, label: Internet gateway, in: vpc}
+  - {id: vpce, type: aws.vpce, label: VPC endpoints, note: "s3, ecr, sts", in: vpc}
+  - {id: alb, type: aws.alb, label: Public ALB, note: "HTTPS 443", in: public-a, sg: alb-sg}
+  - {id: nat-a, type: aws.nat, label: NAT gateway, in: public-a}
+  - {id: nat-b, type: aws.nat, label: NAT gateway, in: public-b}
+  - {id: db, type: aws.aurora, label: Aurora PostgreSQL, note: writer + reader, in: data-a, sg: db-sg, kms: db-key, backup: vault}
+  - {id: cache, type: aws.elasticache, label: ElastiCache, note: Valkey, in: data-b, sg: db-sg}
+  - {id: assets, type: aws.s3, label: S3 assets, in: region, kms: s3-key}
+  - {id: queue, type: aws.sqs, label: Order events, in: region}
+  - {id: db-key, type: aws.kms, label: KMS db key, in: region}
+  - {id: s3-key, type: aws.kms, label: KMS s3 key, in: region}
+  - {id: vault, type: aws.backup, label: AWS Backup, note: daily, 35 days, in: region}
+  - {id: ecr, type: aws.ecr, label: ECR, in: region}
+  - {id: payments, type: aws.internet, label: Payment provider, note: api.payments.example:443}
+
+clusters:
+  - id: eks
+    label: shop-staging-01
+    note: Kubernetes, managed node groups
+    endpoint: private + public (IAM sign-in)
+    subnets: [app-a, app-b]
+    namespaces:
+      - id: storefront
+        workloads:
+          - {id: web-ing, kind: ing, label: storefront ingress}
+          - {id: web-svc, kind: svc, label: web}
+          - {id: web, kind: deploy, label: web, note: 3 replicas}
+          - {id: web-sa, kind: sa, label: web}
+        netpol: {in: [alb], out: [orders-api, cache]}
+      - id: orders
+        workloads:
+          - {id: orders-svc, kind: svc, label: orders-api}
+          - {id: orders-api, kind: deploy, label: orders-api, note: 3 replicas}
+          - {id: orders-worker, kind: deploy, label: orders-worker}
+          - {id: orders-sa, kind: sa, label: orders}
+        netpol: {in: [storefront], out: [db, queue, payments]}
+      - id: monitoring
+        workloads:
+          - {id: collector, kind: ds, label: collector}
+          - {id: metrics, kind: sts, label: metrics store}
+          - {id: logs, kind: sts, label: log store}
+          - {id: grafana, kind: deploy, label: Grafana}
+
+flows:
+  - {from: shoppers, to: dns, label: DNS lookup, step: 1}
+  - {from: shoppers, to: cdn, label: "HTTPS 443", step: 2}
+  - {from: cdn, to: waf, label: inspect, step: 3}
+  - {from: waf, to: alb, label: "HTTPS 443", step: 4}
+  - {from: alb, to: web-ing, label: "HTTP 8080", step: 5}
+  - {from: web-ing, to: web-svc, label: route}
+  - {from: web-svc, to: web, label: "8080"}
+  - {from: web, to: orders-svc, label: "gRPC 9000", step: 6}
+  - {from: orders-svc, to: orders-api, label: "9000"}
+  - {from: orders-api, to: db, label: "read/write 5432", step: 7}
+  - {from: web, to: cache, label: "read 6379"}
+  - {from: orders-api, to: queue, label: publish, kind: async}
+  - {from: queue, to: orders-worker, label: consume, kind: async}
+  - {from: orders-api, to: payments, label: "HTTPS 443"}
+  - {from: web, to: assets, label: "read objects"}
+  - {from: web, to: db, label: "5432 blocked", kind: denied, views: [workloads]}
+  - {from: igw, to: alb, label: inbound 443, views: [network]}
+  - {from: eks, to: nat-a, label: egress, views: [network]}
+  - {from: eks, to: vpce, label: private AWS APIs, views: [network]}
+
+delivery:
+  - lane: Application
+    steps:
+      - {id: pr, type: aws.git, label: Pull request}
+      - {id: ci, type: aws.gear, label: CI build, via: merge to main}
+      - {ref: ecr, via: push image}
+      - {id: gitops, type: aws.git, label: GitOps repo, via: commit tag + digest}
+      - {id: flux, type: k8s.deploy, label: Flux, note: flux-system, via: pull}
+      - {id: rollout, type: aws.eks, label: shop-staging-01, via: apply}
+  - lane: Infrastructure
+    steps:
+      - {id: tf-pr, type: aws.git, label: Terraform PR}
+      - {id: plan, type: aws.gear, label: plan, via: on PR}
+      - {id: apply, type: aws.gear, label: apply on main, via: merge}
+      - {id: aws, type: aws.organizations, label: AWS account, via: assume deploy role}
+
+observability:
+  - lane: Metrics and alerts
+    steps:
+      - {id: collect, type: k8s.ds, label: collector}
+      - {id: mstore, type: k8s.sts, label: metrics store, via: remote write}
+      - {id: alerting, type: aws.alarm, label: Alertmanager, via: rules}
+      - {id: mail, type: aws.email, label: On-call email, via: notify}
+  - lane: Logs and dashboards
+    steps:
+      - {id: collect-logs, type: k8s.ds, label: collector}
+      - {id: lstore, type: k8s.sts, label: log store, via: push}
+      - {id: dash, type: aws.grafana, label: Grafana, via: query}
+  - lane: AWS audit
+    steps:
+      - {id: trail, type: aws.cloudtrail, label: CloudTrail}
+      - {id: cw, type: aws.cloudwatch, label: CloudWatch, note: EKS audit log, via: deliver}
+
+identities:
+  - principal: orders-sa
+    via: Pod Identity
+    role: orders-staging
+    grants:
+      - {to: queue, action: "sqs:SendMessage"}
+      - {to: db, action: "rds-db:connect"}
+  - principal: web-sa
+    via: Pod Identity
+    role: web-staging
+    grants:
+      - {to: assets, action: "s3:GetObject"}
+  - principal: {id: admins, type: aws.users, label: Platform admins, note: SSO}
+    via: access entry + RBAC admin
+    role: eks-admin
+    grants:
+      - {to: eks, action: cluster admin}
+  - principal: {id: ci-runner, type: aws.gear, label: CI runner}
+    via: GitHub OIDC
+    role: ci-push
+    grants:
+      - {to: ecr, action: push image}
