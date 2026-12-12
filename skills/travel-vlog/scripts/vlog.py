@@ -1736,10 +1736,12 @@ def overrun_problems(e: dict, infos: dict | None = None) -> list[str]:
 
 
 def hold_problems(e: dict) -> list[str]:
-    """A shot too short to read. The edit list may raise the floor, never lower it."""
+    """A shot too short to read. The edit list may raise the floor, never lower it. A shot tagged ACTION (one beat
+    of a run, a crossing, a throw) is cut to the music and is exempt."""
     floor = max(MIN_HOLD_S, float(e.get("min_hold_s", MIN_HOLD_S)))
     return [f"shot {i} is {b - a:.1f}s, under the {floor:g}s hold: merge it into a longer take, extend it or drop it"
-            for i, a, b in shot_spans(e) if b - a < floor - 0.05]
+            for (i, a, b), s in zip(shot_spans(e), e["shots"])
+            if b - a < floor - 0.05 and str(s.get("tag", "")).upper() != "ACTION"]
 
 
 SHAKE = Path(__file__).with_name("shake.py")
