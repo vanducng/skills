@@ -1457,6 +1457,15 @@ def loudnorm_pass(src: Path, target: float, tp: float) -> dict:
     return json.loads(m.group(0))
 
 
+def linear_loudness(meas: dict, target: float, tp: float) -> str:
+    """Never loudnorm's dynamic mode (its fallback on a hot mix): it rides the gain inside fades and
+    deepens steps. The sample-peak limiter sits 0.7 dB under the true-peak ceiling."""
+    gain = target - float(meas["input_i"])
+    gain = gain if math.isfinite(gain) else 0.0
+    return (f"volume={gain:.2f}dB,"
+            f"alimiter=limit={10 ** ((tp - 0.7) / 20):.4f}:attack=2:release=60:level=false:asc=1:latency=1")
+
+
 def color_range(path: Path) -> str:
     out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_range,pix_fmt",
                "-of", "json", str(path)], capture=True).stdout
@@ -1563,11 +1572,7 @@ def cmd_render(args) -> None:
                 "-c:v", "libx264", "-preset", "ultrafast" if args.draft else "slow", "-crf", "26" if args.draft else "18",
                 "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", str(mixed)])
         meas = loudnorm_pass(mixed, target, tp)
-        finite = all(math.isfinite(float(meas[k])) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset"))
-        ln = f"loudnorm=I={target}:TP={tp}:LRA=11" if not finite else (f"loudnorm=I={target}:TP={tp}:LRA=11:measured_I={meas['input_i']}:measured_TP={meas['input_tp']}"
-              f":measured_LRA={meas['input_lra']}:measured_thresh={meas['input_thresh']}"
-              f":offset={meas['target_offset']}:linear=true")
-        ffmpeg(["-i", str(mixed), "-map", "0:v", "-map", "0:a", "-c:v", "copy", "-af", f"{ln},aresample=48000,apad", "-shortest",
+        ffmpeg(["-i", str(mixed), "-map", "0:v", "-map", "0:a", "-c:v", "copy", "-af", f"{linear_loudness(meas, target, tp)},aresample=48000,apad", "-shortest",
                 "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart",
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", str(final)])
     recipe = {"tool": "travel-vlog/scripts/vlog.py render", "rendered": dt.datetime.now().isoformat(timespec="seconds"),
