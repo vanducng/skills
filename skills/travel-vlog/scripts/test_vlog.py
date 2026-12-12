@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Unit tests for the parts of vlog.py that need no footage: naming, view filters, sound flags."""
+import array
 import importlib.util
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -295,6 +297,26 @@ class Steady(unittest.TestCase):
             n = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_frames", "-show_entries",
                                 "stream=nb_read_frames", "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True)
             self.assertEqual(int(n.stdout.strip()), 99)
+
+    @needs_ffmpeg
+    def test_loudness_is_one_static_gain_even_when_the_mix_peaks_hot(self):
+        def pcm(path, a, b):
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ss", str(a), "-to", str(b), "-ac", "1",
+                                  "-ar", "48000", "-f", "s16le", "-"], capture_output=True, check=True).stdout
+            x = array.array("h", raw)
+            return math.sqrt(sum(v * v for v in x) / len(x))
+        with tempfile.TemporaryDirectory() as td:
+            mix, out = Path(td) / "mix.wav", Path(td) / "out.wav"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                            "aevalsrc='0.03*sin(2*PI*440*t)+0.97*between(t\\,1\\,1.05)*sin(2*PI*90*t)':s=48000:d=6",
+                            str(mix)], check=True)
+            meas = vlog.loudnorm_pass(mix, -14, -1.5)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mix), "-af", vlog.linear_loudness(meas, -14, -1.5),
+                            str(out)], check=True)
+            early = 20 * math.log10(pcm(out, 0.2, 0.8) / pcm(mix, 0.2, 0.8))
+            late = 20 * math.log10(pcm(out, 3.0, 5.0) / pcm(mix, 3.0, 5.0))
+            self.assertAlmostEqual(early, late, delta=0.3)
+            self.assertAlmostEqual(early, -14 - float(meas["input_i"]), delta=0.3)
 
     @needs_ffmpeg
     def test_short_clip_audio_is_padded_to_the_shot(self):
