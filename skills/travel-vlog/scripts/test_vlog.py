@@ -251,6 +251,15 @@ class Steady(unittest.TestCase):
         self.assertEqual(len(vlog.hold_problems({**e, "min_hold_s": 2})), 1)
         self.assertEqual(len(vlog.hold_problems({**e, "min_hold_s": 3.5})), 2)
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_an_out_point_past_the_source_end_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            clip = Path(d) / "c.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x90:r=30000/1001:d=5.67",
+                            "-pix_fmt", "yuv420p", str(clip)], check=True)
+            self.assertEqual(vlog.overrun_problems({"shots": [{"src": str(clip), "in": 0, "out": 5.67}]}), [])
+            self.assertEqual(len(vlog.overrun_problems({"shots": [{"src": str(clip), "in": 0, "out": 6.0}]})), 1)
+
     def test_corner_shake_ignores_a_smooth_pan_and_counts_roll(self):
         pan = [(0.5, 0.0, 0.0)] * 50
         self.assertLess(vlog.corner_shake(pan, 25), 0.5)
