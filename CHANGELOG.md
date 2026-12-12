@@ -2,6 +2,32 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.107.0](https://github.com/vanducng/skills/compare/v1.106.0...v1.107.0) (2026-12-12)
+
+
+### Features
+
+* add architecture-diagrams and track drawio-skill ([b131ddb](https://github.com/vanducng/skills/commit/b131ddb3ecbd096387ed25da81f630f97ffc7850))
+* add architecture-diagrams skill ([cf527fd](https://github.com/vanducng/skills/commit/cf527fd5cfd60df6a3b471ea255c749aaa44da9e))
+* add drawio-skill from agents365-ai/drawio-skill ([acccc5a](https://github.com/vanducng/skills/commit/acccc5aa2b70859d82cbf8ad782a24487c6a368e))
+* **travel-vlog:** CJK fallback font in captions and a per-shot caption gap ([bdf547e](https://github.com/vanducng/skills/commit/bdf547e8c6cd34c8bfd499496ffacc614b5be4cc))
+* **travel-vlog:** Insta360 Studio as the 360 base; lens never on card clips; meter and join fill fixes ([a37f871](https://github.com/vanducng/skills/commit/a37f87178bc399124ba914f7f1212681d062e0ab))
+* **travel-vlog:** minor_roads card option draws tertiary streets ([da8d826](https://github.com/vanducng/skills/commit/da8d826679b794d7d241bf136287183eb58f055f))
+* **travel-vlog:** verify fails a shot that upscales its source past 4/3 ([5b00b06](https://github.com/vanducng/skills/commit/5b00b06b335875708f9c7ffce97f5738ce5b7c26))
+
+
+### Bug Fixes
+
+* **travel-vlog:** exempt ACTION beats from the 3 s hold ([4a65da1](https://github.com/vanducng/skills/commit/4a65da176bb3d7638e0466daacb03b84d25e4899))
+* **travel-vlog:** fail a shot whose out point runs past its source ([2b1ad52](https://github.com/vanducng/skills/commit/2b1ad526ea2f48250c0f1253b0fba479a5333efc))
+* **travel-vlog:** match a transcript without a clip key by its file name ([3f9c1cf](https://github.com/vanducng/skills/commit/3f9c1cfe1950d153e8d320df3d6e16b6b79a4f0a))
+* **travel-vlog:** query the mail.ru Overpass mirror first and pause between layers ([7d2a864](https://github.com/vanducng/skills/commit/7d2a8641e253b809b6c5d0db860d22af4e0a94db))
+* **travel-vlog:** render loudness with one static gain and a limiter ([aeeadfa](https://github.com/vanducng/skills/commit/aeeadfa73fe1b6a48a8d55987f589cd1df923217))
+* **travel-vlog:** transcribe clips whose names contain dots ([91f57c5](https://github.com/vanducng/skills/commit/91f57c524a3a31f14ab5c65eb584d3a206b39d09))
+* **travel-vlog:** transcribe writes an empty transcript for a clip with no audio ([c5bc1e2](https://github.com/vanducng/skills/commit/c5bc1e24a733d5fadb08f9a70c79cf8419e36ec2))
+* **travel-vlog:** verify Overpass TLS with certifi when present ([e64787e](https://github.com/vanducng/skills/commit/e64787ec829b1089b2bba8d3d986363edbce6d73))
+* **youtube-upload:** read back a video that sits in two or more playlists ([8e486da](https://github.com/vanducng/skills/commit/8e486dafc138163799fbae2d235eb73b2f315818))
+
 ## [1.106.0](https://github.com/vanducng/skills/compare/v1.105.0...v1.106.0) (2026-12-08)
 
 
