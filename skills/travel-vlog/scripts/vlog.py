@@ -1487,7 +1487,7 @@ def cmd_render(args) -> None:
     need_pillow()
     e, outdir = load_edit(args.edit)
     use_style(e)
-    probs = fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e)
+    probs = fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + overrun_problems(e)
     if probs:
         die("; ".join(probs))
     outdir.mkdir(parents=True, exist_ok=True)
@@ -1712,6 +1712,22 @@ def shot_spans(e: dict) -> list[tuple[int, float, float]]:
         spans.append((i, t, t + d))
         t += d
     return spans
+
+
+def overrun_problems(e: dict, infos: dict | None = None) -> list[str]:
+    """A shot whose out point runs past the end of its source: the render pads it with the last frame (tpad clone),
+    a frozen hold nobody asked for. One frame of slack covers rounding."""
+    out = []
+    for i, s in enumerate(e.get("shots", []), 1):
+        src = s.get("src")
+        if s.get("still") or not src or not Path(src).is_file():
+            continue
+        info = (infos or {}).get(src) or media_info(src)
+        end, fps = info.get("duration", 0.0), info.get("fps") or 30.0
+        if end and float(s.get("out", 0)) > end + 1.0 / fps + 0.01:
+            out.append(f"shot {i} ends at {float(s['out']):.2f}s but {Path(src).name} is {end:.2f}s long: the render "
+                       f"would freeze its last frame; set out to {end:.2f} or re-bake the source longer")
+    return out
 
 
 def hold_problems(e: dict) -> list[str]:
@@ -2056,7 +2072,8 @@ def cmd_verify(args) -> None:
     fails += (fov_problems(e) + seam_problems(e) + holder_problems(e) + card_problems(e) + hold_problems(e)
               + level_problems(e) + moments_problems(e, outdir))
     srcs = {s["src"] for s in e.get("shots", []) if s.get("src") and Path(s["src"]).is_file()}
-    fails += resolution_problems(e, {src: media_info(src) for src in srcs})
+    infos = {src: media_info(src) for src in srcs}
+    fails += resolution_problems(e, infos) + overrun_problems(e, infos)
     pj = outdir / f"{stem}.people.json"
     prep = json.loads(pj.read_text()) if pj.is_file() else None
     if prep and prep.get("edit_sha256") != sha256(Path(args.edit)):

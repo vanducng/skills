@@ -39,7 +39,7 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 | `stem`, `title` | Must pass `vlog.py name`. The day in the title matches the stem. |
 | `output_dir` | Never the footage folder. Defaults to the edit list's folder. |
 | `fps` | 25 for 50p sources (clean halving); 30 when most shots are 29.97 or 60. |
-| `shots[].in/out` | Seconds on the source. `speed` above 1 makes a time-lapse (audio is sped up between 0.5 and 2, otherwise set `audio: 0`). |
+| `shots[].in/out` | Seconds on the source. `speed` above 1 makes a time-lapse (audio is sped up between 0.5 and 2, otherwise set `audio: 0`). `out` may not pass the source's end by more than one frame: `render` and `verify` fail it, because the render would hold the last frame (a frozen hold). Take an out point from the baked file's length, not the window you asked for. |
 | `shots[].view` | See [insta360-360.md](insta360-360.md). 360 `fov` defaults to 90 and may not exceed 95. `projection` forces `flat` or `dfisheye` when the frame shape misleads. |
 | `shots[].view.fit` | `blur` places a portrait (or rotated) clip whole over a blurred copy of itself; `crop` fills 16:9 by cropping. Portrait defaults to `blur`. Clips stored with non-square pixels (an X5 portrait clip is 1920x1080 at SAR 81:256, really 608x1080) are resampled to square pixels first, always. With `roll`, a blur fit keeps the largest upright rectangle of the turned frame, so no black wedges show. |
 | `style` | The channel look from its written style guide: `font` (a .ttf path), `text`, `accent`, `rule`, `badge`, `shade`, `stroke` as `#RRGGBB`. Titles, hooks and the thumbnail draw with it; without it they draw white and yellow on black. |
