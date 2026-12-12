@@ -253,6 +253,10 @@ class Steady(unittest.TestCase):
         self.assertEqual(len(vlog.hold_problems({**e, "min_hold_s": 2})), 1)
         self.assertEqual(len(vlog.hold_problems({**e, "min_hold_s": 3.5})), 2)
 
+    def test_an_action_beat_is_exempt_from_the_hold(self):
+        e = {"shots": [{"in": 0, "out": 1.95, "tag": "ACTION"}, {"in": 0, "out": 1.95, "tag": "CALM"}]}
+        self.assertEqual([p.split()[1] for p in vlog.hold_problems(e)], ["2"])
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_an_out_point_past_the_source_end_fails(self):
         with tempfile.TemporaryDirectory() as d:
