@@ -1,0 +1,1 @@
+k8s workload diagram of the manifests in k8s/, as a draw.io file under docs/architecture/: show inbound and outbound traffic and the network policies, plus an identity view for the service accounts and their IAM roles.
