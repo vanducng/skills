@@ -1,0 +1,38 @@
+# Review service on a shared EKS cluster.
+system: review
+env: prod
+views: [overview, workloads]
+nodes:
+  - {id: git, type: aws.git, label: Git host, note: pull request events, tier: actor}
+  - {id: alb, type: aws.alb, label: Public ALB, note: POST /webhook}
+  - {id: db, type: aws.rds, label: RDS PostgreSQL}
+  - {id: model, type: aws.internet, label: Model API, note: HTTPS 443 via NAT, tier: external}
+  - {id: vpce, type: aws.vpce, label: Interface endpoints, note: ssm logs sns}
+clusters:
+  - id: eks
+    label: shared-prod
+    namespaces:
+      - id: external-secrets
+        workloads: [{id: eso, kind: deploy, label: external-secrets}]
+      - id: kube-system
+        workloads: [{id: lbc, kind: deploy, label: aws-load-balancer-controller}, {id: dns, kind: deploy, label: CoreDNS}]
+      - id: monitoring
+        workloads: [{id: agent, kind: deploy, label: vmagent}, {id: tsdb, kind: sts, label: metrics store}]
+      - id: flux-system
+        workloads: [{id: flux, kind: deploy, label: Flux}]
+      - id: review
+        workloads:
+          - {id: api-svc, kind: svc, label: review-api, note: "8080"}
+          - {id: api, kind: deploy, label: api x2}
+          - {id: workers, kind: deploy, label: workers}
+          - {id: sa, kind: sa, label: review}
+        netpol: {in: [alb, agent], out: [dns, db, "any:443"]}
+flows:
+  - {from: git, to: alb, label: webhook HTTPS 443, step: 1}
+  - {from: alb, to: api-svc, label: HTTP 8080, step: 2}
+  - {from: api-svc, to: api, label: "8080", views: [workloads]}
+  - {from: api, to: db, label: read/write 5432, step: 3}
+  - {from: workers, to: model, label: 443 via NAT, step: 4}
+  - {from: agent, to: api, label: scrape 9464, views: [workloads]}
+  - {from: eso, to: vpce, label: SSM 443 dropped, kind: denied, views: [workloads]}
+  - {from: lbc, to: alb, label: register pod IPs, kind: control, views: [workloads]}

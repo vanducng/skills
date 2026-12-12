@@ -12,6 +12,11 @@ type = 'git'
 url = 'https://github.com/GoogleChrome/modern-web-guidance'
 ref = ''
 
+[sources.agents365-ai]
+type = 'git'
+url = 'https://github.com/agents365-ai/drawio-skill'
+ref = ''
+
 [sources.browserbase]
 type = 'git'
 url = 'https://github.com/browserbase/skills'
@@ -26,6 +31,12 @@ ref = ''
 [skills.browser-trace]
 source = 'browserbase'
 path = 'skills/browser-trace'
+mode = 'tracked'
+pin = ''
+
+[skills.drawio-skill]
+source = 'agents365-ai'
+path = 'skills/drawio-skill'
 mode = 'tracked'
 pin = ''
 
