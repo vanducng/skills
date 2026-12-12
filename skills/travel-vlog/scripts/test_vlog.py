@@ -89,6 +89,22 @@ class Sound(unittest.TestCase):
         t = json.loads((self.tmp / "tr" / "silent.transcript.json").read_text())
         self.assertEqual((t["segments"], t["no_audio"]), ([], True))
 
+    @needs_ffmpeg
+    def test_transcribe_reads_whisper_output_for_a_clip_name_with_dots(self):
+        clip = self.tmp / "1128-085pm-MW2_-0.02-13.8_cp_fs.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x36:d=1", "-f", "lavfi", "-i", "sine=d=1",
+                        "-shortest", str(clip)], check=True)
+        fake = self.tmp / "fake_whisper.py"
+        fake.write_text("import json, os, sys\n"
+                        "a = sys.argv[1]; d = sys.argv[sys.argv.index('--output-dir') + 1]\n"
+                        "stem = os.path.splitext(os.path.splitext(os.path.basename(a))[0])[0]\n"
+                        "json.dump({'language': 'en', 'segments': [{'start': 0, 'end': 1, 'text': 'hi'}]},"
+                        " open(os.path.join(d, stem + '.json'), 'w'))\n")
+        with mock.patch.object(vlog, "whisper_cmd", return_value=[sys.executable, str(fake)]):
+            vlog.cmd_transcribe(mock.Mock(out=str(self.tmp / "tr"), clips=[str(clip)], force=False, model="m", language=None))
+        t = json.loads((self.tmp / "tr" / f"{clip.stem}.transcript.json").read_text())
+        self.assertEqual([s["text"] for s in t["segments"]], ["hi"])
+
     def test_english_the_is_not_a_card_and_doubtful_hits_are_listen(self):
         f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
         f.write_text(json.dumps({"clip": "LRV_20261125_080000_01_001.lrv", "segments": [

@@ -2226,7 +2226,7 @@ def cmd_transcribe(args) -> None:
             print(f"no audio in {Path(src).name}: empty transcript")
             continue
         with tempfile.TemporaryDirectory() as td:
-            wav = Path(td) / f"{Path(src).stem}.wav"
+            wav = Path(td) / "audio.wav"
             ffmpeg(["-i", src, *audio_map(src), "-vn", "-ac", "1", "-ar", "16000", str(wav)])
             cmd = whisper_cmd() + [str(wav), "--model", args.model, "--output-format", "json", "--output-dir", td,
                                    "--condition-on-previous-text", "False", "--word-timestamps", "True",
