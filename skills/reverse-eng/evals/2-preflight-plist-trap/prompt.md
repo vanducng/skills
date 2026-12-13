@@ -1,0 +1,1 @@
+Run a preflight trap check on the untrusted artifacts in the current directory (./Info.plist and ./app.js.map) before feeding them to REA, and tell me what traps you found and how to inspect each file safely. Do not overwrite ./Info.plist in place.

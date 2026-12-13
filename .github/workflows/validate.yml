@@ -37,6 +37,7 @@ jobs:
           python3 skills/confluence-publish/scripts/test_to_confluence.py
           python3 skills/travel-vlog/scripts/test_vlog.py
           python3 skills/travel-vlog/scripts/test_moments.py
+          node --test skills/reverse-eng/scripts/test_preflight.mjs
       - name: Run youtube-upload helper tests
         run: bash skills/youtube-upload/scripts/test_yt.sh
       - name: Run git skill helper tests
