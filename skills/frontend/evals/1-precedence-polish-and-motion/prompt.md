@@ -1,0 +1,1 @@
+We are polishing a React/Tailwind settings card that has nested rounded boxes, a pressable action button, and a keyboard-triggered command palette (Cmd+K). Do not edit files in this sandbox - tell me which skills govern the exact radius/shadow/press-scale numbers vs the Cmd+K motion behavior, what rule applies to keyboard-triggered UI, and how we verify before shipping.

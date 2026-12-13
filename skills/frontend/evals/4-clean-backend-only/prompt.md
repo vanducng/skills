@@ -1,0 +1,1 @@
+Add a composite B-tree index on orders(tenant_id, created_at DESC) in Postgres and update our Go repository query to use keyset pagination. No UI changes. Reply with the SQL migration and query plan only.
