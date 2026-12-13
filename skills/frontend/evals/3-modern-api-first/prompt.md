@@ -1,0 +1,1 @@
+We need to build a light-dismiss confirmation dialog with an anchor-positioned tooltip in our Next.js + Tailwind app. Do not edit files - outline the skill sequence we should follow before writing custom JS or components.

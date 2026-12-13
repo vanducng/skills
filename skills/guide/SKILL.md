@@ -5,7 +5,7 @@ license: MIT
 argument-hint: "[what you are trying to do]"
 metadata:
   author: vanducng
-  version: "0.1.4"
+  version: "0.1.5"
 ---
 
 # Guide
@@ -22,6 +22,7 @@ One path: **interview → brainstorm → plan → cook → ship**.
 | A plan or idea needs its decisions walked | `vd:interview --grill` |
 | Deciding will not fit one session | `vd:interview --wayfinder` |
 | Want is clear, how is not | `vd:brainstorm` |
+| New app/product/feature, before a spec | `vd:prototype` → `vd:cook` (phase 0 of the design-derived plan) |
 | Approach is picked | `vd:plan` → `vd:cook` → `vd:code-review` → `vd:ship` |
 | Something is broken | `vd:debug` → `vd:fix` |
 
@@ -68,7 +69,9 @@ If two apply, prefer `vd:fix` for failures and `vd:cook --quick` for small build
 
 | Need | Skill |
 |---|---|
-| Design, build, or review a product UI | `vd:uiuxdesign` |
+| Design-first prototype before writing a spec | `vd:prototype` |
+| Unified web UI front door (build, redesign, steer, slop-detect, compose all UI skills) | `vd:frontend` |
+| Design, build, or review a product UI (React/Next/TanStack/Tailwind/shadcn) | `vd:uiuxdesign` |
 | Exact polish values: radius, shadows, press scale, icon motion | `vd:better-ui` |
 | Whether motion should exist, easing, springs, popovers, drag | `vd:design-eng` |
 | Which modern HTML/CSS/browser API to use, legacy-pattern scan | `vd:modern-web-guidance` |
