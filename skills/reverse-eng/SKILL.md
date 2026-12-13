@@ -58,6 +58,7 @@ for exact upstream tool arguments - never restate upstream schemas from memory.
 
 1. **Preflight untrusted, obfuscated, or large targets first:**
    `node <this-skill-dir>/scripts/preflight.mjs <target-path>`
+   (exit `0` clean, `2` high-severity trap found, `1` usage/IO error).
    Catches SQLite `GENERATED ALWAYS AS ... VIRTUAL` traps, XML plist empty
    `<!DOCTYPE ... []>` aborts, >16 MiB `.asar` inflation, >32 decoy Electron
    fuse sentinels, >32 JSON/Safetensors nesting, honey sourcemaps, and

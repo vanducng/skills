@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const ASAR_WARN_BYTES = 16 * 1024 * 1024;
 const WASM_WARN_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT_READ_BYTES = 512 * 1024;
+const MAX_SANITIZE_PLIST_BYTES = 16 * 1024 * 1024;
 const MAX_SQLITE_SCAN_BYTES = 8 * 1024 * 1024;
 const STREAM_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_SAFETENSORS_HEADER_BYTES = 64n * 1024n * 1024n;
@@ -234,6 +235,11 @@ export function scanFile(filePath, { sanitizePlistOut = null } = {}) {
   if (ext === '.plist') {
     const { buf } = readPrefix(filePath, 16);
     if (buf.subarray(0, 6).toString('ascii') !== 'bplist') {
+      if (sanitizePlistOut && stat.size > MAX_SANITIZE_PLIST_BYTES) {
+        const err = new Error(`Plist size ${stat.size} exceeds ${MAX_SANITIZE_PLIST_BYTES}-byte sanitize cap.`);
+        err.code = 'EPLIST_TOO_LARGE';
+        throw err;
+      }
       const text = sanitizePlistOut
         ? fs.readFileSync(filePath, 'utf8')
         : readPrefix(filePath, MAX_TEXT_READ_BYTES).buf.toString('utf8');
@@ -291,7 +297,18 @@ export function scanTarget(targetPath, opts = {}) {
   const stack = [targetPath];
   while (stack.length > 0) {
     const cur = stack.pop();
-    const entries = fs.readdirSync(cur, { withFileTypes: true });
+    let entries;
+    try {
+      entries = fs.readdirSync(cur, { withFileTypes: true });
+    } catch (err) {
+      findings.push({
+        vector: 'scan-io-error',
+        severity: 'low',
+        file: cur,
+        detail: `Could not read directory (${err.code || err.message}).`,
+      });
+      continue;
+    }
     for (const entry of entries) {
       if (scannedFiles >= MAX_FILES) {
         truncated = true;
@@ -302,7 +319,16 @@ export function scanTarget(targetPath, opts = {}) {
         if (!SKIP_DIRS.has(entry.name)) stack.push(full);
       } else if (entry.isFile()) {
         scannedFiles++;
-        findings.push(...scanFile(full));
+        try {
+          findings.push(...scanFile(full));
+        } catch (err) {
+          findings.push({
+            vector: 'scan-io-error',
+            severity: 'low',
+            file: full,
+            detail: `Could not inspect file (${err.code || err.message}).`,
+          });
+        }
       }
     }
     if (truncated) break;
@@ -372,7 +398,13 @@ function main(argv) {
     }
   }
 
-  const reports = resolvedTargets.map((t) => scanTarget(t, { sanitizePlistOut }));
+  let reports;
+  try {
+    reports = resolvedTargets.map((t) => scanTarget(t, { sanitizePlistOut }));
+  } catch (err) {
+    console.error(JSON.stringify({ error: err.code || 'scan_failed', detail: err.message }));
+    process.exit(1);
+  }
   const report = reports.length === 1
     ? reports[0]
     : {

@@ -104,6 +104,12 @@ test('streams >8 MiB binaries for fuse sentinels, scans dist/, supports symlink 
     const overwriteRes = spawnSync(process.execPath, [symlinkScript, plistFile, '--sanitize-plist', plistFile, '--warn-only'], { encoding: 'utf8' });
     assert.equal(overwriteRes.status, 1);
 
+    const gateRes = spawnSync(process.execPath, [symlinkScript, plistFile], { encoding: 'utf8' });
+    assert.equal(gateRes.status, 2);
+
+    const badOutRes = spawnSync(process.execPath, [symlinkScript, plistFile, '--sanitize-plist', path.join(tmp, 'no-such-dir', 'out.plist'), '--warn-only'], { encoding: 'utf8' });
+    assert.equal(badOutRes.status, 1);
+
     const sanitizedOut = path.join(tmp, 'Big.clean.plist');
     execFileSync(process.execPath, [symlinkScript, plistFile, '--warn-only', '--sanitize-plist', sanitizedOut], { encoding: 'utf8' });
     const written = fs.readFileSync(sanitizedOut, 'utf8');
