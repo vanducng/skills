@@ -115,6 +115,21 @@ test('streams >8 MiB binaries for fuse sentinels, scans dist/, supports symlink 
     const written = fs.readFileSync(sanitizedOut, 'utf8');
     assert.ok(!written.includes('[]'));
     assert.ok(written.endsWith('</plist>'));
+
+    if (typeof process.getuid !== 'function' || process.getuid() !== 0) {
+      const blockedDir = path.join(tmp, 'unreadable-dir');
+      fs.mkdirSync(blockedDir);
+      fs.writeFileSync(path.join(blockedDir, 'secret.js'), 'export const x = 1;\n');
+      fs.chmodSync(blockedDir, 0o000);
+      try {
+        const ioRes = spawnSync(process.execPath, [symlinkScript, blockedDir], { encoding: 'utf8' });
+        assert.equal(ioRes.status, 1);
+        const ioParsed = JSON.parse(ioRes.stdout);
+        assert.ok(ioParsed.findings.some((f) => f.vector === 'scan-io-error'));
+      } finally {
+        fs.chmodSync(blockedDir, 0o755);
+      }
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

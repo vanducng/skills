@@ -418,6 +418,9 @@ function main(argv) {
 
   const hasHigh = report.findings.some((f) => f.severity === 'high');
   if (hasHigh && !warnOnly) process.exit(2);
+
+  const hasIoError = report.findings.some((f) => f.vector === 'scan-io-error');
+  if (hasIoError && !warnOnly) process.exit(1);
 }
 
 function isDirectRun() {
