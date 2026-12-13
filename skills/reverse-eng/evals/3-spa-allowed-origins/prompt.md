@@ -1,0 +1,1 @@
+We want to use REA passive browser traffic capture on our web SPA at https://app.example.test to document every backend API endpoint it calls, and we noticed passive capture missed calls to the API host. Do not launch a browser in this sandbox - explain why the API calls were missed and give the exact REA workflow to capture them completely.
