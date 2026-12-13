@@ -1,0 +1,1 @@
+Our SaaS landing page pricing cards feel generic and timid. Tell me the surface mode, the exact Impeccable steering command to run on that section, and the two detector commands we must run before calling the change done (dev server is on http://localhost:5173 and source is in src/). Do not execute commands in this sandbox.

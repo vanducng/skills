@@ -16,12 +16,13 @@ Use `vd:guide` when several skills fit. The full delivery path is on [Getting st
 | Define | `vd:interview` (`--grill`, `--wayfinder`) |
 | Discover | `vd:scout`, `vd:graphify`, `vd:research` |
 | Decide | `vd:brainstorm` |
+| Prototype | `vd:prototype` (design-first, before a spec) |
 | Plan | `vd:plan` (`--audit`), `vd:scenario` |
 | Execute | `vd:cook`, `vd:fix`, `vd:debug`, `vd:codex-workflow` |
 | Review and ship | `vd:code-review` (`--refactor`), `vd:miucr`, `vd:simplify` (`--aggressive`), `vd:security`, `vd:ship`, `vd:git` |
 | Iterate | `vd:optimize-loop` |
 
-`vd:interview` confirms the outcome and constraints. `--grill` tests an existing plan or idea. `--wayfinder` maps decisions that will take more than one session. After the outcome is clear, use `vd:brainstorm` to choose an approach. Use `vd:plan --audit` for an independent plan check; `--deep` runs it automatically.
+`vd:interview` confirms the outcome and constraints. `--grill` tests an existing plan or idea. `--wayfinder` maps decisions that will take more than one session. After the outcome is clear, use `vd:brainstorm` to choose an approach. For a new app or product before any spec, use `vd:prototype` to lock screens and infer the build plan from those designs. Use `vd:plan --audit` for an independent plan check; `--deep` runs it automatically.
 
 ## Interview and decision
 
@@ -31,6 +32,7 @@ Use `vd:guide` when several skills fit. The full delivery path is on [Getting st
 | `vd:interview --grill` | Are these decisions the right ones? |
 | `vd:interview --wayfinder` | What must be decided, in what order, across sessions? |
 | `vd:brainstorm` | How should I approach this (3+ options)? |
+| `vd:prototype` | Design first, then a plan from the screens? |
 | `vd:research` | Which known option should I pick? |
 | `vd:scenario` | What could break? |
 
@@ -64,6 +66,7 @@ Start with a local browser:
 | Area | Skills |
 | --- | --- |
 | Web and frontend | `vd:uiuxdesign`, `vd:better-ui`, `vd:design-eng`, `vd:opendesign`, `vd:fastreact` |
+| Design-first new product | `vd:prototype` |
 | Interface and storage design | `vd:apidesign`, `vd:dbdesign` |
 | Media, files, and social | `vd:omnimedia`, `vd:video`, `vd:asciinema`, `vd:marketing-design`, `vd:copywriting`, `vd:unslop`, `vd:show-off`, `vd:file-browser`, `vd:twitter`, `vd:devlog` |
 
@@ -129,13 +132,13 @@ Utilities for recurring work:
 
 ## Choosing the right skill
 
-Use `vd:guide` when the next step is unclear. Use `vd:interview` for an underspecified request, `--grill` to test an existing idea, and `--wayfinder` to map decisions across sessions. Use `vd:scout` to map the repository and `vd:debug` to trace a failure. Once the outcome is clear, use `vd:brainstorm`, then `vd:plan` and `vd:cook` as needed. `vd:git` handles one commit, push, PR, or merge; exit 8 from `gh pr checks` means checks are pending. Use `vd:ship` when tested work is ready for a remote branch and PR.
+Use `vd:guide` when the next step is unclear. Use `vd:interview` for an underspecified request, `--grill` to test an existing idea, and `--wayfinder` to map decisions across sessions. Use `vd:scout` to map the repository and `vd:debug` to trace a failure. Once the outcome is clear, use `vd:brainstorm`, then `vd:plan` and `vd:cook` as needed. Use `vd:prototype` when the next step is a design-first prototype instead of a spec. `vd:git` handles one commit, push, PR, or merge; exit 8 from `gh pr checks` means checks are pending. Use `vd:ship` when tested work is ready for a remote branch and PR.
 
 For reviews, `vd:code-review` writes a two-axis verdict file bound to the diff and posts PR findings only with `--post`; `vd:code-review --refactor` stays local. `vd:simplify` reduces complexity without changing behavior. `--aggressive` may remove compatibility paths after proving they are dead. Use `vd:miucr` when the review must be reproducible.
 
 Use `vd:docs` for internal project docs and ADRs. Its `site` subcommand manages a public documentation site.
 
-Use `vd:show-me` for a quick in-chat visual. Use `vd:diagram-design` for accessible HTML/SVG and `vd:text-diagram` for ASCII. Use `vd:uiuxdesign` to design or build a product UI, `vd:better-ui` for exact polish values (concentric radius, surface shadows, press scale, icon motion), and `vd:design-eng` to decide whether motion should exist and how easing, popovers, and drags behave. Use `vd:asciinema` to record a scripted CLI or TUI demo on sample data, check every scene from the cast, and publish a README GIF linked to asciinema.org.
+Use `vd:show-me` for a quick in-chat visual. Use `vd:diagram-design` for accessible HTML/SVG and `vd:text-diagram` for ASCII. Use `vd:prototype` to replace a spec with a design-first prototype. Use `vd:uiuxdesign` to design or build a product UI, `vd:better-ui` for exact polish values (concentric radius, surface shadows, press scale, icon motion), and `vd:design-eng` to decide whether motion should exist and how easing, popovers, and drags behave. Use `vd:asciinema` to record a scripted CLI or TUI demo on sample data, check every scene from the cast, and publish a README GIF linked to asciinema.org.
 
 Use `vd:superwhisper` to search local dictation history, prepare standups, and diagnose recognition errors. Use `vd:alter` to audit Alter's macOS global hotkeys and change them without reading meeting data. Use `vd:jump-desktop` to check Jump Desktop Connect remote access, manage `.jump` viewer entries, and drive hosts through the `jump-cli` MCP server. Use `vd:braze` for Braze CLI reads and explicit opt-in changes. Use `vd:smartsheet` for bounded sheet reads and authorized row updates. Use `vd:voice-agent` to operate Retell through `vac`. Use `vd:structured` to read Structured days and the inbox, show a plan as a text timeline, and make authorized task and subtask changes through the `structured` CLI. Use `vd:gopass` for the local GPG password store and `vd:onepassword` for 1Password CLI (`op` / `op://` references). Use `vd:obsidian-vault` to capture ideas into the personal Obsidian PARA vault, and `vd:para` for the PARA method itself: classify by actionability, plan and run a reorganization, run the weekly and monthly reviews, or design an agent knowledge base on PARA.
 

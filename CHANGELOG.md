@@ -2,6 +2,21 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.108.0](https://github.com/vanducng/skills/compare/v1.107.0...v1.108.0) (2026-12-13)
+
+
+### Features
+
+* add frontend skill unifying Impeccable and UI skills ([81d66e9](https://github.com/vanducng/skills/commit/81d66e9ea99aec7a2493535d8e510e4915ef9c3e))
+* add prototype skill ([e794d8d](https://github.com/vanducng/skills/commit/e794d8dd55624da486c675fd57ef85b5f5b73787))
+* added frontend skill unifying Impeccable and UI skills ([3136bd7](https://github.com/vanducng/skills/commit/3136bd7f01e3aab9177e2268ae0a2318e43dd415))
+* added prototype skill ([3d35415](https://github.com/vanducng/skills/commit/3d354158bec6247cd525f874419da182bf65d6ac))
+
+
+### Bug Fixes
+
+* **skill-audit:** index plugin-installed skills in the registry scan ([8bcee2a](https://github.com/vanducng/skills/commit/8bcee2ae03904f9b7c0b2694a442e50b15fc0a0b))
+
 ## [1.107.0](https://github.com/vanducng/skills/compare/v1.106.0...v1.107.0) (2026-12-12)
 
 
