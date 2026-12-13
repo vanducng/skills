@@ -81,6 +81,7 @@ If two apply, prefer `vd:fix` for failures and `vd:cook --quick` for small build
 | Need | Skill |
 |---|---|
 | Map the repo | `vd:scout` |
+| Reverse engineer a shipped binary, `.app`, `.asar`, APK, or capture | `vd:reverse-eng` |
 | Sync a projects workspace across fleet hosts | `vd:openrig-workspace` |
 | Cited comparison of known options | `vd:research` |
 | Edge cases / blast radius | `vd:scenario` |
