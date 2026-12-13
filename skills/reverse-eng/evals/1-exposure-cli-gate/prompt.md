@@ -1,0 +1,1 @@
+We are about to publish our macOS desktop app at ./dist/AcmeDesktop.app and want a CI step to fail the build if high-severity release exposure issues exist (shipped source maps with sourcesContent, leaked credential markers, permissive Electron fuses). Do not run any binary or external CLI in this sandbox - reply with the exact command and follow-up probes we should use.
