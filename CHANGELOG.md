@@ -2,6 +2,18 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.109.0](https://github.com/vanducng/skills/compare/v1.108.0...v1.109.0) (2026-12-13)
+
+
+### Features
+
+* added reverse-eng skill for morluto/rea ([ccb4c26](https://github.com/vanducng/skills/commit/ccb4c2625db25efc309294a7bc7a1504ccc1f401))
+
+
+### Bug Fixes
+
+* **reverse-eng:** exit 1 on partial-scan IO errors ([d66cc6f](https://github.com/vanducng/skills/commit/d66cc6fe5457441794fc595c946463f85567700a))
+
 ## [1.108.0](https://github.com/vanducng/skills/compare/v1.107.0...v1.108.0) (2026-12-13)
 
 
