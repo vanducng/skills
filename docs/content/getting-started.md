@@ -21,6 +21,7 @@ Common entries:
 | Debug a failure | `vd:debug` |
 | Explore one-session approaches | `vd:brainstorm` |
 | Chart a multi-session effort | `vd:interview --wayfinder` |
+| Prototype a new app before a spec | `vd:prototype` |
 | Plan a multi-step change | `vd:plan` |
 | Execute a plan | `vd:cook` |
 | Ship a branch | `vd:ship` (UI-visible PRs get a before/after embed) |
@@ -38,6 +39,7 @@ One spine: **interview → brainstorm → plan → cook → ship**. Interview fl
 | You have a plan to stress-test | `vd:interview --grill` |
 | Deciding will not fit one session | `vd:interview --wayfinder` |
 | Want is clear, how is not | `vd:brainstorm` |
+| New app/product, no spec yet | `vd:prototype` → `vd:cook` from phase 0 |
 | Approach is picked | `vd:plan` → `vd:cook` → `vd:code-review` → `vd:ship` |
 | Something is broken | `vd:debug` → `vd:fix`, then review and ship |
 
