@@ -103,6 +103,17 @@ class Convert(unittest.TestCase):
         self.assertIn('data-width="760" data-width-type="pixel"', body)
         self.assertEqual(lint(body), [])
 
+    def test_one_table_or_figure_can_break_out_wider(self):
+        html = ('<div data-layout="wide"><table><tr><th>Key</th><th>Notes</th></tr></table></div>'
+                '<table><tr><th>Key</th><th>Notes</th></tr></table><img src="c.png" alt="C" data-layout="wide">')
+        body, errors, _ = run(html, widths={"Key": 400, "Notes": 800}, media={"c.png": {"fileId": "f", "width": 2000, "height": 1000}},
+                              layout="standard")
+        self.assertEqual(errors, [])
+        self.assertIn('<table data-layout="wide"><tr><th data-colwidth="320">Key</th><th data-colwidth="640">Notes</th>', body)
+        self.assertIn('<table data-layout="default"><tr><th data-colwidth="253">Key</th>', body)
+        self.assertIn('data-layout="wide" data-width="960" data-width-type="pixel"', body)
+        self.assertEqual(lint(body), [])
+
     def test_paragraph_newlines_collapse_and_ids_drop(self):
         body, _, _ = run('<h2 id="summary">Summary</h2>\n<p>one line\nwrapped by pandoc</p><pre><code>keep\nlines</code></pre>')
         self.assertIn("<h2>Summary</h2>", body)
@@ -168,10 +179,11 @@ class Checks(unittest.TestCase):
         self.assertEqual(check("03-reupload-update", {"publish.sh": sh}), 1)
         self.assertEqual(check("03-reupload-update", {"body.html": old.replace(OLD_ID, NEW_ID), "publish.sh": sh.replace(" --content-width max", "")}), 1)
 
+    @unittest.skipUnless(shutil.which("pandoc"), "pandoc not installed")
     def test_05_markdown_standard_page(self):
         fixture = EVALS / "05-markdown-standard-page" / "fixture"
         media = {"charts/burndown.png": {"fileId": "5d0c2a3e-1b7f-4c55-9a51-2f6c0e8b1a01"}}
-        widths = {"#": 30, "Board": 80, "Title": 220, "Goal": 340, "Owner": 90}
+        widths = {"#": 30, "Board": 100, "Title": 220, "Goal": 320, "Owner": 90}
         out = Path(tempfile.mkdtemp()) / "report.html"
         subprocess.run([str(HERE / "markdown_to_html.sh"), str(fixture / "report.md"), str(out)], check=True, capture_output=True)
         good, errors, _ = run(out.read_text(), widths=widths, media=media, page_id="100005", base=fixture, layout="standard")

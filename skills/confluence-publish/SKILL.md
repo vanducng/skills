@@ -43,12 +43,15 @@ To find your personal space, run `twg confluence space me`. Read its instruction
    - The converter's `--layout` and twg's `--content-width` must match. Otherwise full-width tables spill past the text on a standard page.
 4. **Size tables for the layout.**
    - In standard and wide, the converter scales each table's columns to fit; pass `--widths` so the scaling keeps your proportions.
-   - Narrow columns (ids, boards, owners, dates) need 70 to 110px so "DEVOPS" doesn't break mid-word.
+   - Narrow columns (ids, boards, owners, dates) need 90 to 110px; at 84px "DEVOPS" still breaks mid-word.
    - Prose columns get the rest.
+   - A dense table (many columns, long cells) can break out to 960px alone. In markdown, wrap it in `::: {data-layout=wide}` and `:::`; in HTML, use `<table data-layout="wide">` or a wrapping `<div data-layout="wide">`.
+   - Keep simple tables at the text width.
 5. **Every chart and screenshot is an attachment.**
    - Render SVG and Mermaid to PNG at 2x first (`references/charts.md`).
    - Figures default to the layout's content width (760, 960 or 1800px), so a 1000px diagram shrinks by about a quarter on a standard page.
-   - A diagram that needs its full size goes in an appendix, or attached as a file.
+   - A detailed diagram can break out to 960px: `![alt](a.png){data-layout=wide}`, or `data-layout="wide"` on the `<img>`. Simple diagrams stay at the text width.
+   - A diagram that needs more room than that goes in an appendix, or attached as a file.
 6. **A re-upload under the same file name gets a new `fileId`.** Rebuild the body and update the page, or the page keeps the old picture. `publish.py` does both on every run.
 7. **Updates need a fresh snapshot token from `get`, taken just before the update.** twg nests it differently per command, so search for it: `jq -r '[.. | objects | (.snapshotToken? // .snapshot?.token?) | select(. != null)] | first'`. A rename is `update --title` alone: don't resend the body.
 8. **twg rejects some HTML:** `id` attributes and `<ac:...>` storage XML. The converter drops ids. A `validation_failed` reply names the offending tag.
