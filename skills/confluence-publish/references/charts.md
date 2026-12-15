@@ -8,12 +8,16 @@ rendered text px ≈ font px × min(1, content width / chart width)
 
 `chart width` is the chart's own CSS width (the SVG viewBox width), not the PNG's pixel width: a 2x export doubles both, and the ratio is unchanged.
 
-Content width measured on a full-width page (`--content-width max`), body text 16px:
+Content width per layout, body text 16px:
 
-| Browser window | Content width |
+| Page layout | Content width |
 |---|---|
-| 1600px | about 1235px |
-| 1440px | about 1057px |
+| standard (`--content-width narrow`) | 760px |
+| wide | 960px |
+| full (`--content-width max`), 1600px window | about 1235px |
+| full, 1440px window | about 1057px |
+
+On a standard page, a 1000px-wide chart shows at 0.76×, so 14px text needs an 18px font. Prefer charts 760 to 1000px wide.
 
 Aim for 14px or more at 1235px. Solve for the font size to author with:
 

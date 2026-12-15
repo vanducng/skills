@@ -29,6 +29,6 @@ if OLD in ids:
 for fig, _ in media(body):
     if fig.get("data-width-type") != "pixel":
         fail("the chart lost its pixel width")
-assert_tables_sized(body)
+assert_tables_sized(body, "full-width")
 print("ok")
 PY
