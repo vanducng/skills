@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Turn a local HTML report into a Confluence Cloud body for `twg confluence content create|update --format html`.
 
-  to_confluence.py REPORT.html [-o BODY.html] [--widths JSON|FILE] [--media FILE] [--page-id ID] [--figure-width 1800]
+  to_confluence.py REPORT.html [-o BODY.html] [--layout standard|wide|full] [--widths JSON|FILE] [--media FILE]
+                   [--page-id ID] [--figure-width PX]
   to_confluence.py --lint BODY.html
+
+--layout sets table and figure widths for the page width the page is published with: standard (the default page,
+`twg ... --content-width narrow`, 760px of content), wide (960px) or full (`--content-width max`). In standard and
+wide a table's columns are scaled to fit, and figures default to the content width.
 
 --widths maps a table header to a column width in px ({"Status": 110}); other columns get a width estimated from
 their longest cell. --media maps an <img src> (or its basename) or an inline <svg> id ("#velocity", else "svg-1",
@@ -39,6 +44,12 @@ COLORS = {
 }
 PANEL_TYPES = {"warning": {"warn", "warning"}, "error": {"error", "danger"}, "success": {"success"}}
 LANG = re.compile(r"language-[\w+#-]+")
+# page layout -> (table data-layout, content px, figure px, twg --content-width)
+LAYOUTS = {"standard": ("default", 760, 760, "narrow"), "wide": ("wide", 960, 960, "wide"),
+           "full": ("full-width", None, 1800, "max")}  # fmt: skip
+TABLE_LAYOUTS = {"default", "center", "wide", "full-width"}
+MIN_COL = 60
+LOOSE_LIST = re.compile(r"(?:^|[.:;!?]\s)- \S")  # "text: - item - item": a markdown list pandoc left in a paragraph
 
 
 def norm(text: str) -> str:
@@ -128,10 +139,11 @@ class TableScan(HTMLParser):
 
 
 class Converter(HTMLParser):
-    def __init__(self, tables, widths, media, page_id, base, figure_width):
+    def __init__(self, tables, widths, media, page_id, base, figure_width, layout="full"):
         super().__init__(convert_charrefs=True)
         self.tables, self.widths, self.media, self.page_id = iter(tables), widths, media, page_id
         self.base, self.figure_width = base, figure_width
+        self.table_layout, self.content_px = LAYOUTS[layout][0], LAYOUTS[layout][1]
         self.out, self.stack, self.drop, self.svgs = [], [], 0, 0
         self.skip_svg, self.svg, self.svg_title, self.svg_title_on = 0, {}, "", False
         self.errors, self.estimated = [], {}
@@ -271,6 +283,7 @@ class Converter(HTMLParser):
                 self.emit_media(entry, a.get("alt", "") or Path(src).name, self.base / src)
             return
 
+        a.pop("id", None)  # twg rejects id attributes ("Unsupported attribute 'id' on <h2>")
         if tag in UNWRAP or (tag == "section" and "data-type" not in a):
             return self.push(tag, None)
         if tag == "figure" and "data-type" not in a:
@@ -300,10 +313,10 @@ class Converter(HTMLParser):
 
         if tag == "table":
             info = next(self.tables, {"headers": {}, "longest": {}})
-            a["data-layout"] = "full-width"
+            a["data-layout"] = self.table_layout
             self.before_block()
             self.open_tag("table", a)
-            return self.push("table", "table", info=info, grid=Grid())
+            return self.push("table", "table", info=info, grid=Grid(), cols=self.fit(info))
         if tag == "tr":
             t = next((r for r in reversed(self.stack) if r["src"] == "table"), None)
             if t:
@@ -313,7 +326,8 @@ class Converter(HTMLParser):
             if t:
                 span, rowspan = spans(a)
                 col = t["grid"].place(span, rowspan)
-                a["data-colwidth"] = ",".join(str(self.width(t["info"], col + k)) for k in range(span))
+                a["data-colwidth"] = ",".join(str(t["cols"].get(col + k) or self.width(t["info"], col + k))
+                                              for k in range(span))  # fmt: skip
 
         out = RENAME.get(tag, tag)
         if out == "code":  # inline code may not carry other marks: close them around it
@@ -328,6 +342,16 @@ class Converter(HTMLParser):
         self.open_tag(out, a)
         if not void:
             self.push(tag, out)
+
+    def fit(self, info: dict) -> dict:
+        """Every column's width; scaled down to the content width on a standard or wide page."""
+        cols = sorted(set(info["headers"]) | set(info["longest"]))
+        widths = {c: self.width(info, c) for c in cols}
+        total = sum(widths.values())
+        if self.content_px and total > self.content_px:
+            scale = self.content_px / total
+            widths = {c: max(MIN_COL, int(w * scale)) for c, w in widths.items()}
+        return widths
 
     def width(self, info: dict, col: int) -> int:
         header = info["headers"].get(col, "")
@@ -388,6 +412,7 @@ class Converter(HTMLParser):
             return
         if data.strip() and not self.inside("pre"):
             self.before_inline()
+            data = re.sub(r"[ \t]*\n\s*", " ", data)  # a newline inside a paragraph renders as a line break
         self.emit(html.escape(data, quote=False))
 
     def finish(self) -> str:
@@ -405,6 +430,7 @@ class Lint(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.problems, self.marks, self.pre = [], [], 0
+        self.para, self.para_line = None, 0
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -417,8 +443,12 @@ class Lint(HTMLParser):
                 self.problems.append(f'{where} class="{a["class"]}" is not allowed')
         if tag in ("th", "td") and not re.fullmatch(r"\d+(,\d+)*", a.get("data-colwidth") or ""):
             self.problems.append(f"{where} needs data-colwidth (px, comma-separated for colspan)")
-        if tag == "table" and a.get("data-layout") != "full-width":
-            self.problems.append(f'{where} needs data-layout="full-width"')
+        if tag == "table" and a.get("data-layout") not in TABLE_LAYOUTS:
+            self.problems.append(f'{where} needs data-layout ({", ".join(sorted(TABLE_LAYOUTS))})')
+        if "id" in a:
+            self.problems.append(f"{where} id attributes are rejected by twg; drop them")
+        if tag == "p" and not self.pre:
+            self.para, self.para_line = "", self.getpos()[0]
         if tag == "svg":
             self.problems.append(f"{where} inline svg does not survive; render a PNG and attach it")
         if tag == "img" and not (a.get("src") or "").startswith(("http://", "https://")):
@@ -439,6 +469,17 @@ class Lint(HTMLParser):
             self.pre = max(0, self.pre - 1)
         if tag in MARKS and tag in self.marks:
             del self.marks[len(self.marks) - 1 - self.marks[::-1].index(tag)]
+        if tag == "p" and self.para is not None:
+            text, self.para = self.para, None
+            if "\n" in text.strip():
+                self.problems.append(f"line {self.para_line}: <p> has a line break in its text; it renders as a new line")
+            if LOOSE_LIST.search(" ".join(text.split())):
+                self.problems.append(f"line {self.para_line}: <p> holds a markdown list as text; put a blank line before "
+                                     "the list, or convert with markdown_to_html.sh")  # fmt: skip
+
+    def handle_data(self, data):
+        if self.para is not None:
+            self.para += data
 
 
 def lint(body: str) -> list[str]:
@@ -448,11 +489,13 @@ def lint(body: str) -> list[str]:
     return p.problems
 
 
-def convert(report: str, widths: dict, media: dict, page_id: str | None, base: Path, figure_width: int = 1800):
+def convert(report: str, widths: dict, media: dict, page_id: str | None, base: Path, figure_width: int | None = None,
+            layout: str = "standard"):  # fmt: skip
     scan = TableScan()
     scan.feed(report)
     scan.close()
-    c = Converter(scan.tables, {norm(k): int(v) for k, v in widths.items()}, media, page_id, base, figure_width)
+    c = Converter(scan.tables, {norm(k): int(v) for k, v in widths.items()}, media, page_id, base,
+                  figure_width or LAYOUTS[layout][2], layout)  # fmt: skip
     c.feed(report)
     c.close()
     return c.finish(), c.errors, c.estimated
@@ -472,7 +515,9 @@ def main(argv=None) -> int:
     ap.add_argument("--widths", help="header -> px, as inline JSON or a JSON file")
     ap.add_argument("--media", help="media map JSON file (or inline JSON)")
     ap.add_argument("--page-id", help="page id; media collection defaults to contentId-<page-id>")
-    ap.add_argument("--figure-width", type=int, default=1800, help="figure pixel width (clamps to the content area)")
+    ap.add_argument("--layout", choices=list(LAYOUTS), default="standard",
+                    help="page width the body is published with (default standard = --content-width narrow)")
+    ap.add_argument("--figure-width", type=int, help="figure pixel width (default: the layout's content width)")
     ap.add_argument("--lint", action="store_true", help="only check an existing body")
     args = ap.parse_args(argv)
 
@@ -484,7 +529,8 @@ def main(argv=None) -> int:
         return 1 if problems else 0
 
     body, errors, estimated = convert(text, load_json(args.widths), load_json(args.media), args.page_id,
-                                      args.input.resolve().parent, args.figure_width)  # fmt: skip
+                                      args.input.resolve().parent, args.figure_width, args.layout)  # fmt: skip
+    print(f"publish with: --content-width {LAYOUTS[args.layout][3]}", file=sys.stderr)
     if estimated:
         print("estimated widths (pin them with --widths): " + json.dumps(estimated), file=sys.stderr)
     problems = errors + lint(body)
