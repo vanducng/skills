@@ -21,8 +21,8 @@ NEW_ID = "c3e1f9a7-6b2d-4e8f-a1c4-5d7b9e0f2a02"
 OLD_ID = "0a4b7c1d-2e3f-4a5b-8c6d-9e0f1a2b3c01"
 
 
-def run(html, widths=None, media=None, page_id="42", base=HERE):
-    return convert(html, widths or {}, media or {}, page_id, base)
+def run(html, widths=None, media=None, page_id="42", base=HERE, layout="full"):
+    return convert(html, widths or {}, media or {}, page_id, base, layout=layout)
 
 
 class Convert(unittest.TestCase):
@@ -93,6 +93,28 @@ class Convert(unittest.TestCase):
         twice, _, _ = run(once)
         self.assertEqual(once, twice)
 
+    def test_standard_layout_fits_tables_and_figures_to_the_content_width(self):
+        html = '<table><tr><th>Key</th><th>Notes</th></tr><tr><td>A</td><td>x</td></tr></table><img src="c.png" alt="C">'
+        body, errors, _ = run(html, widths={"Key": 400, "Notes": 800}, media={"c.png": {"fileId": "f", "width": 2000, "height": 1000}},
+                              layout="standard")
+        self.assertEqual(errors, [])
+        self.assertIn('<table data-layout="default">', body)
+        self.assertIn('<th data-colwidth="253">Key</th><th data-colwidth="506">Notes</th>', body)
+        self.assertIn('data-width="760" data-width-type="pixel"', body)
+        self.assertEqual(lint(body), [])
+
+    def test_paragraph_newlines_collapse_and_ids_drop(self):
+        body, _, _ = run('<h2 id="summary">Summary</h2>\n<p>one line\nwrapped by pandoc</p><pre><code>keep\nlines</code></pre>')
+        self.assertIn("<h2>Summary</h2>", body)
+        self.assertIn("<p>one line wrapped by pandoc</p>", body)
+        self.assertIn("keep\nlines", body)
+        self.assertEqual(lint(body), [])
+
+    def test_lint_flags_loose_lists_line_breaks_and_ids(self):
+        bad = '<h2 id="x">T</h2><p><strong>Cost:</strong> estimates. - <strong>A:</strong> 1 - <strong>B:</strong> 2</p><p>a\nb</p>'
+        problems = lint(bad)
+        self.assertEqual(len(problems), 3, problems)
+
     def test_lint_flags_what_confluence_mangles(self):
         bad = '<b>x</b><p class=a>y</p><table><tr><td>1</td></tr></table><figure data-width-type="percentage"></figure><img src="c.png"><strong><code>z</code></strong>'
         self.assertEqual(len(lint(bad)), 7)
@@ -145,6 +167,21 @@ class Checks(unittest.TestCase):
         self.assertEqual(check("03-reupload-update", {"body.html": old.replace(OLD_ID, NEW_ID), "publish.sh": sh}), 0)
         self.assertEqual(check("03-reupload-update", {"publish.sh": sh}), 1)
         self.assertEqual(check("03-reupload-update", {"body.html": old.replace(OLD_ID, NEW_ID), "publish.sh": sh.replace(" --content-width max", "")}), 1)
+
+    def test_05_markdown_standard_page(self):
+        fixture = EVALS / "05-markdown-standard-page" / "fixture"
+        media = {"charts/burndown.png": {"fileId": "5d0c2a3e-1b7f-4c55-9a51-2f6c0e8b1a01"}}
+        widths = {"#": 30, "Board": 80, "Title": 220, "Goal": 340, "Owner": 90}
+        out = Path(tempfile.mkdtemp()) / "report.html"
+        subprocess.run([str(HERE / "markdown_to_html.sh"), str(fixture / "report.md"), str(out)], check=True, capture_output=True)
+        good, errors, _ = run(out.read_text(), widths=widths, media=media, page_id="100005", base=fixture, layout="standard")
+        self.assertEqual(errors, [])
+        self.assertEqual(check("05-markdown-standard-page", {"body.html": good}), 0)
+        plain = subprocess.run(["pandoc", "-f", "markdown", "-t", "html", str(fixture / "report.md")], capture_output=True, text=True).stdout
+        bad, _, _ = run(plain, widths=widths, media=media, page_id="100005", base=fixture, layout="standard")
+        self.assertEqual(check("05-markdown-standard-page", {"body.html": bad}), 1)
+        full, _, _ = run(out.read_text(), widths=widths, media=media, page_id="100005", base=fixture, layout="full")
+        self.assertEqual(check("05-markdown-standard-page", {"body.html": full}), 1)
 
     def test_04_rename_is_clean(self):
         sh = 'twg confluence content update --id 100004 --snapshot-token snap-91bd04aa7c --title "Sprint 42 report (final)" -y\n'
