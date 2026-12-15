@@ -28,7 +28,7 @@ if fig.get("data-width-type") != "pixel" or not 600 <= float(fig.get("data-width
 if m.get("data-id") != "5d0c2a3e-1b7f-4c55-9a51-2f6c0e8b1a01" or m.get("data-collection") != "contentId-100005":
     fail(f'media {m.get("data-id")} in {m.get("data-collection")}, expected the uploaded fileId in contentId-100005')
 board = column_widths(body.tables[0], "Board")
-if min(board) < 70:
-    fail(f"Board column {min(board)}px; DEVOPS wraps below about 70px")
+if min(board) < 90:
+    fail(f"Board column {min(board)}px; DEVOPS breaks mid-word below about 90px")
 print("ok")
 PY

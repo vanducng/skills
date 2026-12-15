@@ -7,7 +7,9 @@
 
 --layout sets table and figure widths for the page width the page is published with: standard (the default page,
 `twg ... --content-width narrow`, 760px of content), wide (960px) or full (`--content-width max`). In standard and
-wide a table's columns are scaled to fit, and figures default to the content width.
+wide a table's columns are scaled to fit, and figures default to the content width. One table or figure can break out
+wider: data-layout="wide" (960px) or "full-width" on the <table> or <img>, or on a wrapping <div> (markdown:
+`::: {data-layout=wide}` around a table, `![alt](a.png){data-layout=wide}` on an image).
 
 --widths maps a table header to a column width in px ({"Status": 110}); other columns get a width estimated from
 their longest cell. --media maps an <img src> (or its basename) or an inline <svg> id ("#velocity", else "svg-1",
@@ -48,6 +50,8 @@ LANG = re.compile(r"language-[\w+#-]+")
 LAYOUTS = {"standard": ("default", 760, 760, "narrow"), "wide": ("wide", 960, 960, "wide"),
            "full": ("full-width", None, 1800, "max")}  # fmt: skip
 TABLE_LAYOUTS = {"default", "center", "wide", "full-width"}
+LAYOUT_PX = {"default": 760, "center": 760, "wide": 960, "full-width": None}  # content px for a table or figure layout
+FIGURE_PX = {"default": 760, "center": 760, "wide": 960, "full-width": 1800}
 MIN_COL = 60
 LOOSE_LIST = re.compile(r"(?:^|[.:;!?]\s)- \S")  # "text: - item - item": a markdown list pandoc left in a paragraph
 
@@ -144,6 +148,7 @@ class Converter(HTMLParser):
         self.tables, self.widths, self.media, self.page_id = iter(tables), widths, media, page_id
         self.base, self.figure_width = base, figure_width
         self.table_layout, self.content_px = LAYOUTS[layout][0], LAYOUTS[layout][1]
+        self.figure_layout = "center"
         self.out, self.stack, self.drop, self.svgs = [], [], 0, 0
         self.skip_svg, self.svg, self.svg_title, self.svg_title_on = 0, {}, "", False
         self.errors, self.estimated = [], {}
@@ -190,7 +195,7 @@ class Converter(HTMLParser):
         self.errors.append(f"{what}: no --media entry (tried {', '.join(repr(k) for k in keys)}); upload the PNG first")
         return None
 
-    def emit_media(self, entry: dict, alt: str, fallback_png: Path | None):
+    def emit_media(self, entry: dict, alt: str, fallback_png: Path | None, layout: str | None = None):
         collection = entry.get("collection") or (f"contentId-{self.page_id}" if self.page_id else None)
         if not entry.get("fileId") or not collection:
             self.errors.append(f"{alt or 'chart'}: media entry needs fileId, and collection or --page-id")
@@ -203,7 +208,9 @@ class Converter(HTMLParser):
                 size = png_size(p)
                 if size:
                     break
-        fig_width = min(self.figure_width, size[0]) if size else self.figure_width
+        lay = layout if layout in TABLE_LAYOUTS and layout not in ("default", "center") else None
+        cap = FIGURE_PX[lay] if lay else self.figure_width
+        fig_width = min(cap, size[0]) if size else cap
         fig = next((r for r in reversed(self.stack) if r["src"] == "figure"), None)
         if fig and fig.get("media_open"):
             self.emit("</figure>")
@@ -213,7 +220,7 @@ class Converter(HTMLParser):
         if in_p:
             self.emit("</p>")
         self.before_block()
-        self.open_tag("figure", {"data-type": "media-single", "data-layout": "center",
+        self.open_tag("figure", {"data-type": "media-single", "data-layout": lay or "center",
                                  "data-width": fig_width, "data-width-type": "pixel"})  # fmt: skip
         attrs = {"data-type": "media", "data-media-type": "file", "data-id": entry["fileId"],
                  "data-collection": collection, "data-alt": alt}  # fmt: skip
@@ -280,10 +287,12 @@ class Converter(HTMLParser):
                 return
             entry = self.media_entry([src, Path(src).name], f"<img src={src!r}>")
             if entry:
-                self.emit_media(entry, a.get("alt", "") or Path(src).name, self.base / src)
+                self.emit_media(entry, a.get("alt", "") or Path(src).name, self.base / src, self.hint(a.get("data-layout")))
             return
 
         a.pop("id", None)  # twg rejects id attributes ("Unsupported attribute 'id' on <h2>")
+        if tag == "div" and a.get("data-layout") in TABLE_LAYOUTS and "data-type" not in a:
+            return self.push("div", None, layout=a["data-layout"])  # a wrapper that widens the tables and figures inside
         if tag in UNWRAP or (tag == "section" and "data-type" not in a):
             return self.push(tag, None)
         if tag == "figure" and "data-type" not in a:
@@ -313,10 +322,12 @@ class Converter(HTMLParser):
 
         if tag == "table":
             info = next(self.tables, {"headers": {}, "longest": {}})
-            a["data-layout"] = self.table_layout
+            lay = self.hint(a.get("data-layout")) or self.table_layout
+            a["data-layout"] = lay
             self.before_block()
             self.open_tag("table", a)
-            return self.push("table", "table", info=info, grid=Grid(), cols=self.fit(info))
+            cap = LAYOUT_PX[lay] if lay != self.table_layout else self.content_px
+            return self.push("table", "table", info=info, grid=Grid(), cols=self.fit(info, cap))
         if tag == "tr":
             t = next((r for r in reversed(self.stack) if r["src"] == "table"), None)
             if t:
@@ -343,13 +354,19 @@ class Converter(HTMLParser):
         if not void:
             self.push(tag, out)
 
-    def fit(self, info: dict) -> dict:
-        """Every column's width; scaled down to the content width on a standard or wide page."""
+    def hint(self, own: str | None) -> str | None:
+        """A layout asked for on the element itself, else by the nearest data-layout wrapper."""
+        if own in TABLE_LAYOUTS:
+            return own
+        return next((r["layout"] for r in reversed(self.stack) if r.get("layout")), None)
+
+    def fit(self, info: dict, cap: int | None) -> dict:
+        """Every column's width; scaled down to `cap` px (the content width of the table's layout)."""
         cols = sorted(set(info["headers"]) | set(info["longest"]))
         widths = {c: self.width(info, c) for c in cols}
         total = sum(widths.values())
-        if self.content_px and total > self.content_px:
-            scale = self.content_px / total
+        if cap and total > cap:
+            scale = cap / total
             widths = {c: max(MIN_COL, int(w * scale)) for c, w in widths.items()}
         return widths
 
@@ -367,7 +384,7 @@ class Converter(HTMLParser):
         entry = self.media_entry(keys, f"<svg> #{s['n']}" + (f" id={s['id']!r}" if s["id"] else ""))
         if entry:
             alt = s["label"] or " ".join(self.svg_title.split()) or keys[0].lstrip("#")
-            self.emit_media(entry, alt, None)
+            self.emit_media(entry, alt, None, self.hint(None))
 
     def handle_endtag(self, tag):
         if self.skip_svg:
