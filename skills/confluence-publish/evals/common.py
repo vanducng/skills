@@ -76,14 +76,29 @@ def column_widths(table: list[list[dict]], header: str) -> list[int]:
     return out
 
 
-def assert_tables_sized(body: Body):
+LAYOUT_PX = {"default": 760, "center": 760, "wide": 960, "full-width": None}
+
+
+def assert_tables_sized(body: Body, layout: str | None = None):
+    """Every cell has a numeric width; on a standard or wide table every row fits the content width.
+    `layout` pins the expected table data-layout ("default", "wide" or "full-width")."""
     if not body.tables:
         fail("no table in the body")
+    layouts = [a.get("data-layout") for tag, a in body.tags if tag == "table"]
+    for lay in layouts:
+        if lay not in LAYOUT_PX:
+            fail(f"a <table> with data-layout={lay!r}")
+        if layout and lay != layout and not (layout == "default" and lay == "center"):
+            fail(f'a <table> with data-layout="{lay}", expected "{layout}"')
     for tag, a in body.tags:
-        if tag == "table" and a.get("data-layout") != "full-width":
-            fail('a <table> without data-layout="full-width"')
         if tag in ("th", "td") and not re.fullmatch(r"\d+(\.\d+)?(,\d+(\.\d+)?)*", a.get("data-colwidth", "")):
             fail(f"<{tag}> without a numeric data-colwidth")
+    for table, lay in zip(body.tables, layouts):
+        cap = LAYOUT_PX.get(lay)
+        for row in table:
+            total = sum(float(w) for c in row for w in c.get("data-colwidth", "0").split(","))
+            if cap and total > cap + 8:
+                fail(f"a {lay} table row is {total:.0f}px wide, more than the {cap}px content width")
 
 
 def media(body: Body) -> list[tuple[dict, dict]]:
