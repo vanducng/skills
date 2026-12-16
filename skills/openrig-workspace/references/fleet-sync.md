@@ -52,7 +52,7 @@ Inspect the installed `git-sync-repos` wrapper, not just the workspace script. R
 | Host OS | Scheduler evidence |
 |---|---|
 | macOS | Discover the launch agent label and plist from the installed setup. Inspect `launchctl print "gui/$(id -u)/<label>"`, its arguments, latest run, and logs. |
-| Linux | Discover the installed user units. Inspect `systemctl --user list-timers --all`, the matching service, and `journalctl --user -u <service>`. |
+| Linux | Discover the installed user units. Inspect `systemctl --user list-timers --all`, the matching service, and `journalctl --user -u <service>`. A NEXT of `-` (status `active (elapsed)`) is a dead timer, and `restart` on the timer does not re-arm it. An `OnUnitActiveSec=` timer counts from its service's last activation; a oneshot killed mid-run (an oomd kill) never records one. Start the service once (`systemctl --user start <service>`) and the timer re-arms. |
 
 The wrapper can exit zero while a child workspace sync fails. Require a fresh result from the workspace itself. If records were skipped because a secret scanner was unavailable or failed, an `ok: current` line proves only Git convergence; it does not prove dirty records were committed.
 

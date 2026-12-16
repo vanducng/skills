@@ -80,7 +80,8 @@ the human, with the step 5 commands to run after.
    `rex server stop` then `rex server start`). `rex server stop` waits for the save to finish.
 5. Check `rex -S <host> ls`, restore anything missing with rexurrect, then `rig ps --nodes` and
    `rig terminal open <rig>` for each rig you were watching. After a host-level kill (memory, reboot)
-   with several rigs down, the operator runs `fleet host-recover <machine>` on that host instead: it
+   with several rigs down, follow `host-recovery.md`; its main step is the operator running
+   `fleet host-recover <machine>` on that host: it
    starts the daemon, brings back the rigs that were running before, reopens their Rex views under the
    old labels and wakes each lead with open rows. A seat runs it only with `--dry-run`.
 6. Agents that ran directly in Rex panes need resuming: `pi -c`, `claude -c`, `codex resume --last`.
@@ -114,3 +115,9 @@ rexurrect restore
 - Commands are typed, never run, unless listed in `auto_resume` in its config. Pi has no built-in
   resume definition.
 - Snapshots hold commands and scrollback, which can contain secrets. It keeps the state dir `0700`.
+- The autosave unit sends its output to null; read `$REXURRECT_STATE_DIR/rexurrect.log`. After a server
+  restart with no auto-restore, `save` refuses ("holds sessions Rex carried over ... which rexurrect hasn't
+  replaced yet") and keeps the last snapshot, so autosave stops until something restores into that
+  instance. `restore --force` replaces the live sessions with that old snapshot. When the live layout is the
+  one to keep (rexurrect 0.4.0): append the `instance:` id from `rex server status` to
+  `$REXURRECT_STATE_DIR/restored-instances`, then `save`.
