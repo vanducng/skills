@@ -42,6 +42,21 @@ A `!` on a `rig up <rig> --existing` step does not mean the rig is down. Read `r
 on a rig that came up fails with HTTP 409 "has live sessions". Then `rig ps --nodes --rig <rig>` for any `partial`
 rig, and `fleet/bin/pi-rig-check <rig>` for the footers.
 
+Rex views: `host-recover` finds a rig's old view by a window label `openrig:rig:<id>#`, but on OpenRig 0.7.32 a
+view's window is labelled with its seat list, so it reports "had no Rex view" and reopens none. After a Rex
+restart the old sessions keep their labels (`<n>-<rig>`) and layout but hold plain shells, not seats. Per rig, the
+same steps it would run:
+
+```sh
+rig terminal open <rig> --provider rex --json      # opened lists every seat; absent and degraded stay empty
+rex session list --json                            # the one new session id
+rex session kill <old session id>
+rex session rename <new session id> <n>-<rig>
+rex session move <new session id> --index <n>
+```
+
+Leave sessions that are not rig views (an operator's cockpit) alone, then save a rexurrect snapshot.
+
 ## 4. What else died with it
 
 - Units that call `rig` (an MCP front door, scan timers) recover on their next start. Clear their failure
