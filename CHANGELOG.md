@@ -2,6 +2,17 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.110.0](https://github.com/vanducng/skills/compare/v1.109.0...v1.110.0) (2026-12-16)
+
+
+### Features
+
+* add paper skill ([9e423b0](https://github.com/vanducng/skills/commit/9e423b06a25bcb1ccee7e3ed8bba958a68ab6082))
+* **confluence-publish:** add one-command publish and markdown conversion ([5e72577](https://github.com/vanducng/skills/commit/5e72577242064b6ac32f73d2a0529bdd2f303bd5))
+* **confluence-publish:** fit reports to the page layout and publish in one command ([9341941](https://github.com/vanducng/skills/commit/93419413860eb9c4201455de90e96f4d09605a05))
+* **confluence-publish:** fit tables and figures to the page layout ([784ca58](https://github.com/vanducng/skills/commit/784ca585a894656a62e765ffe9cf3f59fa1509b0))
+* **confluence-publish:** let one table or figure break out to wide ([4544fb3](https://github.com/vanducng/skills/commit/4544fb32e9bd7ec3961c68cbb77b01b73c73168a))
+
 ## [1.109.0](https://github.com/vanducng/skills/compare/v1.108.0...v1.109.0) (2026-12-13)
 
 
