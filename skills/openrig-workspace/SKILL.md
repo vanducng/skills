@@ -1,6 +1,6 @@
 ---
 name: openrig-workspace
-description: Work inside the org/project/task projects workspace (`$PROJECTS_ROOT`) across harnesses and fleet hosts. Use whenever the cwd is under it or a task touches a project, mission, slice, task dir, worktree, rig or seat there, such as rig kind (`--kind feature --profile low|medium|high`, `--kind bugfix|sop|content`), slice and worktree names, starting or finishing a task, restarting or moving a rig, seat effort and quota, captain-signed messages, a seat treating a one-turn classifier refusal as a ban, Rex server upgrades on rig hosts, and workspace sync across macOS and Linux ('sync fleet', 'fleet sync'). Also owns resources.yaml and contacts.yaml ('update resources.yaml', 'collect resources for <project>', 'add this channel/thread/person', 'refresh contacts', 'who do we talk to about <topic>') and tracking boards ('track this on a board'). Defers OpenRig itself to `rig context get openrig-skills`, worktrees to the repo's command or vd:worktree, artifacts to vd:workbench, panes to Rex's rex skill.
+description: Work inside the org/project/task projects workspace (`$PROJECTS_ROOT`) across harnesses and fleet hosts. Use whenever the cwd is under it or a task touches a project, mission, slice, task dir, worktree, rig or seat there, such as rig kind (`--kind feature --profile low|medium|high`, `--kind bugfix|sop|content`), slice and worktree names, starting or finishing a task, restarting or moving a rig, seat effort and quota, captain-signed messages, a classifier refusal read as a ban, Rex upgrades, recovering a host whose rigs died, and workspace sync across macOS and Linux ('sync fleet', 'fleet sync'). Also owns resources.yaml and contacts.yaml ('update resources.yaml', 'collect resources for <project>', 'add this channel/thread/person', 'refresh contacts', 'who do we talk to about <topic>') and tracking boards ('track this on a board'). Defers OpenRig itself to `rig context get openrig-skills`, worktrees to the repo's command or vd:worktree, artifacts to vd:workbench, panes to Rex's rex skill.
 license: MIT
 metadata:
   author: vanducng
@@ -200,6 +200,7 @@ OpenRig's own procedures come from the installed CLI, so they always match the r
 | Restarting a team rig, moving a task dir or project to another cwd or host | [references/openrig-ops.md](references/openrig-ops.md), Restart or move a team rig |
 | Changing a seat's effort or model, quota running hot | [references/openrig-ops.md](references/openrig-ops.md), Tune seat effort |
 | Upgrading or restarting the Rex server on a host with rigs | [references/rex-upgrade.md](references/rex-upgrade.md) |
+| A host's rigs, daemon or Rex died together (memory kill, reboot), or `rig` says the daemon is not running | [references/host-recovery.md](references/host-recovery.md) |
 | Where an org's decisions and escalations go (its org seat), reaching it across hosts, desk state, retiring the old conductor rig | [references/org-seats.md](references/org-seats.md) |
 | Posting a project update to a team channel: shape, mentions, post and read back | [references/team-update.md](references/team-update.md) |
 
