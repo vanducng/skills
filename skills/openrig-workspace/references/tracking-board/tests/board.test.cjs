@@ -22,6 +22,8 @@ const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "tb-test-"))
 test.after(() => { for (const d of tmps) fs.rmSync(d, { recursive: true, force: true }); });
 const hasPandoc = spawnSync("pandoc", ["--version"]).status === 0;
 const needsPandoc = { skip: !hasPandoc && "pandoc is not installed" };
+const hasGitleaks = spawnSync("gitleaks", ["version"]).status === 0;
+const needsExport = { skip: (!hasPandoc && "pandoc is not installed") || (!hasGitleaks && "gitleaks is not installed") };
 
 test("render: question cards, the open ones listed per document; raw HTML in a card is text, an unknown block loses its attributes", needsPandoc, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tb-q-"));
@@ -1433,4 +1435,114 @@ test("idea: runs at once each land, once; a stale lock is taken over, a live one
   assert.equal((await new Promise(ok => spawn(process.execPath, [board, "idea", "o/p/s", "--feedback", b, "--note", "nope"], { env: { PATH: process.env.PATH, ...env } }).on("close", ok))), 2);
   assert.equal(fs.existsSync(lock), false, "a refusal releases the lock");
   assert.deepEqual(fs.readdirSync(d).filter(f => /\.(tmp|stale)$/.test(f)), [], "no temp or stale files are left");
+});
+
+// A synthetic projects root for the export guard: the board's own org, another org with a person, and nothing real.
+function projectsRoot(root) {
+  const p = path.join(root, "projects");
+  for (const [org, name] of [["demo", "Demo Works"], ["zenith", "Zenith Labs"]]) {
+    fs.mkdirSync(path.join(p, "orgs", org), { recursive: true });
+    fs.writeFileSync(path.join(p, "orgs", org, "org.yaml"), `id: ${org}\nname: ${name}\n`);
+  }
+  fs.writeFileSync(path.join(p, "orgs", "zenith", "contacts.yaml"), "contacts:\n  jroe:\n    name: Jane Roe\n");
+  return p;
+}
+// A token shape gitleaks finds, built here so no literal secret sits in the repo.
+const fakeToken = () => ["gh", "p_", "Zq8Lm2Rt5Vx9", "Bn4Kd7Hs1Jf3", "Gw6Pc0Ya2Ue5Q"].join("");
+const exportBoard = (root, docs) => {
+  const d = put(root, "demo/audit/sample", { ...fixture, docs: Object.keys(docs).map(id => ({ id, src: `${id}.md` })) });
+  for (const [id, [status, body]] of Object.entries(docs)) fs.writeFileSync(path.join(d, `${id}.md`), `---\nid: ${id}\ntype: adr\nstatus: ${status}\n---\n${body}`);
+  return d;
+};
+const settled = `# Retry budget ADR
+
+Read [the guide](https://example.com/guide), [the notes](doc-notes.html), [write](mailto:team), [Rollout](#rollout) and ![a chart](chart.png).
+
+Demo Works owns this.
+
+## Agreed?
+
+:::question
+Do we take this decision?
+
+- [x] Yes, as written
+- [ ] Not yet
+
+Answered: Jane Roe, 2026-12-17
+:::
+
+:::question-text
+What should the note say?
+
+Answer: We pause retries per partner.
+Answered: jane@example.org, 2026-12-16
+:::
+
+## Rollout
+
+Done.
+`;
+
+test("export: an agreed or published document becomes one standalone file: no script, nothing loaded, decisions without who, safe links only", needsExport, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root);
+  const d = exportBoard(root, { adr: ["agreed", settled], pub: ["published", "Shipped.\n"] });
+  const r = run(["export", "demo/audit/sample", "adr", "--html", "--root", p], env);
+  assert.equal(r.code, 0, r.err);
+  const html = fs.readFileSync(path.join(d, "export-adr.html"), "utf8");
+  assert.match(r.out, /exported doc adr: .*export-adr\.html/);
+  assert.match(html, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">/);
+  assert.doesNotMatch(html, /<script|<img|<iframe|<link|@import|url\(|src=/i, "nothing that runs or loads");
+  assert.deepEqual([...html.matchAll(/href="([^"]*)"/g)].map(m => m[1]), ["https://example.com/guide", "#d-rollout"], "http(s) and # links only");
+  assert.match(html, /<p>Read <a href="https:\/\/example\.com\/guide">the guide<\/a>, the notes, write, <a href="#d-rollout">Rollout<\/a> and Image: a chart\.<\/p>/);
+  assert.match(html, /<h1 id="d-retry-budget-adr">Retry budget ADR<\/h1>\n<p class="meta">adr · agreed · updated 2026-11-08 10:30<\/p>/);
+  const rows = [...html.matchAll(/<tr>\n<td>([\s\S]*?)<\/td>\n<td>([\s\S]*?)<\/td>\n<td>([\s\S]*?)<\/td>\n<\/tr>/g)].map(m => m.slice(1));
+  assert.deepEqual(rows, [["Do we take this decision?", "Yes, as written", "2026-12-17"], ["What should the note say?", "We pause retries per partner.", "2026-12-16"]]);
+  assert.doesNotMatch(html, /Jane|jane@|qcard|Answered/, "who answered is left out, and so are the cards");
+  const out = path.join(root, "elsewhere", "pub.html"); fs.mkdirSync(path.dirname(out));
+  assert.equal(run(["export", "demo/audit/sample", "pub", "--html", "--out", out, "--root", p], env).code, 0, "published exports, --out puts it elsewhere");
+  assert.match(fs.readFileSync(out, "utf8"), /<title>pub<\/title>[\s\S]*<main>\n<h1>pub<\/h1>\n<p class="meta">adr · published · updated [^<]+<\/p>\n<p>Shipped\.<\/p>/, "no heading of its own: the title is added");
+  assert.deepEqual(fs.readdirSync(d).filter(f => /tmp$/.test(f)), []);
+});
+
+test("export: a secret, another org, a person, an email, a private path or host refuses it, line by line, never printing the secret", needsExport, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root), token = fakeToken();
+  const d = exportBoard(root, { adr: ["agreed", `# ADR\n\nPlain line.\nZenith Labs runs it.\nAsk Jane about it.\nMail ops@example.org or see /Users/someone/notes.\nHost box.example.ts.net\nkey = "${token}"\nDemo Works is ours.\n`] });
+  const r = run(["export", "demo/audit/sample", "adr", "--html", "--root", p], env);
+  assert.equal(r.code, 1, r.err);
+  assert.deepEqual(r.err.trim().split("\n"), [
+    "export refused: adr.md:13:2: secret (gitleaks generic-api-key)", "export refused: adr.md:13:9: secret (gitleaks github-pat)",
+    'export refused: adr.md:9: org "Zenith Labs"', 'export refused: adr.md:10: person "Jane"', "export refused: adr.md:11: /Users/", "export refused: adr.md:11: email",
+    "export refused: adr.md:12: tailnet host", "export refused: 7 problem(s); nothing written"]);
+  for (let i = 0; i + 8 <= token.length; i++) assert.ok(!(r.out + r.err).includes(token.slice(i, i + 8)), "no part of the secret is printed");
+  assert.deepEqual(fs.readdirSync(d).filter(f => /export|tmp$/.test(f)), [], "nothing written, no temp file");
+  const { guard } = require("../export.cjs");
+  assert.deepEqual(guard({ source: "# Clean\n", html: `<h1>Clean</h1><p>Zenith Labs</p><p>${token}</p>`, src: "c.md", out: "export-c.html", org: "demo", root: p }).problems,
+    ["export-c.html: secret in the export's own text (gitleaks github-pat)", 'export-c.html: org "Zenith Labs" in the export\'s own text'], "what only the render adds is checked too");
+});
+
+test("export cannot run without its scanners, its names or a finished document: exit 2 and nothing written", needsExport, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root);
+  const qs = fs.readFileSync(path.join(dir, "fixtures", "questions.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
+  const d = exportBoard(root, { ok: ["agreed", "# Fine\n"], asks: ["agreed", qs], noted: ["agreed", "# Noted\n"], rev: ["review", "# Review\n"], drafted: ["draft", "# Draft\n"] });
+  fs.mkdirSync(path.join(d, "feedback", "inbox"), { recursive: true });
+  fs.writeFileSync(path.join(d, "feedback", "inbox", "a.json"), JSON.stringify({ id: "a", notes: [{ id: "n", kind: "change", anchor: "A", text: "t", key: "doc:noted/p#0123abcd", state: "kept" }] }));
+  const only = tool => { const b = path.join(root, `only-${tool}`); fs.mkdirSync(b, { recursive: true }); fs.symlinkSync(spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim(), path.join(b, tool)); return b; };
+  const empty = path.join(root, "empty-projects"); fs.mkdirSync(empty);
+  for (const [args, extra, msg] of [
+    [["ok", "--root", p], { PATH: only("pandoc") }, /gitleaks is not installed/],
+    [["ok", "--root", p], { PATH: only("gitleaks") }, /pandoc is not installed/],
+    [["ok"], {}, /no projects root to read names from/],
+    [["ok", "--root", empty], {}, /private-terms: no workspace records/],
+    [["rev", "--root", p], {}, /doc rev is review; only an agreed or published document exports/],
+    [["drafted", "--root", p], {}, /doc drafted is draft/],
+    [["asks", "--root", p], {}, /doc asks still has 3 open questions \(audit doc_agreed\)/],
+    [["noted", "--root", p], {}, /doc noted still has 1 open note/],
+    [["nope", "--root", p], {}, /no document nope on this board/]]) {
+    const r = run(["export", "demo/audit/sample", args[0], "--html", ...args.slice(1)], { ...env, ...extra });
+    assert.equal(r.code, 2, `${args.join(" ")}: ${r.err}`);
+    assert.match(r.err, msg); assert.match(r.err, /; nothing written\n$/);
+  }
+  assert.equal(run(["export", "demo/audit/sample", "ok", "--root", p], env).code, 2, "--html is required");
+  assert.deepEqual(fs.readdirSync(d).filter(f => /export|tmp$/.test(f)), []);
+  assert.equal(run(["export", "demo/audit/sample", "ok", "--html", "--root", p], env).code, 0, "the same board exports a finished document");
 });

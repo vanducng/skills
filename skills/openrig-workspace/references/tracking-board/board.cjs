@@ -4,6 +4,9 @@
 //   board.cjs new <org>/<project>/<slug> <type> <id> [--title "..."]  start doc <id> from templates/<type>.md, list it
 //   board.cjs idea <org>/<project>/<slug> --feedback <batch id> --note <note id> | --chat <chat id> [--text "..."]
 //                                                            add the operator's idea to the board's ideas document
+//   board.cjs export <org>/<project>/<slug> <id> --html [--out <file>] [--root <projects root>]
+//                                                            an agreed document as one standalone HTML file, after a
+//                                                            guard that fails closed (export.cjs); exit 1 refused, 2 cannot run
 //   board.cjs render <org>/<project>/<slug> | <dir>          rebuild index.html from board.json
 //   board.cjs render --all                                   rebuild every board under the root
 //   board.cjs url <org>/<project>/<slug>                     print the tailnet URL
@@ -28,6 +31,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 const { markdown, docTitle, docHeader } = require("./markdown.cjs");
+const { page: exportPage, guard } = require("./export.cjs");
 const { IDEAS_ID, ideasHead, oneLine, idRe, parseIdeas, ideaItem, sourceOf } = require("./ideas.cjs");
 
 const root = process.env.OPENRIG_BOARDS_ROOT || path.join(os.homedir(), ".share", "openrig", "boards");
@@ -480,6 +484,32 @@ if (cmd === "init") {
     if (!entry) { docs.push({ id: IDEAS_ID, src: path.relative(dir, src) }); saveBoard(); }
     console.log(`idea added to ${path.basename(src)}: ${words}`);
   }
+} else if (cmd === "export") {
+  // Refusal lines go to stderr only: they may name a term, and never belong in a board file or the feedback folder.
+  const dir = boardDir(arg), [id] = rest, data = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8"));
+  const opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
+  const stop = why => { console.error(`export cannot run: ${why}; nothing written`); process.exit(2); };
+  if (!id || id.startsWith("--") || !rest.includes("--html")) die("usage: board.cjs export <board> <doc id> --html [--out <file>] [--root <projects root>]");
+  const d = readDocs(data, dir).docs.find(x => x.id === id), listed = (data.docs || []).find(x => x && x.id === id);
+  if (!d) stop(`no document ${id} on this board`);
+  if (!["agreed", "published"].includes(d.status)) stop(`doc ${id} is ${d.status}; only an agreed or published document exports`);
+  const out = markdown(d.text, { exporting: true });
+  if (out.fallback) stop(`doc ${id}: ${out.reason}`);
+  const q = openQuestions(out.html).length, c = docNoteCounts(dir)[id] || {};
+  const open = [q && counted(q, "open question"), c.open && counted(c.open, "open note"), c.detached && counted(c.detached, "detached note")].filter(Boolean);
+  if (open.length) stop(`doc ${id} still has ${open.join(", ")} (audit doc_agreed)`);
+  const file = path.resolve(opt("--out") || path.join(dir, `export-${id}.html`));
+  const html = exportPage({ title: d.title, type: d.type, status: d.status, updated: data.updated, html: out.html });
+  const g = guard({ source: fs.readFileSync(path.resolve(dir, listed.src), "utf8"), html, src: listed.src, out: path.basename(file), org: data.org, root: opt("--root") || process.env.PROJECTS_ROOT });
+  if (g.cannot) stop(g.cannot);
+  if (g.problems.length) {
+    for (const line of g.problems) console.error(`export refused: ${line}`);
+    console.error(`export refused: ${g.problems.length} problem(s); nothing written`);
+    process.exit(1);
+  }
+  const tmp = `${file}.${process.pid}.tmp`;
+  try { fs.writeFileSync(tmp, html); fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); stop(`cannot write ${file}: ${e.message}`); }
+  console.log(`exported doc ${id}: ${file}`);
 } else if (cmd === "render" && arg === "--all") {
   let failed = 0;
   const all = boards();
@@ -552,5 +582,5 @@ if (cmd === "init") {
     console.log(`${slug}\t${data.updated || "?"}\t${data.headline || data.title}`);
   }
 } else {
-  die("usage: board.cjs init|render|url|login|check|audit <org>/<project>/<slug> [--title \"...\"] | new <board> <type> <id> [--title \"...\"] | idea <board> --feedback <id> --note <id> | --chat <id> [--text \"...\"] | render --all | audit --all [--json] | list");
+  die("usage: board.cjs init|render|url|login|check|audit <org>/<project>/<slug> [--title \"...\"] | new <board> <type> <id> [--title \"...\"] | idea <board> --feedback <id> --note <id> | --chat <id> [--text \"...\"] | export <board> <id> --html [--out <file>] [--root <dir>] | render --all | audit --all [--json] | list");
 }

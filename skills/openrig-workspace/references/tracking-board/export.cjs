@@ -1,0 +1,90 @@
+// A document's standalone HTML export, and the guard that runs before it is written (board.cjs export).
+// The page is one file: inline CSS, no script, a Content-Security-Policy that loads nothing, printable.
+// The guard fails closed. It scans the source (with who answered a card left out, as the export leaves it out) and the
+// final HTML's text, for secrets (gitleaks, redacted) and for private names, hosts, paths and emails (private-terms.cjs,
+// whose terms come from the caller's projects root at run time). A hit is a problem; a scanner that cannot run is a stop.
+"use strict";
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { escHtml } = require("./markdown.cjs");
+
+const CSS = `:root { color-scheme: light; --text: #131820; --muted: #465163; --line: #d5dbe3; --soft: #f3f5f8; --accent: #0b5cc7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+.meta { margin: 0 0 1.5rem; color: var(--muted); font-size: .9rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin: 1.8em 0 .5em; } h1 { font-size: 2rem; margin-top: 0; } h2 { font-size: 1.4rem; } h3 { font-size: 1.15rem; }
+p, ul, ol, table, pre, blockquote { margin: 0 0 1rem; }
+a { color: var(--accent); }
+code, pre { font: .9em/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code { background: var(--soft); padding: .1em .3em; border-radius: 4px; }
+pre { background: var(--soft); padding: .8rem 1rem; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+pre code { background: none; padding: 0; }
+blockquote { margin-left: 0; padding-left: 1rem; border-left: 3px solid var(--line); color: var(--muted); }
+.wide { overflow-x: auto; margin: 0 0 1rem; } .wide table { margin: 0; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+th, td { text-align: left; vertical-align: top; padding: .45rem .6rem; border-bottom: 1px solid var(--line); }
+th { border-bottom-width: 2px; }
+table.decisions td:last-child, table.decisions th:last-child { white-space: nowrap; }
+@media print { main { max-width: none; padding: 0; } .wide { overflow: visible; } a { color: inherit; } pre { white-space: pre-wrap; } h1, h2, h3 { break-after: avoid; } tr, pre, blockquote { break-inside: avoid; } }
+@page { margin: 18mm; }`;
+
+// The standalone page. The document's own `# ` heading is its title; without one, the title is added.
+function page({ title, type, status, updated, html }) {
+  const meta = `<p class="meta">${escHtml([type, status, updated && `updated ${updated}`].filter(Boolean).join(" · "))}</p>`;
+  const body = /^\s*<h1[\s>]/.test(html) ? html.replace("</h1>", `</h1>\n${meta}`) : `<h1>${escHtml(title)}</h1>\n${meta}\n${html}`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escHtml(title)}</title>
+<style>
+${CSS}
+</style>
+</head>
+<body>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+}
+
+// The source as the export carries it: `Answered: <who>, <date>` keeps only its date. Line for line, so a hit's line
+// number is the source file's.
+const withoutWho = text => text.replace(/^(\s*Answered\s*:\s*).*?(\d{4}-\d{2}-\d{2})?\s*$/gim, (_, lead, date) => `${lead}${date || ""}`);
+// The text a reader of the export sees, one block per line: tags dropped, entities read.
+const textOf = html => html.replace(/<style>[\s\S]*?<\/style>/i, "").replace(/<(?:br|\/p|\/h\d|\/li|\/tr|\/td|\/th|\/pre|\/title|\/div)\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, "")
+  .replace(/&(lt|gt|quot|#39|amp);/g, (_, e) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" }[e]));
+
+function gitleaks(text) {
+  const r = spawnSync("gitleaks", ["stdin", "--redact", "--no-banner", "--log-level", "error", "--report-format", "json", "--report-path", "-"], { input: text, encoding: "utf8", timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
+  if (r.error) return { cannot: r.error.code === "ENOENT" ? "gitleaks is not installed" : `gitleaks: ${r.error.message}` };
+  if (r.status !== 0 && r.status !== 1) return { cannot: `gitleaks exited ${r.status}: ${String(r.stderr).trim().split("\n")[0]}` };
+  try { return { hits: JSON.parse(r.stdout || "[]").map(f => ({ rule: f.RuleID, line: f.StartLine, col: f.StartColumn })).sort((a, b) => a.line - b.line || a.col - b.col) }; }
+  catch { return { cannot: "gitleaks gave no report" }; }
+}
+
+// {cannot: why} when a scanner cannot run, else {problems: [line]} (empty: clean). Lines never hold a secret's text.
+function guard({ source, html, src, out, org, root }) {
+  if (!root) return { cannot: "no projects root to read names from (--root or $PROJECTS_ROOT)" };
+  let pt, terms;
+  try { pt = require(path.join(__dirname, "..", "..", "scripts", "private-terms.cjs")); terms = pt.load(root, { own: org || "" }); }
+  catch (e) { return { cannot: `private-terms: ${String(e.message).split("\n")[0]}` }; }
+  const text = withoutWho(source), shown = textOf(html), problems = [];
+  const leaks = gitleaks(text), leaksOut = gitleaks(shown);
+  if (leaks.cannot || leaksOut.cannot) return { cannot: leaks.cannot || leaksOut.cannot };
+  for (const h of leaks.hits) problems.push(`${src}:${h.line}:${h.col}: secret (gitleaks ${h.rule})`);
+  const srcRules = new Set(leaks.hits.map(h => h.rule));
+  for (const rule of new Set(leaksOut.hits.map(h => h.rule))) if (!srcRules.has(rule)) problems.push(`${out}: secret in the export's own text (gitleaks ${rule})`);
+  const name = h => h.source === "shape" ? h.term : `${h.kind} "${h.term}"`;
+  const hits = pt.scanText(text, terms, { shapes: true }), srcNames = new Set(hits.map(name));
+  for (const h of hits) problems.push(`${src}:${h.line}: ${name(h)}`);
+  for (const n of new Set(pt.scanText(shown, terms, { shapes: true }).map(name))) if (!srcNames.has(n)) problems.push(`${out}: ${n} in the export's own text`);
+  return { problems };
+}
+
+module.exports = { page, guard };
