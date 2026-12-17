@@ -573,6 +573,34 @@ test("re-anchoring never picks one of several places", () => {
   assert.notEqual(r.state, "moved");
 });
 
+test("re-anchoring: a twin is kept only while its section has as many twins and its neighbours match", () => {
+  // Twins longer than the 32-character context: the middle ones have identical neighbour windows.
+  const L = "This line is repeated on purpose in the run below.", run = n => docItems(["Opening paragraph before the run.", ...Array(n).fill(L), "Closing paragraph after the run."], []);
+  const on = (bl, nth) => { const i = bl.findIndex(b => b.text === L) + nth - 1; return { akey: bl[i].key, anchor: bl[i].label, quote: "", at: H.noteAnchor(bl, i, ""), state: "kept" }; };
+  const v4 = blocksOf(run(4)), v5 = blocksOf(run(5)), n4 = on(v4, 2), n5 = on(v5, 3);
+  assert.equal(n4.at.twins, 4);
+  assert.equal(H.reanchor(n5, v5).state, "kept", "an unchanged run keeps a note on a middle twin, though three twins have the same neighbours");
+  assert.equal(H.reanchor(n5, v5).i, v5.findIndex(b => b.text === L) + 2);
+  const drop = (items, nth) => items.filter((it, i) => i !== items.findIndex(x => x.text === L) + nth - 1);
+  assert.equal(H.reanchor(n4, blocksOf(drop(run(4), 1))).state, "detached", "4 twins, one deleted: nothing says which, so the note detaches");
+  assert.equal(H.reanchor(n5, blocksOf(drop(run(5), 1))).state, "detached", "5 twins, one deleted");
+  assert.equal(H.reanchor(n5, blocksOf(drop(run(5), 5))).state, "detached", "5 twins, the last deleted: the edited path takes no twin either");
+});
+
+test("re-anchoring: one block that holds the text, in the same section but not in place, is a move, not kept", () => {
+  const v1 = blocksOf(docItems(["First paragraph: the worker retries with no upper bound today.", P.F1, P.F2], []));
+  const sel = noteOn(v1, "First paragraph: the worker retries with no upper bound today.", "no upper bound");
+  const other = blocksOf(docItems([P.F1, P.F2, "Another paragraph, written later, also says no upper bound for now."], []));
+  const r = H.reanchor(sel, other);
+  assert.equal(r.state, "moved", "the words alone, elsewhere in the section, are no evidence it stayed");
+  const whole = noteOn(v1, P.F1), reordered = H.reanchor(whole, blocksOf(docItems([P.F2, "First paragraph: the worker retries with no upper bound today.", P.F1], [])));
+  assert.equal(reordered.state, "kept", "its key matches: the same text in the same section");
+  const LP = "Some words at the start that we will edit. The worker retries with no upper bound today, tomorrow and on every day after.";
+  const lp = noteOn(blocksOf(docItems([LP, P.F1, P.F2], [])), LP, "no upper bound");
+  const moved2 = blocksOf(docItems([LP.replace("Some words", "Other words"), "A new paragraph in between.", P.F1, P.F2], []));
+  assert.equal(H.reanchor(lp, moved2).state, "kept", "its block edited and a new neighbour: the words around its quote still say it stayed");
+});
+
 test("re-anchoring migrates slice 2 keys: unchanged text kept, anything else detached", () => {
   const h = H.textHash;
   const s2 = (key, quote = "") => ({ akey: key, anchor: "old label", quote, kind: "change", text: "t" });
