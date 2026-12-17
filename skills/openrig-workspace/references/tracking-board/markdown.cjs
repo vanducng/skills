@@ -27,4 +27,26 @@ function docTitle(text, fallback) {
   return m ? m[1] : fallback;
 }
 
-module.exports = { markdown, docTitle };
+// A document's header: a front-matter block (--- on the first line, then key: value lines, then ---). Returns the fields,
+// the body after the block, and the lines that are not "key: scalar". No block: header null and the text as the body.
+function docHeader(text) {
+  const s = String(text).replace(/^\uFEFF/, "");
+  const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(s);
+  if (!m) return { header: null, body: s, problems: [] };
+  const header = {}, problems = [];
+  for (const line of m[1].split(/\r?\n/)) {
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const kv = /^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
+    if (!kv) { problems.push(`header line is not "key: value": ${line.trim().slice(0, 60)}`); continue; }
+    const [, key, raw = ""] = kv, q = raw[0];
+    if (key in header) problems.push(`header key ${key} is given twice`);
+    else if (!raw || /^[[{|>&*!-]/.test(raw)) problems.push(`header ${key} is not a single value`);
+    else if (q === '"' || q === "'") {
+      if (raw.length < 2 || raw.at(-1) !== q) problems.push(`header ${key}: the quote is not closed`);
+      else header[key] = q === '"' ? raw.slice(1, -1).replace(/\\(["\\])/g, "$1") : raw.slice(1, -1).replace(/''/g, "'");
+    } else header[key] = raw.replace(/\s+#.*$/, "");
+  }
+  return { header, body: s.slice(m[0].length), problems };
+}
+
+module.exports = { markdown, docTitle, docHeader };
