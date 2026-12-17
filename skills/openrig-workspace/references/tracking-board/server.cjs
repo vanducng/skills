@@ -36,7 +36,7 @@ const token = fs.readFileSync(tokenFile, "utf8").trim();
 const types = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8" };
 const seg = "([a-z0-9][a-z0-9._-]*)";
 const boardRoute = new RegExp(`^/${seg}/${seg}/${seg}/(feedback|chat|thread|events)$`);
-const kinds = ["comment", "change", "question"];
+const kinds = ["comment", "change", "question", "answer"];
 const clients = new Map();
 const watched = new Set();
 
@@ -120,15 +120,26 @@ function enqueue(req, res, dir, board, build) {
 const clip = (v, n) => String(v || "").slice(0, n);
 // A document block's key (template.html blockKeys; the ordinal form is slice 2's, from a page not reloaded since) and
 // where the note sits now (reanchor): kept only whole and in this form, else dropped from the note.
-const blockKey = /^doc:[a-z0-9][a-z0-9._-]*\/(?:[A-Za-z0-9._%-]+\/)*(?:h|p|li|row|code|quote|src)(?:[1-9][0-9]{0,4})?#[0-9a-f]{8}(?:\.[2-9]|\.[1-9][0-9]{1,3})?$/;
+const blockKey = /^doc:[a-z0-9][a-z0-9._-]*\/(?:[A-Za-z0-9._%-]+\/)*(?:h|p|li|row|code|quote|src|q)(?:[1-9][0-9]{0,4})?#[0-9a-f]{8}(?:\.[2-9]|\.[1-9][0-9]{1,3})?$/;
 const NOTE_STATES = ["kept", "edited", "moved", "detached"];
-function notesItem(data) {
+// An answer to a question card: the picked choice labels, an "Other" text and whether the pick is the recommendation;
+// its note is the text. One with no choice, no Other and no note says nothing and is dropped.
+const answerOf = n => ({
+  choices: (Array.isArray(n.choices) ? n.choices : []).filter(c => typeof c === "string" && c.trim()).slice(0, 20).map(c => clip(c, 200)),
+  other: clip(n.other, 2000),
+  recommended: n.recommended === true,
+  ...(n.free === true && { free: true }),
+});
+// who is the signed-in name from the session (signedIn), never from the request body.
+function notesItem(data, me) {
   const notes = (Array.isArray(data.notes) ? data.notes : []).slice(0, 50).map(n => ({
     id: clip(n.id, 40), kind: kinds.includes(n.kind) ? n.kind : "comment", anchor: clip(n.anchor, 200), quote: clip(n.quote, 500), text: clip(n.text, 4000),
     ...(typeof n.key === "string" && n.key.length <= 300 && blockKey.test(n.key) && { key: n.key }),
     ...(NOTE_STATES.includes(n.state) && { state: n.state }),
-  })).filter(n => n.text.trim());
-  return notes.length ? { notes } : "No notes";
+    ...(n.kind === "answer" && answerOf(n)),
+  })).filter(n => n.text.trim() || (n.kind === "answer" && (n.choices.length || n.other.trim())));
+  if (!notes.length) return "No notes";
+  return me && me.who ? { notes, who: me.who } : { notes };
 }
 function chatItem(data, me) {
   const text = clip(data.text, 8000);
