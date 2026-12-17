@@ -161,16 +161,18 @@ function* unfinished(dir) {
     }
   }
 }
-// Notes sent as detached (their block gone from the document) in unfinished batches, per document. The state is the
-// page's when the note was sent, not a fresh match against the document as it is now.
+// Notes sent as detached (their block or row gone) in unfinished batches, per document and for the index (a note sent
+// with no document key). The state is the page's when the note was sent, not a fresh match against the board now.
 function detachedNotes(slug, dir) {
   const per = {};
   for (const { item } of unfinished(dir)) {
     for (const n of Array.isArray(item.notes) ? item.notes : []) {
-      if (n.state === "detached") { const id = (/^doc:([^/]+)\//.exec(n.key || "") || [])[1] || "?"; per[id] = (per[id] || 0) + 1; }
+      if (n.state !== "detached") continue;
+      const id = (/^doc:([^/]+)\//.exec(n.key || "") || [])[1], where = id ? `doc ${id}` : "index";
+      per[where] = (per[where] || 0) + 1;
     }
   }
-  return Object.entries(per).map(([doc, n]) => `${slug}: doc ${doc}: ${n} note${n === 1 ? "" : "s"} detached in unfinished feedback (the state when sent)`);
+  return Object.entries(per).map(([where, n]) => `${slug}: ${where}: ${n} note${n === 1 ? "" : "s"} detached in unfinished feedback (the state when sent)`);
 }
 
 // withRig false (render): only the local checks, no rig call, so a hung daemon never slows a render.
