@@ -490,6 +490,7 @@ if (cmd === "init") {
   const opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
   const stop = why => { console.error(`export cannot run: ${why}; nothing written`); process.exit(2); };
   if (!id || id.startsWith("--") || !rest.includes("--html")) die("usage: board.cjs export <board> <doc id> --html [--out <file>] [--root <projects root>]");
+  if (!idRe.test(id)) stop(`not a document id: ${id}`);
   const d = readDocs(data, dir).docs.find(x => x.id === id), listed = (data.docs || []).find(x => x && x.id === id);
   if (!d) stop(`no document ${id} on this board`);
   if (!["agreed", "published"].includes(d.status)) stop(`doc ${id} is ${d.status}; only an agreed or published document exports`);
@@ -498,7 +499,11 @@ if (cmd === "init") {
   const q = openQuestions(out.html).length, c = docNoteCounts(dir)[id] || {};
   const open = [q && counted(q, "open question"), c.open && counted(c.open, "open note"), c.detached && counted(c.detached, "detached note")].filter(Boolean);
   if (open.length) stop(`doc ${id} still has ${open.join(", ")} (audit doc_agreed)`);
-  const file = path.resolve(opt("--out") || path.join(dir, `export-${id}.html`));
+  // A relative --out stays inside the board; only an absolute one may point elsewhere.
+  const want = opt("--out"), file = path.resolve(dir, want || `export-${id}.html`);
+  if (want === "") stop("--out needs a file");
+  const rel = path.relative(dir, file);
+  if (!path.isAbsolute(want || "") && (rel === ".." || rel.startsWith(`..${path.sep}`))) stop(`--out ${want} leaves the board folder; give an absolute path to write elsewhere`);
   const html = exportPage({ title: d.title, type: d.type, status: d.status, updated: data.updated, html: out.html });
   const g = guard({ source: fs.readFileSync(path.resolve(dir, listed.src), "utf8"), html, src: listed.src, out: path.basename(file), org: data.org, root: opt("--root") || process.env.PROJECTS_ROOT });
   if (g.cannot) stop(g.cannot);
@@ -507,8 +512,11 @@ if (cmd === "init") {
     console.error(`export refused: ${g.problems.length} problem(s); nothing written`);
     process.exit(1);
   }
-  const tmp = `${file}.${process.pid}.tmp`;
-  try { fs.writeFileSync(tmp, html); fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); stop(`cannot write ${file}: ${e.message}`); }
+  // wx: an existing file or symlink at the temp path is never followed or replaced, and only our own temp is removed.
+  const tmp = `${file}.tmp`;
+  let fd;
+  try { fd = fs.openSync(tmp, "wx"); } catch (e) { stop(e.code === "EEXIST" ? `${tmp} already exists (another export, or one that did not finish); check it and remove it` : `cannot write ${tmp}: ${e.message}`); }
+  try { try { fs.writeFileSync(fd, html); } finally { fs.closeSync(fd); } fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); stop(`cannot write ${file}: ${e.message}`); }
   console.log(`exported doc ${id}: ${file}`);
 } else if (cmd === "render" && arg === "--all") {
   let failed = 0;

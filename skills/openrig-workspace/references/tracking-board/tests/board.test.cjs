@@ -1546,3 +1546,65 @@ test("export cannot run without its scanners, its names or a finished document: 
   assert.deepEqual(fs.readdirSync(d).filter(f => /export|tmp$/.test(f)), []);
   assert.equal(run(["export", "demo/audit/sample", "ok", "--html", "--root", p], env).code, 0, "the same board exports a finished document");
 });
+
+test("export guard: gitleaks counts only exit 0 with a readable empty report as clean; exit 1 is a leak even with no report", needsExport, () => {
+  const root = tmp(), p = projectsRoot(root), bin = path.join(root, "fake-bin");
+  const d = exportBoard(root, { ok: ["agreed", "# Fine\n"] });
+  fs.mkdirSync(bin);
+  for (const [stdout, code, want, msg] of [
+    ["", 1, 1, /^export refused: ok\.md: secret \(gitleaks exit 1, report unreadable\)\nexport refused: 1 problem\(s\); nothing written\n$/],
+    ["not json", 1, 1, /ok\.md: secret \(gitleaks exit 1, report unreadable\)/],
+    ["[]", 1, 1, /ok\.md: secret \(gitleaks exit 1, report unreadable\)/],
+    ["", 0, 2, /export cannot run: gitleaks gave no report; nothing written/],
+    ["{}", 0, 2, /gitleaks gave no report/],
+    ["[]", 2, 2, /gitleaks exited 2/]]) {
+    fs.writeFileSync(path.join(bin, "gitleaks"), `#!/bin/sh\ncat >/dev/null\nprintf '%s' '${stdout}'\nexit ${code}\n`, { mode: 0o755 });
+    const r = run(["export", "demo/audit/sample", "ok", "--html", "--root", p], { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: `${bin}:${process.env.PATH}` });
+    assert.equal(r.code, want, `${code} ${JSON.stringify(stdout)}: ${r.err}`);
+    assert.match(r.err, msg);
+  }
+  assert.deepEqual(fs.readdirSync(d).filter(f => /export|tmp$/.test(f)), []);
+});
+
+test("export guard: the page is scanned as written and as read, entities decoded and link, image and title values included", needsExport, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root), token = fakeToken();
+  const d = exportBoard(root, { adr: ["agreed", "# ADR\n\nRead [the guide](https://zen&#105;th.example/guide).\n"] });
+  const r = run(["export", "demo/audit/sample", "adr", "--html", "--root", p], env);
+  assert.equal(r.code, 1, r.err);
+  assert.equal(r.err, 'export refused: export-adr.html: org "zenith" in the export\'s own text\nexport refused: 1 problem(s); nothing written\n', "a term only in an href");
+  assert.deepEqual(fs.readdirSync(d).filter(f => /export|tmp$/.test(f)), []);
+  const { guard } = require("../export.cjs");
+  const check = html => guard({ source: "# Clean\n", html, src: "c.md", out: "e.html", org: "demo", root: p }).problems;
+  assert.deepEqual(check("<p>Zen&#x69;th&nbsp;Labs</p>"), ['e.html: org "Zenith Labs" in the export\'s own text'], "numeric and named entities are read");
+  assert.deepEqual(check(`<p>&#${token.charCodeAt(0)};${token.slice(1)}</p>`), ["e.html: secret in the export's own text (gitleaks github-pat)"]);
+  assert.deepEqual(check('<p><img src="x.png" alt="J&#97;ne Roe"></p>'), ['e.html: person "Roe" in the export\'s own text', 'e.html: person "Jane Roe" in the export\'s own text'], "an alt value, as written and read");
+  assert.deepEqual(check("<html><head><title>Zen&#105;th Labs</title></head><body><p>Fine</p></body></html>"), ['e.html: org "Zenith Labs" in the export\'s own text'], "the title, read");
+  const keep = process.env.PATH, only = path.join(root, "only-gitleaks"); fs.mkdirSync(only);
+  fs.symlinkSync(spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8" }).stdout.trim(), path.join(only, "gitleaks"));
+  try { process.env.PATH = only; assert.deepEqual(guard({ source: "# C\n", html: "<p>C</p>", src: "c.md", out: "e.html", org: "demo", root: p }), { cannot: "pandoc is not installed" }, "the page must be read back"); }
+  finally { process.env.PATH = keep; }
+  assert.deepEqual(check("<!-- zenith --><p>Fine</p>"), ['e.html: org "zenith" in the export\'s own text'], "the page as written, comments too");
+  assert.deepEqual(check('<p title="clean">Fine &amp; plain</p>'), []);
+});
+
+test("export writes only inside the board unless --out is absolute, and never follows a file at its temp path", needsExport, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root);
+  const d = exportBoard(root, { ok: ["agreed", "# Fine\n"] });
+  for (const [args, msg] of [
+    [["../ok"], /not a document id: \.\.\/ok/], [["ok/../../x"], /not a document id/], [[".."], /not a document id/],
+    [["ok", "--out", "../escape.html"], /--out \.\.\/escape\.html leaves the board folder/], [["ok", "--out", "sub/../../x.html"], /leaves the board folder/], [["ok", "--out", ""], /--out needs a file/]]) {
+    const r = run(["export", "demo/audit/sample", args[0], "--html", ...args.slice(1), "--root", p], env);
+    assert.equal(r.code, 2, `${args.join(" ")}: ${r.err}`); assert.match(r.err, msg);
+  }
+  assert.deepEqual(fs.readdirSync(path.dirname(d)).sort(), ["sample"], "nothing beside the board");
+  const victim = path.join(root, "victim.txt"); fs.writeFileSync(victim, "keep me\n");
+  fs.symlinkSync(victim, path.join(d, "export-ok.html.tmp"));
+  const r = run(["export", "demo/audit/sample", "ok", "--html", "--root", p], env);
+  assert.equal(r.code, 2, r.err); assert.match(r.err, /export-ok\.html\.tmp already exists/);
+  assert.equal(fs.readFileSync(victim, "utf8"), "keep me\n");
+  assert.ok(fs.lstatSync(path.join(d, "export-ok.html.tmp")).isSymbolicLink(), "someone else's file is left alone");
+  assert.ok(!fs.existsSync(path.join(d, "export-ok.html")));
+  fs.unlinkSync(path.join(d, "export-ok.html.tmp"));
+  assert.equal(run(["export", "demo/audit/sample", "ok", "--html", "--out", "sub-ok.html", "--root", p], env).code, 0, "a relative --out inside the board");
+  assert.ok(fs.existsSync(path.join(d, "sub-ok.html")));
+});
