@@ -9,6 +9,7 @@
 // label; the Chat kind moves the text to the chat with the block's label attached.
 // One board, one batch: a note kept by the old per-page key, a note on the index and a note on the document page are
 // all listed in Changes and go out in one feedback file.
+// No loss: a failed write keeps the old per-page key for the next load; a note saved in another tab during Send stays.
 // Phone (390x844): a long press on a paragraph and on a row of the stacked table opens the note box named for that block.
 // Exit 0 when everything holds, 1 with the failures. --shots writes PNGs to --out.
 // Chrome: $CHROME, else the macOS app path, else `google-chrome` on PATH. Needs Node 22 (global WebSocket) and pandoc.
@@ -133,6 +134,43 @@ async function oneBatch(c, base, inbox) {
   return bad;
 }
 
+// No note is lost: an old per-page key stays while writing the board's key fails (a quota error), and is folded in on
+// the next load; a note saved in another tab while Send is under way stays in the list, unsent.
+async function noLoss(c, base, inbox) {
+  const bad = [], { send, ev } = c, dirPath = new URL(`${base}/`).pathname, boardKey = `board-notes:${dirPath}`, oldKey = `${boardKey}doc-design-notes.html`;
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (localStorage.getItem("test-failset")) { const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === ${JSON.stringify(boardKey)}) throw new DOMException("full", "QuotaExceededError"); return set.call(this, k, v); }; }` });
+  await send("Page.navigate", { url: `${base}/?theme=light` }); await sleep(1000);
+  const old = { id: "nold", kind: "change", anchor: "Context", akey: "", quote: "", text: "Kept through a failed write." };
+  await ev(`localStorage.clear(); localStorage.setItem(${JSON.stringify(oldKey)}, ${JSON.stringify(JSON.stringify([old]))}); localStorage.setItem("test-failset", "1"); true`);
+  await send("Page.reload"); await sleep(1000);
+  if (await ev(`localStorage.getItem(${JSON.stringify(oldKey)}) === null`)) bad.push("no loss: the old key was deleted although the write failed");
+  await ev(`localStorage.removeItem("test-failset"); true`);
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  await send("Page.reload"); await sleep(1000);
+  if (await ev(`localStorage.getItem(${JSON.stringify(oldKey)}) !== null`)) bad.push("no loss: the old key was not folded on the next load");
+  if (!(await ev(`(JSON.parse(localStorage.getItem(${JSON.stringify(boardKey)}) || "[]")).some(n => n.id === "nold")`))) bad.push("no loss: the folded note is not in the board's list");
+  // Send, while another tab saves a note before the server answers.
+  await send("Page.navigate", { url: `${base}/doc-design-notes.html?theme=light` }); await sleep(1200);
+  const before = new Set(fs.readdirSync(inbox));
+  await ev(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o);
+    if (String(u) === "feedback") { const l = JSON.parse(localStorage.getItem(${JSON.stringify(boardKey)}) || "[]");
+      l.push({ id: "nlate", kind: "comment", anchor: "Late", akey: "", quote: "", text: "Saved in another tab during Send." }); localStorage.setItem(${JSON.stringify(boardKey)}, JSON.stringify(l)); }
+    return r; }; document.getElementById("send").click(); return true; })()`);
+  let files = [];
+  for (let i = 0; i < 50 && !files.length; i++) { await sleep(100); files = fs.readdirSync(inbox).filter(n => n.endsWith(".json") && !before.has(n)); }
+  await sleep(400);
+  const sentTexts = files.length ? JSON.parse(fs.readFileSync(path.join(inbox, files[0]), "utf8")).notes.map(n => n.text) : [];
+  if (JSON.stringify(sentTexts) !== JSON.stringify([old.text])) bad.push(`no loss: the batch holds ${JSON.stringify(sentTexts)}`);
+  const left = await ev(`(JSON.parse(localStorage.getItem(${JSON.stringify(boardKey)}) || "[]")).map(n => n.id)`);
+  if (JSON.stringify(left) !== '["nlate"]') bad.push(`no loss: after Send the list holds ${JSON.stringify(left)}, want the late note only`);
+  for (const f of files) fs.rmSync(path.join(inbox, f));
+  await ev(`localStorage.clear(); true`);
+  console.log(`no loss: ${bad.length ? `${bad.length} failing` : "all hold"}`);
+  return bad;
+}
+
 async function phone(c, base) {
   const bad = [], { send, ev } = c;
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -179,6 +217,7 @@ async function phone(c, base) {
     if (shots) fs.mkdirSync(out, { recursive: true });
     bad = bad.concat(await desktop(c, base, path.join(board, "feedback", "inbox")));
     bad = bad.concat(await oneBatch(c, base, path.join(board, "feedback", "inbox")));
+    bad = bad.concat(await noLoss(c, base, path.join(board, "feedback", "inbox")));
     bad = bad.concat(await phone(c, base));
     c.close();
   } finally {

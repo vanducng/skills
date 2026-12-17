@@ -750,22 +750,27 @@ const doneN = count("done"), total = allSlices.length;
 const dirOf = p => p.replace(/[^/]*\.html$/, "").replace(/\/?$/, "/");
 const boardDir = dirOf(location.pathname), store = `board-notes:${boardDir}`, pageStore = `board-notes:${location.pathname}`;
 const pageOf = p => p.slice(dirOf(p).length).replace(/^index\.html$/, ""), pageHere = pageOf(location.pathname);
-// Keys from when each page kept its own: fold them into the board's without losing a note.
+// Keys from when each page kept its own: fold them into the board's without losing a note. An old key is deleted only
+// once the board's key has been read back holding what it carried; on any failure it stays, and the next load retries.
+const readList = k => { try { const v = JSON.parse(ls.get(k) || "[]"); return Array.isArray(v) ? v : null; } catch { return null; } };
 (function foldPageKeys() {
   let keys = []; try { keys = Object.keys(localStorage); } catch { return; }
+  const done = [];
   for (const k of keys) {
     const m = /^(board-notes|board-seen):(.*?)(:[a-z]+)?$/.exec(k);
     if (!m || m[2] === boardDir || dirOf(m[2]) !== boardDir || m[3] === ":draft") continue;
     const [, kind, from, suffix = ""] = m, to = `${kind}:${boardDir}${suffix}`, v = ls.get(k), cur = ls.get(to);
     if (kind === "board-notes" && !suffix) {
-      let have, add; try { have = JSON.parse(cur || "[]"); add = JSON.parse(v || "[]"); } catch { continue; }
-      if (!Array.isArray(have) || !Array.isArray(add)) continue;
+      const have = readList(to), add = readList(k);
+      if (!have || !add) continue;
       const ids = new Set(have.map(n => n && n.id));
       ls.set(to, JSON.stringify([...have, ...add.filter(n => n && !ids.has(n.id)).map(n => ({ page: pageOf(from), ...n }))]));
-    } else if (suffix === ":seen") { if (!cur || String(v) > cur) ls.set(to, v); }
-    else if (cur == null && (kind === "board-notes" || !pageOf(from))) ls.set(to, v);
-    ls.del(k);
+      done.push([k, () => { const now = new Set((readList(to) || []).map(n => n && n.id)); return add.every(n => !n || now.has(n.id)); }]);
+    } else if (suffix === ":seen") { if (!cur || String(v) > cur) ls.set(to, v); done.push([k, () => String(ls.get(to) || "") >= String(v)]); }
+    else if (kind === "board-notes" || !pageOf(from)) { if (cur == null) ls.set(to, v); done.push([k, () => ls.get(to) != null]); }
+    else done.push([k, () => true]); // a document page's visit record: the index keeps its own
   }
+  for (const [k, kept] of done) if (kept()) ls.del(k);
 })();
 const label = s => STATUSES[s] || String(s || "Unknown");
 const pill = s => `<span class="pill ${pillClass(s)}">${esc(label(s))}</span>`;
@@ -1449,12 +1454,15 @@ function restoreChat() {
 $("#send").addEventListener("click", async () => {
   const send = $("#send"); send.disabled = true; setStatus("Sending…");
   try {
-    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: notes.map(({ id, kind, anchor, akey, quote, text }) => ({ id, kind, anchor, quote, text, ...(/^doc:/.test(akey || "") && { key: akey }) })) }) });
+    const batch = notes.slice();
+    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: batch.map(({ id, kind, anchor, akey, quote, text }) => ({ id, kind, anchor, quote, text, ...(/^doc:/.test(akey || "") && { key: akey }) })) }) });
     const body = await r.text();
     if (r.status !== 202) { setStatus(`Not sent (${r.status}): ${body}. Your notes are kept; try again.`, "err"); send.disabled = false; return; }
     pending = JSON.parse(body).id; const now = new Date().toISOString();
-    thread.push({ id: pending, kind: "notes", notes: notes.map(({ kind, anchor, quote, text }) => ({ kind, anchor, quote, text })), at: now, state: "queued", state_at: now }); paintThread(true);
-    notes = []; saveNotes(); setStatus("Sent. The human seat's reply shows in the chat.", "ok");
+    thread.push({ id: pending, kind: "notes", notes: batch.map(({ kind, anchor, quote, text }) => ({ kind, anchor, quote, text })), at: now, state: "queued", state_at: now }); paintThread(true);
+    // Only what was sent leaves the list: a note another tab saved meanwhile stays for the next Send.
+    const sentIds = new Set(batch.map(x => x.id));
+    notes = (readList(store) || notes).filter(x => !(x && sentIds.has(x.id))); saveNotes(); setStatus("Sent. The human seat's reply shows in the chat.", "ok");
   } catch (err) { setStatus(`Not sent: ${err.message}. Your notes are kept; try again.`, "err"); send.disabled = false; }
 });
 const stateText = { queued: "Queued for the human seat…", delivered: "Delivered to the human seat…", working: "The seat is working on it…", done: "Done. The reply is in the chat.", aborted: "The run was stopped." };
