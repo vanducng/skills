@@ -1310,3 +1310,91 @@ test("audit: the queue listing asks for every row, not the CLI's default 100", (
   audit(root, ["o/p/s"], { PATH: fakeRig(root) });
   assert.match(fs.readFileSync(path.join(root, "rig-args.log"), "utf8"), /queue list -A --json --limit \d{4,}/);
 });
+
+test("new: each template starts a listed draft that renders and passes check; in review its TODO lines fail check; refusals change nothing", needsPandoc, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, d = put(root, "o/p/s", { ...fresh, docs: [] });
+  const types = ["idea", "research", "design", "adr", "decision-sheet", "digest"];
+  for (const t of types) { const r = run(["new", "o/p/s", t, `d-${t}`, "--title", `A "${t}"\\ note`], env); assert.equal(r.code, 0, r.err); }
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, "board.json"), "utf8")).docs, types.map(t => ({ id: `d-${t}`, src: `d-${t}.md` })));
+  const index = Object.fromEntries(embedded(fs.readFileSync(path.join(d, "index.html"), "utf8")).rendered.docs.map(x => [x.id, x]));
+  for (const t of types) {
+    const text = fs.readFileSync(path.join(d, `d-${t}.md`), "utf8");
+    assert.ok(text.split("\n").filter(l => l.trim()).length <= 30, `${t}: at most 30 lines with text`);
+    assert.deepEqual([index[`d-${t}`].title, index[`d-${t}`].type, index[`d-${t}`].status], [`A "${t}"\\ note`, t, "draft"]);
+    assert.ok(!embedded(docPage(d, `d-${t}`)).doc.fallback, `${t} renders`);
+  }
+  assert.equal(index["d-adr"].questions.length, 1, "the ADR asks for the yes");
+  assert.equal(index["d-decision-sheet"].questions.length, 2);
+  assert.equal(run(["check", d], env).code, 0, "drafts may hold TODO lines");
+  const design = path.join(d, "d-design.md"), todos = fs.readFileSync(design, "utf8").split("\n").filter(l => l.includes("TODO:")).length;
+  fs.writeFileSync(design, fs.readFileSync(design, "utf8").replace("status: draft", "status: review") + "\n```\nTODO: in code, not counted\n```\n");
+  const c = run(["check", d], env);
+  assert.equal(c.code, 1);
+  assert.match(c.out, new RegExp(`doc d-design: ${todos} TODO lines left from the template\n`));
+  fs.writeFileSync(design, fs.readFileSync(design, "utf8").replace(/TODO: (?!in code)/g, ""));
+  assert.equal(run(["check", d], env).code, 0, "filled in, it passes");
+  const before = fs.readFileSync(path.join(d, "board.json"), "utf8");
+  fs.writeFileSync(path.join(d, "stray.md"), "mine\n");
+  for (const [args, msg] of [[["spec", "x"], /no template for type spec/], [["memo", "x"], /no template for type memo/], [["idea", "Bad"], /is not lowercase/],
+    [["idea", "d-adr"], /doc d-adr is already listed/], [["idea", "stray"], /stray\.md exists/], [["idea", "ideas"], /add an idea with board\.cjs idea/]]) {
+    const r = run(["new", "o/p/s", ...args], env);
+    assert.equal(r.code, 2, args.join(" ")); assert.match(r.err, msg);
+  }
+  assert.equal(fs.readFileSync(path.join(d, "board.json"), "utf8"), before);
+  assert.equal(fs.readFileSync(path.join(d, "stray.md"), "utf8"), "mine\n");
+});
+
+test("idea: the words come from the stored note or chat, once per source; --text only for chat and only the operator's words", () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: fakePandoc(root) }, d = put(root, "o/p/s", { ...fresh, docs: [] });
+  const fb = path.join(d, "feedback"), b = "2026-12-17T14-20-00-000Z-aa11bb", ideas = path.join(d, "ideas.md"), today = new Date().toISOString().slice(0, 10);
+  for (const sub of ["inbox", "processing"]) fs.mkdirSync(path.join(fb, sub), { recursive: true });
+  fs.writeFileSync(path.join(fb, "inbox", `${b}.json`), JSON.stringify({ id: b, received_at: "2026-12-17T14:20:00Z",
+    notes: [{ id: "n1", kind: "idea", anchor: "Design: Context", quote: "", text: "Retry budget per partner,\n\tnot a global one." }, { id: "n2", kind: "idea", anchor: "", quote: "", text: "  " }] }));
+  fs.writeFileSync(path.join(fb, "inbox", "c1.json"), JSON.stringify({ id: "c1", kind: "chat", text: "Looks good.\nIdea: show the budget on the board." }));
+  const idea = (...a) => run(["idea", "o/p/s", ...a], env), item = "- Retry budget per partner, not a global one.\n  - Date: " + today + `\n  - From: note n1 in feedback ${b}, on Design: Context\n  - Status: new\n`;
+  const r = idea("--feedback", b, "--note", "n1");
+  assert.equal(r.code, 0, r.err);
+  assert.equal(fs.readFileSync(ideas, "utf8"), "---\nid: ideas\ntitle: Ideas\ntype: idea\nstatus: draft\n---\n\n# Ideas\n\nIdeas from notes and the board chat, oldest first. The seat adds each one with `board.cjs idea`.\n\n" + item);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, "board.json"), "utf8")).docs, [{ id: "ideas", src: "ideas.md" }]);
+  const once = fs.readFileSync(ideas, "utf8");
+  assert.match(idea("--feedback", b, "--note", "n1").out, /already in ideas\.md: Retry budget/);
+  fs.renameSync(path.join(fb, "inbox", `${b}.json`), path.join(fb, "processing", `${b}.json`));
+  assert.equal(idea("--feedback", b, "--note", "n1").code, 0, "the batch after the bridge moved it");
+  assert.equal(fs.readFileSync(ideas, "utf8"), once, "one item per source");
+  for (const [args, msg] of [[["--feedback", b, "--note", "n1", "--text", "other words"], /--text is for --chat only/], [["--feedback", b], /needs --note/],
+    [["--feedback", b, "--note", "n9"], /has no note n9/], [["--feedback", b, "--note", "n2"], /has no words/], [["--feedback", "../x", "--note", "n1"], /not a feedback id/],
+    [["--feedback", "c1", "--note", "n1"], /is a chat message/], [["--chat", b], /is a notes batch/], [["--chat", "c1", "--text", "Show the budget"], /--text is not in chat c1/],
+    [["--chat", "c2"], /is not in feedback\/inbox or feedback\/processing/], [[], /usage/]]) {
+    const x = idea(...args);
+    assert.equal(x.code, 2, args.join(" ")); assert.match(x.err, msg);
+  }
+  assert.equal(fs.readFileSync(ideas, "utf8"), once, "refusals write nothing");
+  assert.equal(idea("--chat", "c1", "--text", "show the budget\non the board.").code, 0);
+  assert.equal(fs.readFileSync(ideas, "utf8"), once + `- show the budget on the board.\n  - Date: ${today}\n  - From: chat c1\n  - Status: new\n`);
+  assert.equal(run(["check", d], env).code, 0);
+  assert.equal(embedded(fs.readFileSync(path.join(d, "index.html"), "utf8")).rendered.docs[0].fresh, 2);
+  fs.writeFileSync(ideas, fs.readFileSync(ideas, "utf8").replace("  - Status: new\n", "  - Status: dropped: said in the chat too\n"));
+  assert.equal(run(["render", "o/p/s"], env).code, 0);
+  assert.equal(embedded(fs.readFileSync(path.join(d, "index.html"), "utf8")).rendered.docs[0].fresh, 1, "only new ideas are counted");
+});
+
+test("check: the ideas document keeps its row shape, one item per source, and links taken-up ideas to listed documents", () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: fakePandoc(root) };
+  const d = put(root, "o/p/s", { ...fresh, docs: [{ id: "ideas", src: "ideas.md" }, { id: "d1", src: "d1.md" }] });
+  fs.writeFileSync(path.join(d, "d1.md"), "---\nid: d1\ntype: idea\nstatus: draft\n---\n# D1\n");
+  const row = (words, date, from, status) => `- ${words}\n  - Date: ${date}\n  - From: ${from}\n  - Status: ${status}\n`;
+  fs.writeFileSync(path.join(d, "ideas.md"), "---\nid: ideas\ntype: idea\nstatus: draft\n---\n\n# Ideas\n\nIntro.\n\n" + [
+    "- no fields\n", row("bad date", "2026-02-30", "chat c9", "new"), row("bad from", "2026-12-17", "somewhere", "new"), row("bad status", "2026-12-17", "chat c10", "maybe"),
+    row("taken unlisted", "2026-12-17", "chat c11", "taken up: [X](doc-nope.html)"), row("dropped no reason", "2026-12-17", "chat c12", "dropped:"),
+    row("same source", "2026-12-17", "chat c9", "new"), row("Bad  Date", "2026-12-17", "chat c13", "taken up: [D1](doc-d1.html)"),
+    row("fine", "2026-12-17", "note n1 in feedback f1, on the board", "dropped: said twice"), "stray paragraph\n"].join(""));
+  const c = run(["check", d], env);
+  assert.equal(c.code, 1);
+  assert.deepEqual(c.out.split("\n").filter(l => l.startsWith("ideas line")), [
+    "ideas line 11: the idea has no Date line next", "ideas line 12: Date 2026-02-30 is not a date (YYYY-MM-DD)",
+    "ideas line 16: From is not \"note <id> in feedback <id>, on <where>\" or \"chat <id>\"",
+    "ideas line 20: Status is not \"new\", \"taken up: [<title>](doc-<id>.html)\" or \"dropped: <why>\"",
+    "ideas line 24: taken up links to doc nope, which the board does not list", "ideas line 28: dropped needs a reason (dropped: <why>)",
+    "ideas line 44: not part of an idea (- <words>, then Date, From and Status)",
+    "ideas line 32: the same source as line 12 (chat c9)", "ideas line 36: the same words as line 12; drop one with a reason"]);
+});

@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Tracking boards: one HTML page per initiative, rendered from board.json.
 //   board.cjs init <org>/<project>/<slug> [--title "..."]   create board.json and index.html
+//   board.cjs new <org>/<project>/<slug> <type> <id> [--title "..."]  start doc <id> from templates/<type>.md, list it
+//   board.cjs idea <org>/<project>/<slug> --feedback <batch id> --note <note id> | --chat <chat id> [--text "..."]
+//                                                            add the operator's idea to the board's ideas document
 //   board.cjs render <org>/<project>/<slug> | <dir>          rebuild index.html from board.json
 //   board.cjs render --all                                   rebuild every board under the root
 //   board.cjs url <org>/<project>/<slug>                     print the tailnet URL
@@ -25,6 +28,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 const { markdown, docTitle, docHeader } = require("./markdown.cjs");
+const { IDEAS_ID, ideasHead, oneLine, idRe, parseIdeas, ideaItem, sourceOf } = require("./ideas.cjs");
 
 const root = process.env.OPENRIG_BOARDS_ROOT || path.join(os.homedir(), ".share", "openrig", "boards");
 const template = path.join(__dirname, "template.html");
@@ -262,6 +266,17 @@ function page(embedded, noscript) {
 const DOC_TYPES = ["idea", "research", "design", "adr", "decision-sheet", "digest", "spec"];
 const DOC_STATUSES = ["draft", "review", "agreed", "published", "superseded"];
 const HEADER_KEYS = new Set(["id", "title", "type", "status", "stage", "publish"]);
+const TEMPLATE_TYPES = DOC_TYPES.filter(t => t !== "spec");
+// Template hint lines (`TODO: ...`) outside fenced code: allowed in a draft, a problem once the document is in review.
+function todoLines(body) {
+  let fence = "", n = 0;
+  for (const line of body.split("\n")) {
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) { if (!fence) fence = f[1]; else if (f[1][0] === fence[0] && f[1].length >= fence.length) fence = ""; continue; }
+    if (!fence && /\bTODO:/.test(line)) n++;
+  }
+  return n;
+}
 // The header's fields for the board, and what is wrong with it. A document with no valid status counts as a draft.
 function readHeader(id, text) {
   const { header, body, problems } = docHeader(text), h = header || {}, issues = problems.map(p => `doc ${id}: ${p}`);
@@ -274,7 +289,7 @@ function readHeader(id, text) {
     if ("status" in h && !DOC_STATUSES.includes(h.status)) issues.push(`doc ${id}: unknown status ${h.status} (${DOC_STATUSES.join(", ")})`);
   }
   return {
-    body, issues, title: h.title || docTitle(body, id), type: DOC_TYPES.includes(h.type) ? h.type : "",
+    body, bodyLine: String(text).slice(0, String(text).length - body.length).split("\n").length - 1, issues, title: h.title || docTitle(body, id), type: DOC_TYPES.includes(h.type) ? h.type : "",
     status: DOC_STATUSES.includes(h.status) ? h.status : "draft", stage: h.stage || "", publish: h.publish || "",
   };
 }
@@ -313,7 +328,8 @@ function renderDocs(data, dir) {
   const outs = docs.map(d => markdown(d.text));
   const index = docs.map(({ id, title, href, type, status, stage }, i) => {
     const questions = outs[i].fallback ? [] : openQuestions(outs[i].html);
-    return { id, title, href, type, status, ...(stage && { stage }), ...(questions.length && { questions }) };
+    const fresh = id === IDEAS_ID ? parseIdeas(docs[i].text).items.filter(it => it.status === "new").length : 0;
+    return { id, title, href, type, status, ...(stage && { stage }), ...(questions.length && { questions }), ...(fresh && { fresh }) };
   });
   for (const [i, d] of docs.entries()) {
     const out = outs[i];
@@ -375,6 +391,69 @@ if (cmd === "init") {
   }, null, 2) + "\n");
   try { console.log(render(dir)); } catch (e) { die(e.message); }
   console.log(`${base()}/${arg}/`);
+} else if (cmd === "new" || cmd === "idea") {
+  const dir = boardDir(arg), file = path.join(dir, "board.json"), data = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (data.docs !== undefined && !Array.isArray(data.docs)) die('"docs" in board.json is not a list; fix it first');
+  const docs = data.docs || [], opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
+  const saveBoard = () => { fs.writeFileSync(`${file}.tmp`, JSON.stringify({ ...data, docs }, null, 2) + "\n"); fs.renameSync(`${file}.tmp`, file); };
+  if (cmd === "new") newDoc(); else addIdea();
+  try { console.log(render(dir)); } catch (e) { die(e.message); }
+
+  function newDoc() {
+    const [type, id] = rest, title = oneLine(opt("--title")) || id;
+    if (!TEMPLATE_TYPES.includes(type)) die(`no template for type ${type || "(none)"}: ${TEMPLATE_TYPES.join(", ")}`);
+    if (!docIdRe.test(id || "")) die(`doc id "${id || ""}" is not lowercase letters, digits, . _ -`);
+    if (id === IDEAS_ID) die("ideas is the board's ideas document: add an idea with board.cjs idea");
+    if (docs.some(d => d && d.id === id)) die(`doc ${id} is already listed in board.json`);
+    const out = path.join(dir, `${id}.md`);
+    if (fs.existsSync(out)) die(`${out} exists; pick another id`);
+    const text = fs.readFileSync(path.join(__dirname, "templates", `${type}.md`), "utf8")
+      .replace("{{id}}", id).replace("{{title}}", () => JSON.stringify(title)).replace("{{heading}}", () => title);
+    fs.writeFileSync(out, text, { flag: "wx" });
+    docs.push({ id, src: `${id}.md` });
+    saveBoard();
+    console.log(`doc ${id}: ${out}`);
+  }
+
+  // The words come from the stored batch or chat, never from an argument, except --text for a chat message, which must
+  // be the operator's own words from it. The source (batch and note, or chat) is the idea's identity: never added twice.
+  function addIdea() {
+    const batch = opt("--feedback"), chat = opt("--chat"), noteId = opt("--note"), text = opt("--text");
+    const usage = 'board.cjs idea <board> --feedback <batch id> --note <note id> | --chat <chat id> [--text "<the operator\'s words>"]';
+    if ((batch === undefined) === (chat === undefined)) die(`usage: ${usage}`);
+    if (batch !== undefined && text !== undefined) die("--text is for --chat only: an idea from a note keeps the note's words");
+    if (batch !== undefined && !noteId) die("--feedback needs --note <note id>");
+    const id = batch ?? chat;
+    if (!idRe.test(id)) die(`not a feedback id: ${id}`);
+    const item = ["inbox", "processing"].map(s => readJson(path.join(dir, "feedback", s, `${id}.json`))).find(Boolean);
+    if (!item) die(`feedback ${id} is not in feedback/inbox or feedback/processing`);
+    let words, from;
+    if (batch !== undefined) {
+      if (item.kind === "chat") die(`${id} is a chat message: use --chat ${id}`);
+      const n = (Array.isArray(item.notes) ? item.notes : []).find(x => x && x.id === noteId);
+      if (!n) die(`feedback ${id} has no note ${noteId}`);
+      if (!idRe.test(noteId)) die(`note id ${noteId} cannot be written in a From line`);
+      words = oneLine(n.text);
+      from = `note ${noteId} in feedback ${id}, on ${oneLine(n.anchor) || "the board"}`;
+    } else {
+      if (item.kind !== "chat") die(`${id} is a notes batch: use --feedback ${id} --note <note id>`);
+      const said = oneLine(item.text);
+      words = text === undefined ? said : oneLine(text);
+      if (!said.includes(words)) die(`--text is not in chat ${id}: give the operator's words as he wrote them`);
+      from = `chat ${id}`;
+    }
+    if (!words) die("the idea has no words");
+    const entry = docs.find(d => d && d.id === IDEAS_ID);
+    const src = entry && typeof entry.src === "string" ? path.resolve(dir, entry.src) : path.join(dir, "ideas.md");
+    const before = fs.existsSync(src) ? fs.readFileSync(src, "utf8") : ideasHead;
+    const { body } = docHeader(before), { items } = parseIdeas(body), source = sourceOf(from);
+    const dup = items.find(it => it.source === source);
+    if (dup) { console.log(`already in ${path.basename(src)}: ${dup.words}`); return; }
+    const date = new Date().toISOString().slice(0, 10);
+    fs.writeFileSync(src, `${before.replace(/\n*$/, items.length ? "\n" : "\n\n")}${ideaItem({ words, date, from })}`);
+    if (!entry) { docs.push({ id: IDEAS_ID, src: path.relative(dir, src) }); saveBoard(); }
+    console.log(`idea added to ${path.basename(src)}: ${words}`);
+  }
 } else if (cmd === "render" && arg === "--all") {
   let failed = 0;
   const all = boards();
@@ -422,7 +501,13 @@ if (cmd === "init") {
   }
   if (!pele) console.log(`check: pele not installed, parse skipped (npm install --prefix ${peleDir} pele@1.13.0)`);
   const { docs, problems: docIssues } = readDocs(data, dir);
-  for (const d of docs) docIssues.push(...d.issues);
+  const listed = new Set(docs.map(d => d.id));
+  for (const d of docs) {
+    docIssues.push(...d.issues);
+    const todo = d.status === "draft" ? 0 : todoLines(d.text);
+    if (todo) docIssues.push(`doc ${d.id}: ${todo} TODO line${todo === 1 ? "" : "s"} left from the template`);
+    if (d.id === IDEAS_ID) docIssues.push(...parseIdeas(d.text, listed, d.bodyLine).problems);
+  }
   for (const d of docs) {
     const out = markdown(d.text);
     if (out.fallback) docIssues.push(`doc ${d.id}: ${out.reason}, so its page would show the Markdown source`);
@@ -441,5 +526,5 @@ if (cmd === "init") {
     console.log(`${slug}\t${data.updated || "?"}\t${data.headline || data.title}`);
   }
 } else {
-  die("usage: board.cjs init|render|url|login|check|audit <org>/<project>/<slug> [--title \"...\"] | render --all | audit --all [--json] | list");
+  die("usage: board.cjs init|render|url|login|check|audit <org>/<project>/<slug> [--title \"...\"] | new <board> <type> <id> [--title \"...\"] | idea <board> --feedback <id> --note <id> | --chat <id> [--text \"...\"] | render --all | audit --all [--json] | list");
 }
