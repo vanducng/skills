@@ -22,10 +22,12 @@ function run(args, env = {}) {
   const r = spawnSync(process.execPath, [board, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
+// A board folder with board.json and the fixture document beside it.
 function put(root, slug, data) {
   const d = path.join(root, ...slug.split("/"));
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, "board.json"), typeof data === "string" ? data : JSON.stringify(data));
+  fs.copyFileSync(path.join(dir, "fixtures", "design-notes.md"), path.join(d, "design-notes.md"));
   return d;
 }
 // The data block of a rendered page, parsed back.
@@ -70,7 +72,7 @@ test("render embeds board.json plus rendered diagrams, escapes markup, fills the
   const data = embedded(html);
   assert.equal(data.title, evil.title, "text round-trips exactly");
   assert.deepEqual(data.missions, evil.missions);
-  assert.deepEqual(data.rendered, { diagrams: {} }, "no pele: nothing pre-rendered");
+  assert.deepEqual(data.rendered.diagrams, {}, "no pele: nothing pre-rendered");
   const block = html.slice(html.indexOf('<script id="board"'), html.indexOf("</script>", html.indexOf('<script id="board"')));
   assert.doesNotMatch(block, /<(?!script)/, "no raw < inside the data block");
   const ns = /<noscript id="summary">([\s\S]*?)<\/noscript>/.exec(html)[1];
@@ -88,6 +90,133 @@ test("render without a fixture-like board still works (init output)", () => {
   assert.equal(embedded(html).title, "New one");
   assert.match(html, /<noscript id="summary">[\s\S]*Nothing is waiting on you/);
   assert.equal(run(["init", "demo/audit/new"], { OPENRIG_BOARDS_ROOT: root }).code, 2, "init refuses to overwrite");
+});
+
+// ---- documents -------------------------------------------------------------------------------------------------
+
+const hasPandoc = spawnSync("pandoc", ["--version"]).status === 0;
+const needsPandoc = { skip: !hasPandoc && "pandoc is not installed" };
+const docPage = (d, id) => fs.readFileSync(path.join(d, `doc-${id}.html`), "utf8");
+// A stand-in for pandoc on an otherwise empty PATH: records its arguments; input with EVIL gets markup a document may
+// not carry, FAIL makes it exit 3.
+function fakePandoc(root) {
+  const bin = path.join(root, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "pandoc"), `#!${process.execPath}
+const fs = require("fs"), input = fs.readFileSync(0, "utf8");
+fs.writeFileSync(${JSON.stringify(path.join(root, "args.json"))}, JSON.stringify(process.argv.slice(2)));
+if (input.includes("FAIL")) { process.stderr.write("bad input\\nmore"); process.exit(3); }
+process.stdout.write(input.includes("EVIL") ? '<p onclick="x()">y</p>' : '<h2 id="d-x">X</h2><pre><code>a onclick=&quot;b&quot;</code></pre>');
+`, { mode: 0o755 });
+  return bin;
+}
+
+test("render draws each document as doc-<id>.html in the board shell, and the index lists it", needsPandoc, () => {
+  const root = tmp();
+  const d = put(root, "demo/audit/docs", fixture);
+  const r = run(["render", d], { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") });
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.err, /doc /);
+  const entry = { id: "design-notes", title: "Retry budget: design notes", href: "doc-design-notes.html" };
+  assert.deepEqual(embedded(fs.readFileSync(path.join(d, "index.html"), "utf8")).rendered.docs, [entry]);
+  assert.match(fs.readFileSync(path.join(d, "index.html"), "utf8"), /<noscript id="summary">[\s\S]*<h2>Documents<\/h2><ul><li><a href="doc-design-notes\.html">Retry budget: design notes<\/a>/);
+  const html = docPage(d, "design-notes"), data = embedded(html);
+  assert.deepEqual(Object.keys(data).sort(), ["doc", "org", "project", "rendered", "slug", "title", "updated"], "the page carries the shell's data, not the whole board");
+  assert.deepEqual(data.rendered.docs, [entry]);
+  assert.equal(data.title, fixture.title);
+  assert.equal(data.doc.fallback, undefined);
+  assert.match(data.doc.html, /<h1 id="d-retry-budget-design-notes">/);
+  assert.match(data.doc.html, /<h2 id="d-context">Context<\/h2>/, "heading ids carry a prefix, so a heading never takes a shell id");
+  assert.match(data.doc.html, /<table>[\s\S]*<th>Option<\/th>/);
+  assert.match(data.doc.html, /<pre><code>retry_budget:/, "code blocks carry no highlighting markup");
+  assert.match(html, /<noscript id="summary"><div class="card plain"><p><a href="\.\/">Sample initiative<\/a><\/p><h1 /, "without JavaScript the document is still there");
+  assert.equal(html.replace(/<script id="board"[\s\S]*?<\/script>|<noscript id="summary">[\s\S]*?<\/noscript>/g, ""),
+    templateText.replace(/<script id="board"[\s\S]*?<\/script>|<noscript id="summary">[\s\S]*?<\/noscript>/g, ""), "the same template as the index");
+});
+
+test("a document's raw HTML, unsafe links and images never become markup", needsPandoc, () => {
+  const root = tmp();
+  const d = put(root, "demo/audit/evil", { ...fixture, docs: [{ id: "evil", src: "evil.md" }] });
+  fs.writeFileSync(path.join(d, "evil.md"), [
+    "# Evil", "<script>alert(1)</script>", '<img src=x onerror="alert(1)">', '<div onclick="x()">block</div>', "<style>p{}</style>",
+    '<iframe src="https://x.example.test"></iframe>', "inline <b>bold</b> and <a href=\"javascript:x\">a</a>",
+    "[js](javascript:alert(1)) [JS](JavaScript:alert(1)) <javascript:alert(2)> [data](data:text/html,x) [vb](vbscript:x) [proto](//evil.example.test/x)",
+    "![remote](https://img.example.test/x.png) ![](data:image/png;base64,AA) [ok](https://ok.example.test/) [mail](mailto:a@example.test) [rel](other.md) [top](#evil)",
+  ].join("\n\n"));
+  const r = run(["render", d], { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") });
+  assert.equal(r.code, 0, r.err);
+  const { html, fallback } = embedded(docPage(d, "evil")).doc;
+  assert.equal(fallback, undefined, r.err);
+  for (const [tag, name] of [...html.matchAll(/<\/?([a-z0-9]+)[^>]*>/gi)].map(m => [m[0], m[1].toLowerCase()])) {
+    assert.ok(!["script", "img", "iframe", "style", "div", "b"].includes(name), `no <${name}>: ${tag}`);
+    assert.doesNotMatch(tag, /\son\w+=/i, tag);
+    for (const [, u] of tag.matchAll(/\s(?:href|src)="([^"]*)"/g)) assert.match(u, /^(https?:|mailto:|#|[\w.-]+$)/, `link ${u}`);
+  }
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/, "raw HTML is shown as text");
+  assert.match(html, /<a href="https:\/\/img\.example\.test\/x\.png">Image: remote<\/a>/, "an image becomes a link: viewing loads nothing");
+  for (const ok of ['href="https://ok.example.test/"', 'href="mailto:a@example.test"', 'href="other.md"', 'href="#d-evil"']) assert.ok(html.includes(ok), ok);
+  assert.match(html, /js JS javascript:alert\(2\) data vb proto/, "unsafe links keep only their text");
+});
+
+test("without pandoc a document shows its source under a notice: render exits 0, check exits 1", () => {
+  const root = tmp(), empty = path.join(root, "empty-path");
+  fs.mkdirSync(empty);
+  const env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: empty };
+  const d = put(root, "demo/audit/plain", fixture);
+  const r = run(["render", d], env);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.err, /doc design-notes: pandoc is not installed; the page shows the Markdown source/);
+  const { doc } = embedded(docPage(d, "design-notes"));
+  assert.equal(doc.fallback, "missing");
+  assert.equal(doc.html, `<pre class="dgsrc">${H.esc(fs.readFileSync(path.join(d, "design-notes.md"), "utf8"))}</pre>`);
+  assert.match(templateText, /Renderer missing: pandoc was not installed/);
+  const c = run(["check", d], env);
+  assert.equal(c.code, 1, c.out);
+  assert.match(c.out, /doc design-notes: pandoc is not installed, so its page would show the Markdown source/);
+});
+
+test("pandoc reads gfm with raw HTML off in its sandbox; a failure or refused output falls back to the source", () => {
+  const root = tmp(), bin = fakePandoc(root);
+  const env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: bin };
+  const d = put(root, "demo/audit/fake", { ...fixture, docs: [{ id: "ok", src: "ok.md" }, { id: "evil", src: "evil.md" }, { id: "fail", src: "fail.md" }] });
+  for (const n of ["ok", "evil", "fail"]) fs.writeFileSync(path.join(d, `${n}.md`), n.toUpperCase());
+  const r = run(["render", d], env);
+  assert.equal(r.code, 0, r.err);
+  const args = JSON.parse(fs.readFileSync(path.join(root, "args.json"), "utf8"));
+  for (const [i, v] of [["-f", "gfm-raw_html"], ["--id-prefix=d-"], ["--lua-filter", path.join(dir, "markdown.lua")]]) assert.equal(args[args.indexOf(i) + (v ? 1 : 0)], v ?? i);
+  assert.ok(args.includes("--sandbox"));
+  assert.match(embedded(docPage(d, "ok")).doc.html, /^<h2 id="d-x">X<\/h2><pre><code>a onclick=&quot;b&quot;/, "escaped text that reads like an attribute is not refused");
+  assert.equal(embedded(docPage(d, "evil")).doc.fallback, "failed");
+  assert.equal(embedded(docPage(d, "fail")).doc.fallback, "failed");
+  assert.match(r.err, /doc evil: pandoc output had markup a document may not carry/);
+  assert.match(r.err, /doc fail: pandoc: bad input;/);
+  const c = run(["check", d], env);
+  assert.equal(c.code, 1, c.out);
+  assert.match(c.out, /doc evil: /);
+  assert.match(c.out, /doc fail: /);
+  assert.doesNotMatch(c.out, /doc ok: /);
+});
+
+test("check fails on a missing source, a repeated or bad id, or docs that is not a list; render skips those", () => {
+  const root = tmp(), bin = fakePandoc(root);
+  const env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: bin };
+  const docs = [{ id: "design-notes", src: "design-notes.md" }, { id: "design-notes", src: "design-notes.md" }, { id: "gone", src: "nope.md" }, { id: "Bad Id", src: "design-notes.md" }, { id: "nosrc" }, { id: "folder", src: "." }];
+  const d = put(root, "demo/audit/docs", { ...fixture, docs });
+  const c = run(["check", d], env);
+  assert.equal(c.code, 1, c.out);
+  for (const m of ["doc design-notes is listed twice", "doc gone: source not found: nope.md", 'doc id "Bad Id" is not lowercase', "doc nosrc has no src", "doc folder: source not found: ."]) assert.ok(c.out.includes(m), m);
+  assert.match(c.out, /check: 5 problem\(s\)/);
+  for (const f of ["doc-gone.html", "doc-removed.html"]) fs.writeFileSync(path.join(d, f), "old");
+  fs.writeFileSync(path.join(d, "report.html"), "hand-written");
+  const r = run(["render", d], env);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.err, /doc gone: source not found: nope\.md; not rendered/);
+  assert.deepEqual(fs.readdirSync(d).filter(f => f.endsWith(".html")).sort(), ["doc-design-notes.html", "index.html", "report.html"], "stale document pages go, other pages stay");
+  assert.deepEqual(embedded(fs.readFileSync(path.join(d, "index.html"), "utf8")).rendered.docs.map(x => x.id), ["design-notes"]);
+  put(root, "demo/audit/notlist", { ...fixture, docs: "design-notes.md" });
+  const nl = run(["check", "demo/audit/notlist"], env);
+  assert.equal(nl.code, 1);
+  assert.match(nl.out, /"docs" is not a list of \{id, src\}/);
 });
 
 test("diagrams are drawn at render time: ids prefixed, a top-down variant for LR, unsafe markup refused", () => {
@@ -165,7 +294,7 @@ test("render --all on an empty root renders nothing and succeeds", () => {
 test("check keeps its diagram lint and roles", () => {
   const root = tmp();
   const env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") };
-  put(root, "demo/audit/good", fixture);
+  put(root, "demo/audit/good", { ...fixture, docs: [] });
   const good = run(["check", "demo/audit/good"], env);
   assert.equal(good.code, 0, good.out);
   assert.match(good.out, /check: ok/);
@@ -218,7 +347,7 @@ test("a statechart passes check: phase colors map to roles, breaks and mayBreak 
   const env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") };
   const missions = structuredClone(fixture.missions);
   missions[0].slices[0].diagram = "chart";
-  put(root, "demo/audit/sc", { ...fixture, missions, diagrams: { ...fixture.diagrams, chart: STATECHART } });
+  put(root, "demo/audit/sc", { ...fixture, missions, docs: [], diagrams: { ...fixture.diagrams, chart: STATECHART } });
   const r = run(["check", "demo/audit/sc"], env);
   assert.equal(r.code, 0, r.out);
   put(root, "demo/audit/sc2", { ...fixture, diagrams: { ...fixture.diagrams, chart: `${STATECHART}\n  classDef extra fill:#000` } });
@@ -342,7 +471,7 @@ test("orderMissions lists open missions first and finished ones after, keeping b
 
 test("section placement keeps the old default: no place is before the missions", () => {
   assert.match(templateText, /before = sections\.filter\(s => s\.place !== "after" && s\.place !== "bottom"\)/);
-  assert.match(templateText, /lead \+ sect\(before\) \+ toolbar \+ missionsBlock \+ sect\(upper\)/);
+  assert.match(templateText, /lead \+ sect\(before\) \+ \(docList\.length \? docsHtml\(\) : ""\) \+ toolbar \+ missionsBlock \+ sect\(upper\)/);
   assert.ok(fixture.sections.some(s => s.place === "after"), "the fixture uses the opt-in value");
 });
 
@@ -452,7 +581,12 @@ test("the fixture is a synthetic board that covers every state the page draws", 
   assert.doesNotMatch(text, /@(?!demo-rig)\w+\.\w+/, "no real mail or seat domains");
   assert.doesNotMatch(text, /https?:\/\/(?!\w+\.example\.test)/, "only example.test URLs");
   const empty = JSON.parse(fs.readFileSync(path.join(dir, "fixtures", "empty.json"), "utf8"));
-  assert.deepEqual([empty.missions, empty.decisions, empty.needs, empty.log], [[], [], [], []]);
+  assert.deepEqual([empty.missions, empty.decisions, empty.needs, empty.log, empty.docs], [[], [], [], [], []]);
+  assert.deepEqual(fixture.docs, [{ id: "design-notes", src: "design-notes.md" }]);
+  const doc = fs.readFileSync(path.join(dir, "fixtures", "design-notes.md"), "utf8");
+  assert.ok(doc.split("\n").some(l => /^\|/.test(l) && l.split("|").length >= 9), "a wide table, for the phone layout");
+  assert.ok(/^```/m.test(doc) && doc.split("\n").some(l => l.length > 120 && /^\s/.test(l)), "a code block with a long line");
+  assert.doesNotMatch(doc, /https?:\/\/(?!\w+\.example\.test)/, "only example.test URLs");
 });
 
 // ---- server sign-in ----------------------------------------------------------------------------------------------
