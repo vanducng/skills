@@ -35,7 +35,7 @@ const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 const { markdown, markdownExport, docTitle, docHeader } = require("./markdown.cjs");
 const { page: exportPage, mdFile, guard } = require("./export.cjs");
-const { IDEAS_ID, ideasHead, oneLine, idRe, parseIdeas, ideaItem, sourceOf } = require("./ideas.cjs");
+const { IDEAS_ID, ideasHead, oneLine, idRe, parseIdeas, ideaItem, sourceOf, realDate } = require("./ideas.cjs");
 
 const root = process.env.OPENRIG_BOARDS_ROOT || path.join(os.homedir(), ".share", "openrig", "boards");
 const template = path.join(__dirname, "template.html");
@@ -535,6 +535,10 @@ if (cmd === "init") {
   if (!path.isAbsolute(want || "") && (rel === ".." || rel.startsWith(`..${path.sep}`))) stop(`--out ${want} leaves the board folder; give an absolute path to write elsewhere`);
   let written;
   if (md) {
+    if (!d.type) {
+      const lines = fs.readFileSync(path.resolve(dir, listed.src), "utf8").split(/\r?\n/), at = lines.findIndex(l => /^type:/.test(l));
+      stop(at < 0 ? `${listed.src}: the header has no type line (${DOC_TYPES.join(", ")})` : `${listed.src}:${at + 1}: ${lines[at].trim()} is not one of ${DOC_TYPES.join(", ")}`);
+    }
     const m = markdownExport(d.text);
     if (m.fallback) stop(`doc ${id}: ${m.reason}`);
     written = mdFile({ title: d.title, type: d.type, status: d.status, md: m.md });
@@ -557,7 +561,7 @@ if (cmd === "init") {
   const dir = boardDir(arg), [id] = rest;
   const where = opt("--where") || "", date = opt("--date") || new Date().toISOString().slice(0, 10);
   if (!id || id.startsWith("--") || !where) die("usage: board.cjs published <board> <doc id> --where <url> [--date YYYY-MM-DD]");
-  if (!publishedRe.test(`${date} ${where}`)) die(`--where must be one http(s) URL and --date YYYY-MM-DD: ${date} ${where}`);
+  if (!publishedRe.test(`${date} ${where}`) || !realDate(date)) die(`--where must be one http(s) URL and --date YYYY-MM-DD: ${date} ${where}`);
   lockBoard(dir);
   const data = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8"));
   const listed = (data.docs || []).find(x => x && x.id === id), d = readDocs(data, dir).docs.find(x => x.id === id);
@@ -571,7 +575,7 @@ if (cmd === "init") {
   const tmp = `${src}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `${m[1]}${lines.join("\n")}${m[3]}${text.slice(m[0].length)}`);
   fs.renameSync(tmp, src);
-  try { render(dir); } catch (e) { console.error(`board: ${e.message}`); }
+  try { render(dir); } catch (e) { die(`doc ${id} is published, but the board did not render: ${e.message}`); }
   console.log(`doc ${id} published ${date}: ${where}`);
 } else if (cmd === "render" && arg === "--all") {
   let failed = 0;

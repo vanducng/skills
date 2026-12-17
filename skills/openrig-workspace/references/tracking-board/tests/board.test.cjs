@@ -1682,6 +1682,15 @@ test("export --md: GitHub Markdown under a title, type and status header; decisi
   assert.doesNotMatch(md, /Jane|jane@|Answered|qcard|:::|(?<!\\)<[a-z]/i, "no who, no card markup, no tag (an escaped \\< is text)");
   assert.equal(run(["export", "demo/audit/sample", "pub", "--md", "--root", p], env).code, 0);
   assert.equal(fs.readFileSync(path.join(d, "export-pub.md"), "utf8"), '---\ntitle: "pub"\ntype: adr\nstatus: published\n---\n\n# pub\n\nShipped.\n', "no heading of its own: the title is added");
+  for (const [type, why] of [["", /^export cannot run: notype\.md: the header has no type line \(idea, /], ["type: memo", /^export cannot run: notype\.md:4: type: memo is not one of idea, /]]) {
+    fs.writeFileSync(path.join(d, "notype.md"), `---\nid: notype\nstatus: agreed\n${type}\n---\n# N\n`);
+    const data = JSON.parse(fs.readFileSync(path.join(d, "board.json"), "utf8"));
+    if (!data.docs.some(x => x.id === "notype")) fs.writeFileSync(path.join(d, "board.json"), JSON.stringify({ ...data, docs: [...data.docs, { id: "notype", src: "notype.md" }] }));
+    const r = run(["export", "demo/audit/sample", "notype", "--md", "--root", p], env);
+    assert.equal(r.code, 2, r.err);
+    assert.match(r.err, why, "the source's type line is named, not the export");
+    assert.ok(!fs.existsSync(path.join(d, "export-notype.md")));
+  }
   for (const args of [["adr"], ["adr", "--html", "--md"]]) assert.equal(run(["export", "demo/audit/sample", ...args, "--root", p], env).code, 2, `usage: ${args.join(" ")}`);
 });
 
@@ -1747,12 +1756,19 @@ test("published: status published and one published line, replaced on a second r
   assert.equal(r.code, 0, r.err);
   assert.equal((fs.readFileSync(path.join(d, "adr.md"), "utf8").match(/^published: .*$/gm) || []).join(), "published: 2026-12-18 https://example.com/pull/8", "one line, the latest");
   for (const [args, why] of [[["draft", "--where", "https://example.com/x"], /only an agreed document/], [["adr", "--where", "not a url"], /must be one http\(s\) URL/],
-    [["adr", "--where", "https://example.com/x", "--date", "17-12-2026"], /YYYY-MM-DD/], [["nope", "--where", "https://example.com/x"], /no document nope/], [["adr"], /usage/]]) {
+    [["adr", "--where", "https://example.com/x", "--date", "17-12-2026"], /YYYY-MM-DD/], [["adr", "--where", "https://example.com/x", "--date", "2026-02-31"], /YYYY-MM-DD/],
+    [["adr", "--where", "https://example.com/x", "--date", "2026-13-01"], /YYYY-MM-DD/], [["nope", "--where", "https://example.com/x"], /no document nope/], [["adr"], /usage/]]) {
     const x = run(["published", "demo/audit/sample", ...args], env);
     assert.equal(x.code, 2, args.join(" "));
     assert.match(x.err, why);
   }
   assert.deepEqual(fs.readdirSync(d).filter(f => /tmp$|lock/.test(f)), [], "no temp or lock left");
+  const board = JSON.parse(fs.readFileSync(path.join(d, "board.json"), "utf8"));
+  fs.writeFileSync(path.join(d, "board.json"), JSON.stringify({ ...board, missions: undefined, decisions: undefined }));
+  const broken = run(["published", "demo/audit/sample", "adr", "--where", "https://example.com/pull/9", "--date", "2026-12-19"], env);
+  assert.equal(broken.code, 2, "a render failure is not a success");
+  assert.match(broken.err, /doc adr is published, but the board did not render: /);
+  fs.writeFileSync(path.join(d, "board.json"), JSON.stringify(board));
   const a = audit(root, ["demo/audit/sample"], { PATH: fakeRig(root, { rigs: [] }) });
   assert.deepEqual(JSON.parse(a.out).failures.filter(f => f.check === "doc_published").map(f => f.message),
     ["doc old is published but says nothing of where or when: board.cjs published <board> old --where <url>"]);

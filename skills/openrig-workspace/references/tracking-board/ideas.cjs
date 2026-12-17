@@ -59,4 +59,4 @@ function parseIdeas(body, listed = new Set(), offset = 0) {
 
 const ideaItem = ({ words, date, from }) => `- ${words}\n  - Date: ${date}\n  - From: ${from}\n  - Status: new\n`;
 
-module.exports = { IDEAS_ID, ideasHead, oneLine, idRe, parseIdeas, ideaItem, sourceOf };
+module.exports = { IDEAS_ID, ideasHead, oneLine, idRe, parseIdeas, ideaItem, sourceOf, realDate };
