@@ -292,6 +292,8 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .doc .footnotes { display: grid; gap: var(--tb-sp-2); font-size: var(--tb-fs-sm); color: var(--tb-muted); }
   .docnote { padding: var(--tb-sp-3) var(--tb-sp-4); background: var(--tb-decide-soft); color: var(--tb-decide); border-color: var(--tb-decide); }
   .doccrumb a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tb-tap); font-weight: 600; }
+  body.annotating .doc [data-akey] { cursor: copy; } body.annotating .doc [data-akey]:hover { background: var(--tb-surface-2); }
+  .doc .noted:not(tr) { background: color-mix(in srgb, var(--tb-new) 8%, var(--tb-surface)); box-shadow: -4px 0 0 var(--tb-surface), -8px 0 0 var(--tb-new); }
   .doccrumb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   @media (max-width: 699px) {
     .sect table.stk, .sect table.stk tbody, .sect table.stk tr, .sect table.stk td { display: block; width: 100%; }
@@ -639,6 +641,32 @@ function md(src) {
   }
   return out.join("");
 }
+// Keys and labels for a document's blocks, in document order. items: {type, text} with type h (plus level and id), p,
+// li, row, code, quote or src, and {type: "section", id, text} for a section that is not a heading (the footnotes).
+// Key: doc:<doc id>/<h2 id>/<h3 id>/<type><n>#<hash>, n counting that type in its section, hash over the text, so a
+// note matches its block only while both hold; slice 4 swaps the ordinal for the hash by parsing this form.
+const BLOCK_WORDS = { p: "paragraph", li: "list item", row: "table row", code: "code block", quote: "quote", src: "source" };
+// FNV-1a (32-bit) over the UTF-16 code units of the text with whitespace collapsed.
+function textHash(s) {
+  const t = String(s ?? "").replace(/\s+/g, " ").trim();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0");
+}
+const keySeg = s => encodeURIComponent(String(s || "_")).replace(/[!'()*~]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+function blockKeys(docId, title, items) {
+  let path = [], counts = {};
+  return items.map(it => {
+    if (it.type === "section" || (it.type === "h" && (it.level === 2 || it.level === 3))) {
+      path = it.type === "h" && it.level === 3 && path.length && path[0].level === 2 ? [path[0], it] : [it]; counts = {};
+      if (it.type === "section") return null;
+    }
+    const n = counts[it.type] = (counts[it.type] || 0) + 1, own = path.includes(it);
+    const word = it.type === "h" ? "" : `${BLOCK_WORDS[it.type]} ${n}`;
+    const label = [title, ...path.map(h => String(h.text).trim()), ...(it.type === "h" && !own && it.level > 1 ? [String(it.text).trim()] : []), word].filter(Boolean).join(" › ");
+    return { key: `doc:${docId}/${path.map(h => `${keySeg(h.id)}/`).join("")}${it.type}${n}#${textHash(it.text)}`, label };
+  });
+}
 /* tb:helpers:end */
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -847,7 +875,27 @@ function buildDoc() {
   page.insertAdjacentHTML("beforeend", `<div class="crumb doccrumb"><a href="./">${I.back}${esc(b.title || "Tracking board")}</a><span>Document</span>${b.updated ? `<span title="Updated ${esc(b.updated)}">Updated ${esc(rel || b.updated)}</span>` : ""}</div>
     <div class="toolbar" id="toolbar"><div class="search" role="search"><label class="sr" for="q">Search this document</label>${I.search}<input id="q" type="search" placeholder="Search this document" autocomplete="off" enterkeyhint="search"></div><p class="tcount" id="tcount" aria-live="polite"></p></div>
     ${doc.fallback ? `<p class="card docnote" role="note"><b>${esc(why)}</b>, so its Markdown source is shown as plain text.</p>` : ""}
-    <article class="card sect doc" id="doc" data-akey="doc:${esc(doc.id)}" data-label="${esc(doc.title)}">${body}</article>`);
+    <article class="card sect doc" id="doc">${body}</article>`);
+}
+// Every block of the document becomes a note target with its key and label (blockKeys).
+function keyDoc() {
+  if (!doc) return;
+  const els = [], items = [], add = (el, it) => { els.push(el); items.push(it); };
+  const ownText = li => [...li.childNodes].filter(n => !/^(UL|OL)$/.test(n.nodeName)).map(n => n.textContent).join("");
+  const walk = parent => {
+    for (const el of parent.children) {
+      const t = el.tagName, text = el.textContent;
+      if (/^H[1-6]$/.test(t)) { if (el.id) add(el, { type: "h", level: +t[1], id: el.id, text }); } // no id: the title the page adds
+      else if (t === "P") add(el, { type: "p", text });
+      else if (t === "PRE") add(el, { type: el.classList.contains("dgsrc") ? "src" : "code", text });
+      else if (t === "BLOCKQUOTE") add(el, { type: "quote", text });
+      else if (t === "UL" || t === "OL") for (const li of $$("li", el)) add(li, { type: "li", text: ownText(li) });
+      else if (el.classList.contains("tblwrap")) for (const tr of $$("tbody tr", el)) add(tr, { type: "row", text: tr.textContent });
+      else if (t === "SECTION") { items.push({ type: "section", id: el.id, text: "Footnotes" }); els.push(null); walk(el); }
+    }
+  };
+  walk($("#doc"));
+  blockKeys(doc.id, doc.title, items).forEach((k, i) => { if (k && els[i]) { els[i].dataset.akey = k.key; els[i].dataset.label = k.label; } });
 }
 const docNav = () => [["doc", doc.title], ...$$("#doc h2[id], #doc h3[id]").map(h => [h.id, h.textContent.trim(), null, h.tagName === "H3"])];
 
@@ -932,7 +980,7 @@ page.addEventListener("toggle", e => {
 }, true);
 
 // ---- Draw the page (the handlers below attach to what this creates) ----
-for (const [name, fn] of [["The board", build], ["The navigation", buildNav], ["Tables", stackTables], ["Sections", foldSections], ["Lists", limitLists], ["Asks", clampNeeds]]) { try { fn(); } catch (e) { fail(`${name} could not be drawn.`, e); } }
+for (const [name, fn] of [["The board", build], ["The navigation", buildNav], ["Tables", stackTables], ["Blocks", keyDoc], ["Sections", foldSections], ["Lists", limitLists], ["Asks", clampNeeds]]) { try { fn(); } catch (e) { fail(`${name} could not be drawn.`, e); } }
 addEventListener("resize", clampNeeds); addEventListener("resize", () => { layoutPanel(); syncModal(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(clampNeeds);
 
 // ---- Menu ----
@@ -1060,7 +1108,7 @@ let authed = false, online = false, pending = null, draft = null, lastFocus = nu
 const sheet = $("#sheet"), scrim = $("#scrim"), composer = $("#composer"), annotBtn = $("#annot"), cmpText = $("#cmp-text");
 const chat = $("#chat"), chatBtn = $("#chatbtn"), chatText = $("#chat-text"), threadEl = $("#thread");
 let thread = [], chatFocus = null, chatCtx = null, refetchT = 0, pinned = true;
-const SEL = ".srow, .drow, .lrow, .mission > summary, .frow, .sect tr[data-akey], .sect[data-akey]";
+const SEL = ".srow, .drow, .lrow, .mission > summary, .frow, .sect tr[data-akey], .sect[data-akey], .doc [data-akey]";
 const byKey = k => $$("[data-akey]").find(x => x.dataset.akey === k);
 let targetEl = null, cmpFocus = null;
 const markTarget = el => { if (targetEl) targetEl.classList.remove("target"); targetEl = el || null; if (targetEl) targetEl.classList.add("target"); };
@@ -1087,7 +1135,7 @@ function paintNotes() {
 function setAnno(on) {
   document.body.classList.toggle("annotating", on);
   $$("#seg button").forEach(x => x.setAttribute("aria-pressed", String((x.dataset.v === "on") === on)));
-  $("#annotext").textContent = on ? "Annotate on. Tap a row to add a note." : "";
+  $("#annotext").textContent = on ? `Annotate on. Tap a ${doc ? "block" : "row"} to add a note.` : "";
 }
 const MODAL = () => !panelMode();
 function inertPage(on) { for (const el of [$(".bar"), $("#rail"), grip, $("#menu"), page]) { if (on) el.setAttribute("inert", ""); else el.removeAttribute("inert"); } }
@@ -1149,7 +1197,9 @@ function setKind(k) {
 }
 function openComposer(d, focus) {
   draft = { akey: d.akey, label: d.label, quote: d.quote || "", kind: d.kind || "change" };
-  $("#cmp-anchor").textContent = d.label; $("#cmp-h").dataset.anchor = String(d.label).split(" › ").pop(); const q = $("#cmp-quote"); q.hidden = !d.quote; q.textContent = d.quote || "";
+  // The header names the row; a document block also names its section, but not the document title.
+  const parts = String(d.label).split(" › "), n = parts.length;
+  $("#cmp-anchor").textContent = d.label; $("#cmp-h").dataset.anchor = parts.slice(/^doc:/.test(d.akey) ? Math.min(n - 1, Math.max(1, n - 2)) : n - 1).join(" › "); const q = $("#cmp-quote"); q.hidden = !d.quote; q.textContent = d.quote || "";
   cmpText.value = d.text || ""; setKind(draft.kind); $("#cmpsave").disabled = !cmpText.value.trim();
   if (sheet.classList.contains("on") && MODAL()) openSheet(false);
   if (!composer.classList.contains("on")) cmpFocus = document.activeElement;
@@ -1189,10 +1239,12 @@ document.addEventListener("click", e => {
   if (String(getSelection() || "").trim()) return;
   e.preventDefault(); e.stopPropagation(); annotate(el);
 }, true);
-// Long-press on a touch screen starts a note without turning Annotate on.
+// Long-press on a touch screen starts a note without turning Annotate on. A table that scrolls sideways keeps its swipe;
+// a document table, stacked on a phone, takes the long press.
+const swipes = el => { const w = el.closest(".tblwrap"); return !!w && !(w.closest(".doc") && w.querySelector("table.stk") && matchMedia("(max-width: 699px)").matches); };
 let suppress = null, lp = null;
 page.addEventListener("pointerdown", e => {
-  if (e.pointerType === "mouse" || e.target.closest("input, textarea, a, .tblwrap")) return;
+  if (e.pointerType === "mouse" || e.target.closest("input, textarea, a") || swipes(e.target)) return;
   const el = annotatable(e.target); if (!el) return;
   const x = e.clientX, y = e.clientY; clearTimeout(lp);
   lp = setTimeout(() => {
@@ -1371,7 +1423,7 @@ function restoreChat() {
 $("#send").addEventListener("click", async () => {
   const send = $("#send"); send.disabled = true; setStatus("Sending…");
   try {
-    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: notes.map(({ id, kind, anchor, quote, text }) => ({ id, kind, anchor, quote, text })) }) });
+    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: notes.map(({ id, kind, anchor, akey, quote, text }) => ({ id, kind, anchor, quote, text, ...(/^doc:/.test(akey || "") && { key: akey }) })) }) });
     const body = await r.text();
     if (r.status !== 202) { setStatus(`Not sent (${r.status}): ${body}. Your notes are kept; try again.`, "err"); send.disabled = false; return; }
     pending = JSON.parse(body).id; const now = new Date().toISOString();
@@ -1422,7 +1474,10 @@ addEventListener("afterprint", () => { if (themeBefore) root.setAttribute("data-
 // ---- Start ----
 document.title = doc ? `${doc.title} · ${b.title || "Tracking board"}` : `${b.title || "Tracking board"} · Tracking board`;
 $("#bartitle").textContent = doc ? doc.title : b.title || "Tracking board";
-if (doc) { $(".skip").href = "#doc"; $(".skip").textContent = "Skip to the document"; }
+if (doc) {
+  $(".skip").href = "#doc"; $(".skip").textContent = "Skip to the document";
+  $("#sheet .hint").textContent = "With Annotate on, click or tap a heading, paragraph, list item, table row, code block or quote to add a note, or select text in it first to quote it. On a touch screen, pressing and holding a block does the same.";
+}
 apply(); paintNotes();
 const y = ss.get(`${store}:y`); if (y) { ss.del(`${store}:y`); setTimeout(() => scrollTo({ top: +y, behavior: "instant" }), 200); }
 restoreChat();
