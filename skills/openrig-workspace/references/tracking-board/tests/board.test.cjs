@@ -14,9 +14,42 @@ const dir = path.resolve(__dirname, "..");
 const board = path.join(dir, "board.cjs");
 const templateText = fs.readFileSync(path.join(dir, "template.html"), "utf8");
 const fixture = JSON.parse(fs.readFileSync(path.join(dir, "fixtures", "board.json"), "utf8"));
+const { markdown } = require(path.join(dir, "markdown.cjs"));
 const tmps = [];
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "tb-test-")); tmps.push(d); return d; };
 test.after(() => { for (const d of tmps) fs.rmSync(d, { recursive: true, force: true }); });
+
+test("render: question cards, the open ones listed per document; raw HTML in a card is text, an unknown block loses its attributes", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tb-q-"));
+  const d = put(root, "demo/audit/questions", { ...fixture, docs: [{ id: "questions", src: "questions.md" }] });
+  fs.copyFileSync(path.join(dir, "fixtures", "questions.md"), path.join(d, "questions.md"));
+  const r = run(["render", d], { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") });
+  assert.equal(r.code, 0, r.err);
+  const index = fs.readFileSync(path.join(d, "index.html"), "utf8");
+  assert.deepEqual(embedded(index).rendered.docs[0].questions, [
+    { id: "d-q-which-retry-budget-should-the-sync-worker-use", q: "Which retry budget should the sync worker use?" },
+    { id: "d-q-which-alerts-should-page-the-on-call-engineer", q: "Which alerts should page the on-call engineer?" },
+    { id: "d-q-what-should-the-release-note-say-to-partners", q: "What should the release note say to partners?" },
+  ], "the settled question is not listed");
+  assert.match(index, /<noscript id="summary">[\s\S]*Sync worker: open questions<\/a> \(3 open questions\)/);
+  const html = embedded(docPage(d, "questions")).doc.html;
+  assert.equal((html.match(/class="qcard"/g) || []).length, 4);
+  assert.deepEqual([...html.matchAll(/class="qcard" data-kind="([a-z]+)" data-open="([01])"/g)].map(m => m.slice(1).join(":")), ["single:1", "multi:1", "text:1", "single:0"]);
+  assert.match(html, /A &lt;b&gt;shared&lt;\/b&gt; budget/, "raw HTML inside a card is text");
+  assert.match(html, /<span class="qchoice" data-rec="1" data-settled="1"><span class="qbox">\u2612<\/span> <span class="qlabel">Week 2<\/span>/);
+  assert.match(html, /<div class="qwho">\s*<p>Answered: reviewer@example\.com, 2026-12-16<\/p>/);
+  assert.match(html, /<p>This paragraph sat in an unknown block\.<\/p>/);
+  assert.doesNotMatch(html, /onclick|evil|data-x|id="d-plain"/, "an unknown block keeps its text, not its id, class or attributes");
+  for (const src of ["::: {onclick=x .evil}\nPlain content.\n:::\n", "::: evil\nPlain content.\n:::\n", '::: {#top style="color:red"}\nPlain content.\n:::\n'])
+    assert.equal(markdown(src).html, "<p>Plain content.</p>\n", src);
+  const dashes = markdown(":::question\nWhich?\n\n- [ ] A \u2014 em\n- [ ] B \u2013 en\n- [ ] C - hyphen\n- [ ] D-E\n:::\n").html;
+  assert.deepEqual([...dashes.matchAll(/<span class="qlabel">([^<]*)<\/span>(?:<span class="qdesc"> \u2014 ([^<]*)<\/span>)?/g)].map(m => [m[1], m[2] || ""]),
+    [["A", "em"], ["B", "en"], ["C", "hyphen"], ["D-E", ""]], "an em dash, an en dash or a spaced hyphen splits the label from the description");
+  const q = markdown(":::question\nPick <img src=x onerror=alert(1)> one\n\n- [ ] A\n- [ ] B\n:::\n");
+  assert.equal(q.fallback, undefined, "a card whose text quotes markup still renders: no text goes into an attribute");
+  assert.match(q.html, /<p>Pick &lt;img src=x onerror=alert\(1\)&gt; one<\/p>/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
 
 function run(args, env = {}) {
   const r = spawnSync(process.execPath, [board, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
@@ -183,7 +216,7 @@ test("pandoc reads gfm with raw HTML off in its sandbox; a failure or refused ou
   const r = run(["render", d], env);
   assert.equal(r.code, 0, r.err);
   const args = JSON.parse(fs.readFileSync(path.join(root, "args.json"), "utf8"));
-  for (const [i, v] of [["-f", "gfm-raw_html"], ["--id-prefix=d-"], ["--lua-filter", path.join(dir, "markdown.lua")]]) assert.equal(args[args.indexOf(i) + (v ? 1 : 0)], v ?? i);
+  for (const [i, v] of [["-f", "gfm-raw_html+fenced_divs"], ["--id-prefix=d-"], ["--lua-filter", path.join(dir, "markdown.lua")]]) assert.equal(args[args.indexOf(i) + (v ? 1 : 0)], v ?? i);
   assert.ok(args.includes("--sandbox"));
   assert.match(embedded(docPage(d, "ok")).doc.html, /^<h2 id="d-x">X<\/h2><pre><code>a onclick=&quot;b&quot;/, "escaped text that reads like an attribute is not refused");
   assert.equal(embedded(docPage(d, "evil")).doc.fallback, "failed");
@@ -812,6 +845,37 @@ test("feedback: a note keeps a well-formed document block key and state; anythin
     for (const n of item.notes.slice(good.length)) assert.equal("key" in n, false, JSON.stringify(n));
     assert.deepEqual(item.notes.map(n => n.state), notes.map(n => (["kept", "edited", "moved", "detached"].includes(n.state) ? n.state : undefined)), "state: one of four words, else dropped");
     assert.ok(good.every(k => k.length <= 300) && `doc:d/${"a/".repeat(150)}p1#0123abcd`.length > 300);
+  } finally { s.stop(); }
+});
+
+test("feedback: an answer keeps its choices, Other and recommended in shape; who comes from the sign-in, never the body", async () => {
+  const s = await server("owner@example.com\n");
+  try {
+    const key = "doc:questions/d-retry-budget/q#0123abcd";
+    const notes = [
+      { id: "a1", kind: "answer", anchor: "Q", key, quote: "Which?", text: "", choices: ["Shared per partner"], other: "", recommended: true, who: "someone else", extra: 1 },
+      { id: "a2", kind: "answer", anchor: "Q", key, text: "a note", choices: Array.from({ length: 25 }, (_, i) => `c${i}`).concat(["x".repeat(300), 7, "", null]), other: "o".repeat(2500), recommended: "yes" },
+      { id: "a3", kind: "answer", anchor: "Q", key, text: "", choices: "Shared", other: "Something else" },
+      { id: "a4", kind: "answer", anchor: "Q", key, text: " ", choices: [], other: " " },
+      { id: "c1", kind: "change", anchor: "A", text: "t", choices: ["dropped"], recommended: true },
+    ];
+    const r = await fetch(`${s.base}/feedback`, { method: "POST", headers: { "content-type": "application/json", "tailscale-user-login": "owner@example.com", "tailscale-user-name": "Sample Owner" }, body: JSON.stringify({ notes, who: "Mallory" }) });
+    assert.equal(r.status, 202);
+    const inbox = path.join(s.root, "demo/audit/sample/feedback/inbox");
+    const [item] = fs.readdirSync(inbox).map(f => JSON.parse(fs.readFileSync(path.join(inbox, f), "utf8")));
+    assert.equal(item.who, "Sample Owner", "who is the signed-in name");
+    assert.deepEqual(item.notes.map(n => n.id), ["a1", "a2", "a3", "c1"], "an answer with no choice, no Other and no note is dropped");
+    assert.deepEqual(item.notes[0], { id: "a1", kind: "answer", anchor: "Q", quote: "Which?", text: "", key, choices: ["Shared per partner"], other: "", recommended: true });
+    assert.equal(item.notes[1].choices.length, 20);
+    assert.ok(item.notes[1].choices.every(c => typeof c === "string" && c.length <= 200));
+    assert.equal(item.notes[1].other.length, 2000);
+    assert.equal(item.notes[1].recommended, false, "recommended is true only as the boolean");
+    assert.deepEqual([item.notes[2].choices, item.notes[2].other], [[], "Something else"]);
+    assert.equal("choices" in item.notes[3] || "recommended" in item.notes[3], false, "only an answer carries answer fields");
+    const c = await fetch(`${s.base}/feedback`, { method: "POST", headers: { "content-type": "application/json", cookie: `board_k=${s.token}` }, body: JSON.stringify({ notes: [notes[0]], who: "Mallory" }) });
+    assert.equal(c.status, 202);
+    const files = fs.readdirSync(inbox).sort(), last = JSON.parse(fs.readFileSync(path.join(inbox, files[files.length - 1]), "utf8"));
+    assert.equal("who" in last, false, "the login link names nobody, and the body cannot");
   } finally { s.stop(); }
 });
 

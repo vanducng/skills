@@ -113,7 +113,7 @@ function summary(data, docs = []) {
     `<p>${escHtml([data.phase, data.updated && `updated ${data.updated}`].filter(Boolean).join(", "))}</p>`,
     `<h2>Needs you</h2>${needs.length ? `<ol>${needs.map(n => `<li>${escHtml(n)}</li>`).join("")}</ol>` : "<p>Nothing is waiting on you.</p>"}`,
     `<h2>Open decisions</h2>${open.length ? `<ul>${open.map(d => `<li>${escHtml(d.id)}: ${escHtml(d.q)} Recommended: ${escHtml(d.rec)}</li>`).join("")}</ul>` : "<p>None.</p>"}`,
-    docs.length ? `<h2>Documents</h2><ul>${docs.map(d => `<li><a href="${escHtml(d.href)}">${escHtml(d.title)}</a></li>`).join("")}</ul>` : "",
+    docs.length ? `<h2>Documents</h2><ul>${docs.map(d => `<li><a href="${escHtml(d.href)}">${escHtml(d.title)}</a>${d.questions ? ` (${d.questions.length} open question${d.questions.length === 1 ? "" : "s"})` : ""}</li>`).join("")}</ul>` : "",
     `<h2>Missions</h2><ul>${(data.missions || []).map(m => `<li>${escHtml(m.id)} ${escHtml(m.name)}: ${escHtml(m.status)}, ${(m.slices || []).filter(s => s.status === "done").length}/${(m.slices || []).length} slices done</li>`).join("")}</ul>`,
     `<p>${slices.length} slices in all. JavaScript is needed for the full board; board.json beside this file has every row.</p>`,
   ];
@@ -243,12 +243,21 @@ function readDocs(data, dir) {
 }
 
 // Writes doc-<id>.html for each document that can be rendered, removes the ones no longer listed; returns the index.
+// The open question cards in a rendered document (markdown.lua writes them): [{id, q}], for "Waiting on you".
+const unescHtml = s => s.replace(/&(lt|gt|quot|#39|amp);/g, (_, e) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" }[e]));
+const openQuestions = html => [...html.matchAll(/<div id="([^"]+)" class="qcard" data-kind="[a-z]+" data-open="1">\s*<div class="qprompt">\s*<p>([\s\S]*?)<\/p>/g)]
+  .map(([, id, q]) => ({ id, q: unescHtml(q.replace(/<[^>]*>/g, "")).trim() }));
+
 function renderDocs(data, dir) {
   const { docs, problems } = readDocs(data, dir);
   for (const p of problems) console.error(`board: ${p}; not rendered`);
-  const index = docs.map(({ id, title, href }) => ({ id, title, href }));
-  for (const d of docs) {
-    const out = markdown(d.text);
+  const outs = docs.map(d => markdown(d.text));
+  const index = docs.map(({ id, title, href }, i) => {
+    const questions = outs[i].fallback ? [] : openQuestions(outs[i].html);
+    return { id, title, href, ...(questions.length && { questions }) };
+  });
+  for (const [i, d] of docs.entries()) {
+    const out = outs[i];
     if (out.fallback) console.error(`board: doc ${d.id}: ${out.reason}; the page shows the Markdown source`);
     const doc = { id: d.id, title: d.title, html: out.html, ...(out.fallback && { fallback: out.fallback }) };
     const shell = { title: data.title, org: data.org, project: data.project, slug: data.slug, updated: data.updated, doc, rendered: { docs: index } };

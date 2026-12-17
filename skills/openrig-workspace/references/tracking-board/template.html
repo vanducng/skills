@@ -288,6 +288,30 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .doc p, .doc li { overflow-wrap: anywhere; }
   .doc blockquote { padding-left: var(--tb-sp-3); border-left: 3px solid var(--tb-line-strong); color: var(--tb-muted); }
   .doc ul.task-list { list-style: none; padding-left: 0; }
+  /* Question cards: markdown.lua writes them, the page makes the open ones answerable. */
+  .doc .qcard { margin: var(--tb-sp-4) 0; padding: var(--tb-sp-4); display: grid; gap: var(--tb-sp-3); border: 1px solid var(--tb-line-strong); border-left: 4px solid var(--tb-decide); border-radius: var(--tb-r-md); background: var(--tb-surface); }
+  .doc .qcard.settled { border-left-color: var(--tb-ok); }
+  .doc .qcard > div > :first-child { margin-top: 0; } .doc .qcard > div > :last-child { margin-bottom: 0; }
+  .doc .qhead { display: flex; align-items: center; gap: var(--tb-sp-2); flex-wrap: wrap; color: var(--tb-muted); font-size: var(--tb-fs-xs); font-weight: 600; }
+  .doc .qprompt p { margin: 0; font-size: var(--tb-fs-lg); font-weight: 700; line-height: var(--tb-lh-tight); }
+  .doc .qctx { color: var(--tb-muted); }
+  .doc .qchoices ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--tb-sp-2); }
+  .doc .qpick { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--tb-sp-2); width: 100%; min-height: var(--tb-tap); padding: 10px var(--tb-sp-3); border: 1px solid var(--tb-line-strong); border-radius: var(--tb-r-md); background: var(--tb-bg); color: var(--tb-text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background-color .15s; }
+  .doc .qpick:hover { border-color: var(--tb-text); } .doc .qpick:active { transform: scale(.98); }
+  .doc .qpick[aria-pressed="true"] { border-color: var(--tb-accent); background: var(--tb-accent-soft); box-shadow: inset 0 0 0 1px var(--tb-accent); }
+  .doc .qbox { flex: none; } .doc .qpick .qbox { display: none; }
+  .doc .qpick::before { content: ""; flex: none; align-self: center; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid var(--tb-line-strong); border-radius: 50%; } .doc .qcard[data-kind="multi"] .qpick::before { border-radius: 5px; }
+  .doc .qpick[aria-pressed="true"]::before { border-color: var(--tb-accent); background: var(--tb-accent); box-shadow: inset 0 0 0 3px var(--tb-bg); }
+  .doc .qlabel { font-weight: 600; } .doc .qdesc { color: var(--tb-muted); }
+  .doc .qrec { margin-left: auto; align-self: center; padding: 2px 8px; border-radius: var(--tb-r-pill); background: var(--tb-decide-soft); color: var(--tb-decide); font-size: var(--tb-fs-xs); font-weight: 700; white-space: nowrap; }
+  .doc .qcard.settled .qrec { margin-left: var(--tb-sp-2); } .doc .qcard.settled .qchoice:not([data-settled]) { color: var(--tb-muted); } .doc .qcard.settled .qchoice[data-settled] .qbox { color: var(--tb-ok); }
+  .doc .qact { display: grid; gap: var(--tb-sp-3); }
+  .doc .qact label { display: grid; gap: 4px; color: var(--tb-muted); font-size: var(--tb-fs-sm); font-weight: 600; }
+  .doc .qact input, .doc .qact textarea { box-sizing: border-box; width: 100%; min-height: var(--tb-tap); padding: 10px 12px; border: 1px solid var(--tb-line-strong); border-radius: var(--tb-r-sm); background: var(--tb-bg); color: var(--tb-text); font: inherit; font-size: max(16px, 1em); }
+  .doc .qact textarea { min-height: 64px; resize: vertical; }
+  .doc .qstat, .doc .qwho, .doc .qsuggest, .doc .qanswer { margin: 0; color: var(--tb-muted); font-size: var(--tb-fs-sm); } .doc .qstat:empty { display: none; }
+  .doc .qwho p, .doc .qsuggest p, .doc .qanswer p { margin: 0; } .doc .qanswer { color: var(--tb-text); }
+  .waitq li { display: grid; gap: 2px; padding: var(--tb-sp-2) 0; border-top: 1px solid var(--tb-line); } .waitq li:first-child { border-top: 0; } .waitq ul { list-style: none; margin: 0; padding: 0; } .waitq a { font-weight: 600; }
   .doc hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--tb-line); }
   .doc .footnotes { display: grid; gap: var(--tb-sp-2); font-size: var(--tb-fs-sm); color: var(--tb-muted); }
   .docnote { padding: var(--tb-sp-3) var(--tb-sp-4); background: var(--tb-decide-soft); color: var(--tb-decide); border-color: var(--tb-decide); }
@@ -647,7 +671,7 @@ function md(src) {
 // li, row, code, quote or src, and {type: "section", id, text} for a section that is not a heading (the footnotes),
 // which gives null. Key: doc:<doc id>/<h2 id>/<h3 id>/<type>#<hash>, the hash over the block's text; a second block of
 // that type with the same text in that section gets #<hash>.2. The label counts the type in its section for people.
-const BLOCK_WORDS = { p: "paragraph", li: "list item", row: "table row", code: "code block", quote: "quote", src: "source" };
+const BLOCK_WORDS = { p: "paragraph", li: "list item", row: "table row", code: "code block", quote: "quote", src: "source", q: "question" };
 const norm = s => String(s ?? "").replace(/\s+/g, " ").trim();
 // FNV-1a (32-bit) over the UTF-16 code units of the text with whitespace collapsed.
 function textHash(s) {
@@ -863,7 +887,9 @@ const A = { dec: id => `dec-${idOf(id, new Set())}` };
 // Waiting on you counts unique items: an ask that links to an open decision (#dec-<id>) is that decision, so it keeps
 // its row but is not counted twice.
 const openDecHrefs = new Set(openDec.map(d => `#${A.dec(d.id)}`));
-const waitingN = openDec.length + needs.filter(x => !(x && typeof x === "object" && openDecHrefs.has(x.href))).length;
+// Open question cards of the board's documents (render lists them per document).
+const openQ = docList.flatMap(d => (Array.isArray(d.questions) ? d.questions : []).map(q => ({ ...q, doc: d })));
+const waitingN = openQ.length + openDec.length + needs.filter(x => !(x && typeof x === "object" && openDecHrefs.has(x.href))).length;
 const mIds = new Map(missions.map(m => [m, idOf(`m-${m.id}`, used)]));
 const secIds = new Map(sections.map(s => [s, idOf(s.id, used)]));
 
@@ -897,8 +923,9 @@ function waitingHtml() {
     const ext = /^https?:/i.test(href);
     return `<li class="need"><span class="nno" aria-hidden="true">${i + 1}</span><div><p class="ntext" id="nt${i}">${esc(o.text)}</p><div class="nact">${href ? `<a class="chip" href="${esc(href)}"${ext ? ' rel="noopener"' : ""}>${esc(o.link || "Details")}${ext ? I.ext : I.right}</a>` : ""}<button class="chip nmore" type="button" aria-expanded="false" aria-controls="nt${i}" hidden>Show more</button></div></div></li>`;
   }).join("");
+  const qs = openQ.length ? `<div class="waitdec waitq"><h3 id="q-h">Open questions · ${openQ.length}</h3><ul aria-labelledby="q-h">${openQ.map(q => `<li><a href="${esc(safeHref(`${q.doc.href}#${q.id}`))}">${esc(q.q)}</a><span class="meta">${esc(q.doc.title)}</span></li>`).join("")}</ul></div>` : "";
   const dec = openDec.length ? `<div class="waitdec" id="decisions" data-listbox><h3 id="dec-h">Open decisions · ${openDec.length}</h3><ul data-list aria-labelledby="dec-h">${openDec.map(decRow).join("")}</ul></div>` : "";
-  return `<section class="card needscard" id="needs" aria-labelledby="needs-h"><header><h2 id="needs-h">Waiting on you</h2><span class="cnt" aria-label="${n} item${n === 1 ? "" : "s"}">${n}</span></header>${items ? `<ol aria-label="Asks">${items}</ol>` : ""}${dec}</section>`;
+  return `<section class="card needscard" id="needs" aria-labelledby="needs-h"><header><h2 id="needs-h">Waiting on you</h2><span class="cnt" aria-label="${n} item${n === 1 ? "" : "s"}">${n}</span></header>${items ? `<ol aria-label="Asks">${items}</ol>` : ""}${qs}${dec}</section>`;
 }
 function decRow(d) {
   const open = d.status !== "accepted", id = A.dec(d.id), ch = changedDec.has(d.id);
@@ -982,7 +1009,9 @@ function buildDoc() {
   const t = parseWhen(b.updated), rel = Number.isNaN(t) ? "" : relTime(nowMs() - t);
   const why = doc.fallback === "missing" ? "Renderer missing: pandoc was not installed on the machine that rendered this page" : "Renderer failed: pandoc could not convert this document";
   const body = /^\s*<h1[\s>]/.test(String(doc.html || "")) ? doc.html : `<h1>${esc(doc.title)}</h1>${doc.html || ""}`;
-  page.insertAdjacentHTML("beforeend", `<div class="crumb doccrumb"><a href="./">${I.back}${esc(b.title || "Tracking board")}</a><span>Document</span>${b.updated ? `<span title="Updated ${esc(b.updated)}">Updated ${esc(rel || b.updated)}</span>` : ""}</div>
+  const here = docList.find(d => d.id === doc.id), qs = here && Array.isArray(here.questions) ? here.questions : [];
+  const asks = qs.length ? `<a href="#${esc(qs[0].id)}">${qs.length} open question${qs.length === 1 ? "" : "s"}</a>` : "";
+  page.insertAdjacentHTML("beforeend", `<div class="crumb doccrumb"><a href="./">${I.back}${esc(b.title || "Tracking board")}</a><span>Document</span>${asks}${b.updated ? `<span title="Updated ${esc(b.updated)}">Updated ${esc(rel || b.updated)}</span>` : ""}</div>
     <div class="toolbar" id="toolbar"><div class="search" role="search"><label class="sr" for="q">Search this document</label>${I.search}<input id="q" type="search" placeholder="Search this document" autocomplete="off" enterkeyhint="search"></div><p class="tcount" id="tcount" aria-live="polite"></p></div>
     ${doc.fallback ? `<p class="card docnote" role="note"><b>${esc(why)}</b>, so its Markdown source is shown as plain text.</p>` : ""}
     <article class="card sect doc" id="doc">${body}</article>`);
@@ -1002,6 +1031,7 @@ function keyDoc() {
       else if (t === "BLOCKQUOTE") add(el, { type: "quote", text });
       else if (t === "UL" || t === "OL") for (const li of $$("li", el)) add(li, { type: "li", text: ownText(li) });
       else if (el.classList.contains("tblwrap")) for (const tr of $$("tbody tr", el)) add(tr, { type: "row", text: tr.textContent });
+      else if (el.classList.contains("qcard")) add(el, { type: "q", text: $(".qprompt", el).textContent }); // keyed by its prompt alone
       else if (t === "SECTION") { items.push({ type: "section", id: el.id, text: "Footnotes" }); els.push(null); walk(el); }
     }
   };
@@ -1009,6 +1039,55 @@ function keyDoc() {
   const keys = blockKeys(doc.id, doc.title, items);
   keys.forEach((k, i) => { if (k) { els[i].dataset.akey = k.key; els[i].dataset.label = k.label; } });
   docBlocks = keys.filter(Boolean);
+}
+
+// ---- Question cards: an open one takes a pick (or several on pick any), an Other answer and a note. The answer is a
+// note of kind answer on the card's key: it waits in Changes, goes with Send, and the card then says it was sent
+// until the seat settles the question in the document (a checked choice, or an Answer: line). ----
+const KIND_WORDS = { single: "Pick one", multi: "Pick any", text: "Write the answer" };
+const sentKey = `${store}:sent`;
+let sent = {}; try { sent = JSON.parse(ls.get(sentKey) || "{}") || {}; } catch { sent = {}; }
+const labelOf = el => norm($(".qlabel", el).textContent);
+function answerText(n) {
+  const picked = (n.choices || []).join(", "), other = n.other ? (n.free ? `"${n.other}"` : `Other: "${n.other}"`) : "";
+  return [picked && `${picked}${n.recommended ? " (your recommendation)" : ""}`, other].filter(Boolean).join("; ");
+}
+function cards() {
+  if (!doc) return;
+  for (const el of $$("#doc .qcard")) {
+    const open = el.dataset.open === "1", kind = el.dataset.kind;
+    el.insertAdjacentHTML("afterbegin", `<div class="qhead"><span class="pill ${open ? "decide" : "done"}">${open ? "Open question" : "Answered"}</span>${open ? `<span>${KIND_WORDS[kind] || ""}</span>` : ""}</div>`);
+    for (const r of $$(".qrec", el)) r.textContent = "Recommended";
+    const who = $(".qwho p", el); if (who) who.textContent = who.textContent.replace(/^Answered:\s*/i, "Answered by ");
+    if (!open) { el.classList.add("settled"); delete sent[el.dataset.akey]; continue; }
+    if (kind !== "text") for (const s of $$(".qchoice", el)) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "qpick qchoice"; b.setAttribute("aria-pressed", "false");
+      if (s.dataset.rec) b.dataset.rec = "1";
+      b.append(...s.childNodes); s.replaceWith(b);
+    }
+    const picks = !!$(".qpick", el);
+    el.insertAdjacentHTML("beforeend", `<div class="qact">${picks ? '<label>Other<input class="qother" type="text" autocomplete="off" placeholder="Another answer"></label>' : '<label>Your answer<textarea class="qother" rows="3"></textarea></label>'}<label>Note<textarea class="qnote" rows="2" placeholder="Optional, for the seat"></textarea></label><p class="qstat" role="status"></p></div>`);
+  }
+  ls.set(sentKey, JSON.stringify(sent));
+}
+function saveAnswer(el) {
+  const key = el.dataset.akey, picks = $$(".qpick[aria-pressed=true]", el).map(labelOf), recs = $$(".qpick[data-rec]", el).map(labelOf);
+  const other = $(".qother", el).value.trim(), text = $(".qnote", el).value.trim(), i = notes.findIndex(n => n.kind === "answer" && n.akey === key);
+  if (!picks.length && !other && !text) { if (i >= 0) notes.splice(i, 1); saveNotes(); return; }
+  const bi = docBlocks.findIndex(x => x.key === key);
+  const recommended = !!picks.length && !other && picks.length === recs.length && picks.every(x => recs.includes(x));
+  const n = { id: i >= 0 ? notes[i].id : `n${Date.now().toString(36)}`, kind: "answer", anchor: el.dataset.label, akey: key, quote: norm($(".qprompt", el).textContent), text,
+    choices: picks, other, free: !$(".qpick", el), recommended, page: pageHere, where: doc.title, ...(bi >= 0 && { at: noteAnchor(docBlocks, bi, ""), state: "kept" }) };
+  if (i >= 0) notes[i] = n; else notes.push(n);
+  saveNotes();
+}
+function paintCards() {
+  for (const el of $$("#doc .qcard:not(.settled)")) {
+    const key = el.dataset.akey, a = notes.find(n => n.kind === "answer" && n.akey === key), picked = new Set(a ? a.choices : []);
+    for (const b of $$(".qpick", el)) b.setAttribute("aria-pressed", String(picked.has(labelOf(b))));
+    for (const [sel, v] of [[".qother", a ? a.other : ""], [".qnote", a ? a.text : ""]]) { const f = $(sel, el); if (f && f !== document.activeElement && f.value !== v) f.value = v; }
+    $(".qstat", el).textContent = a ? "Not sent yet: it goes with Send feedback in Changes." : sent[key] ? `Sent: ${sent[key].text}. Waiting for the seat.` : "";
+  }
 }
 const docNav = () => [["doc", doc.title], ...$$("#doc h2[id], #doc h3[id]").map(h => [h.id, h.textContent.trim(), null, h.tagName === "H3"])];
 
@@ -1093,7 +1172,7 @@ page.addEventListener("toggle", e => {
 }, true);
 
 // ---- Draw the page (the handlers below attach to what this creates) ----
-for (const [name, fn] of [["The board", build], ["The navigation", buildNav], ["Tables", stackTables], ["Blocks", keyDoc], ["Sections", foldSections], ["Lists", limitLists], ["Asks", clampNeeds]]) { try { fn(); } catch (e) { fail(`${name} could not be drawn.`, e); } }
+for (const [name, fn] of [["The board", build], ["The navigation", buildNav], ["Tables", stackTables], ["Blocks", keyDoc], ["Questions", cards], ["Sections", foldSections], ["Lists", limitLists], ["Asks", clampNeeds]]) { try { fn(); } catch (e) { fail(`${name} could not be drawn.`, e); } }
 addEventListener("resize", clampNeeds); addEventListener("resize", () => { layoutPanel(); syncModal(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(clampNeeds);
 
 // ---- Menu ----
@@ -1244,7 +1323,7 @@ const setStatus = (t, cls) => { const el = $("#fbstatus"); el.className = `statu
 function marks() {
   $$(".noted").forEach(e => e.classList.remove("noted"));
   for (const n of notes) {
-    const el = n.akey && byKey(n.akey); if (!el) continue;
+    const el = n.kind !== "answer" && n.akey && byKey(n.akey); if (!el) continue; // an answer shows on its card
     (el.matches(".mission > summary") ? el.parentElement : el).classList.add("noted");
   }
 }
@@ -1252,12 +1331,12 @@ function paintNotes() {
   const n = notes.length, bd = $("#annotbadge");
   bd.textContent = n; bd.classList.toggle("on", n > 0); annotBtn.setAttribute("aria-label", n ? `Annotate and changes, ${n} note${n === 1 ? "" : "s"}` : "Annotate and changes");
   $("#sheet-h").textContent = n ? `Changes · ${n}` : "Changes";
-  const row = (x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</span>${STATE_HINT[x.state] ? `<span class="nstate">${x.state}</span>` : ""}<button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${STATE_HINT[x.state] ? `<p class="nhint">${STATE_HINT[x.state]}</p>` : ""}${quoteOf(x) ? `<blockquote>${esc(quoteOf(x))}</blockquote>` : ""}<p>${esc(x.text)}</p></div>`;
+  const row = (x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</span>${STATE_HINT[x.state] ? `<span class="nstate">${x.state}</span>` : ""}<button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${STATE_HINT[x.state] ? `<p class="nhint">${STATE_HINT[x.state]}</p>` : ""}${quoteOf(x) ? `<blockquote>${esc(quoteOf(x))}</blockquote>` : ""}${x.kind === "answer" ? `<p><b>Answer:</b> ${esc(answerText(x))}</p>` : ""}${x.text ? `<p>${esc(x.text)}</p>` : ""}</div>`;
   const rows = notes.map(row), attached = rows.filter((_, i) => notes[i].state !== "detached"), detached = rows.filter((_, i) => notes[i].state === "detached");
   $("#notelist").innerHTML = attached.join("") + (detached.length ? `<h3 class="nsub">Detached (${detached.length})</h3>${detached.join("")}` : "") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
   const send = $("#send"); send.textContent = n ? `Send feedback (${n})` : "Send feedback"; send.disabled = !n || !authed || !!pending;
   $("#annonotes").textContent = n ? `Notes (${n})` : "Notes";
-  marks();
+  marks(); if (doc) paintCards();
   document.body.classList.toggle("has-side", panelMode() && (sheet.classList.contains("on") || composer.classList.contains("on")));
   layoutPanel();
 }
@@ -1365,10 +1444,23 @@ function annotate(el, quote) { if (el) openComposer({ ...targetFor(el), quote: q
 document.addEventListener("click", e => {
   if (suppress && suppress.contains(e.target)) { suppress = null; e.preventDefault(); e.stopPropagation(); return; }
   if (!document.body.classList.contains("annotating") || e.target.closest(".bar, .menu, .rail, .sheet, .annobar, dialog")) return;
+  if (e.target.closest(".qpick, .qact")) return; // a question card's controls answer it, also with Annotate on
   const el = annotatable(e.target); if (!el) return;
   if (String(getSelection() || "").trim()) return;
   e.preventDefault(); e.stopPropagation(); annotate(el);
 }, true);
+// Question cards: a pick replaces the last one (pick one) or toggles (pick any); typing is saved as it settles.
+if (doc) {
+  let qT = 0;
+  $("#doc").addEventListener("click", e => {
+    const b = e.target.closest(".qpick"); if (!b) return;
+    const el = b.closest(".qcard"), on = b.getAttribute("aria-pressed") !== "true";
+    if (el.dataset.kind !== "multi") for (const x of $$(".qpick", el)) x.setAttribute("aria-pressed", "false");
+    b.setAttribute("aria-pressed", String(on)); saveAnswer(el);
+  });
+  const typed = (e, wait) => { const el = e.target.closest(".qact") && e.target.closest(".qcard"); if (!el) return; clearTimeout(qT); qT = setTimeout(() => saveAnswer(el), wait); };
+  $("#doc").addEventListener("input", e => typed(e, 250)); $("#doc").addEventListener("change", e => typed(e, 0));
+}
 // Long-press on a touch screen starts a note without turning Annotate on. A table that scrolls sideways keeps its swipe;
 // a document table, stacked on a phone, takes the long press.
 const swipes = el => { const w = el.closest(".tblwrap"); return !!w && !(w.closest(".doc") && w.querySelector("table.stk") && matchMedia("(max-width: 699px)").matches); };
@@ -1427,13 +1519,14 @@ function hhmm(iso) {
   const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${t}`;
 }
-const plainOf = it => it.kind === "chat" ? it.text : (it.notes || []).map(n => `${n.kind} on ${n.anchor}: ${n.text}`).join("\n\n");
+const noteLine = n => n.kind === "answer" ? [`Answer: ${answerText(n)}`, n.text].filter(Boolean).join("\n") : n.text;
+const plainOf = it => it.kind === "chat" ? it.text : (it.notes || []).map(n => `${n.kind} on ${n.anchor}: ${noteLine(n)}`).join("\n\n");
 function paintThread(stick) {
   const end = stick || pinned;
   threadEl.innerHTML = thread.map((it, i) => {
     const mine = it.kind === "chat"
       ? `${it.anchor ? `<p class="ctxline">On ${esc(it.anchor)}</p>` : ""}${it.quote ? `<blockquote class="quote">${esc(it.quote)}</blockquote>` : ""}${md(it.text)}`
-      : `<p class="ctxline">${(it.notes || []).length} note${(it.notes || []).length === 1 ? "" : "s"}</p><ul class="nlist">${(it.notes || []).map(n => `<li><b>${esc(n.kind)}</b> · ${esc(n.anchor)}${n.quote ? `<blockquote class="quote">${esc(n.quote)}</blockquote>` : ""}${md(n.text)}</li>`).join("")}</ul>`;
+      : `<p class="ctxline">${(it.notes || []).length} note${(it.notes || []).length === 1 ? "" : "s"}</p><ul class="nlist">${(it.notes || []).map(n => `<li><b>${esc(n.kind)}</b> · ${esc(n.anchor)}${n.quote ? `<blockquote class="quote">${esc(n.quote)}</blockquote>` : ""}${md(noteLine(n))}</li>`).join("")}</ul>`;
     const state = `<i class="${esc(it.state)}"></i><span>Human seat · ${esc(seatState[it.state] || it.state)} · ${esc(hhmm(it.reply_at || it.state_at))}</span>`;
     const seat = it.reply != null
       ? `<div class="msg seat"><div class="bubble">${md(it.reply) || "<p><em>(no reply text)</em></p>"}</div><div class="meta">${state}<button class="copy" type="button" data-copy="r${i}">Copy</button></div></div>`
@@ -1554,11 +1647,13 @@ $("#send").addEventListener("click", async () => {
   const send = $("#send"); send.disabled = true; setStatus("Sending…");
   try {
     const batch = notes.slice();
-    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: batch.map(x => ({ id: x.id, kind: x.kind, anchor: x.anchor, quote: quoteOf(x), text: x.text, ...(/^doc:/.test(x.akey || "") && { key: x.akey }), ...(x.state && { state: x.state }) })) }) });
+    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: batch.map(x => ({ id: x.id, kind: x.kind, anchor: x.anchor, quote: quoteOf(x), text: x.text, ...(/^doc:/.test(x.akey || "") && { key: x.akey }), ...(x.state && { state: x.state }), ...(x.kind === "answer" && { choices: x.choices, other: x.other, free: x.free, recommended: x.recommended }) })) }) });
     const body = await r.text();
     if (r.status !== 202) { setStatus(`Not sent (${r.status}): ${body}. Your notes are kept; try again.`, "err"); send.disabled = false; return; }
     pending = JSON.parse(body).id; const now = new Date().toISOString();
-    thread.push({ id: pending, kind: "notes", notes: batch.map(({ kind, anchor, quote, text }) => ({ kind, anchor, quote, text })), at: now, state: "queued", state_at: now }); paintThread(true);
+    thread.push({ id: pending, kind: "notes", notes: batch.map(({ kind, anchor, quote, text, choices, other, free, recommended }) => ({ kind, anchor, quote, text, choices, other, free, recommended })), at: now, state: "queued", state_at: now }); paintThread(true);
+    for (const n of batch) if (n.kind === "answer") sent[n.akey] = { text: answerText(n), at: now };
+    ls.set(sentKey, JSON.stringify(sent));
     // Only what was sent leaves the list: a note another tab saved meanwhile stays for the next Send.
     const sentIds = new Set(batch.map(x => x.id));
     notes = (readList(store) || notes).filter(x => !(x && sentIds.has(x.id))); saveNotes(); setStatus("Sent. The human seat's reply shows in the chat.", "ok");
