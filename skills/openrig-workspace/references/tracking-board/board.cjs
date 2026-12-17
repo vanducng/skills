@@ -289,8 +289,8 @@ function publishProblem(value) {
     return /\.md$/.test(w[2]) && parts.every(x => plainId.test(x)) ? "" : `publish repo-docs path ${w[2]} is not a relative .md path of plain names`;
   }
   if (kind === "wiki") {
-    const ok = plainId.test(w[1] || "") && ((w[2] === "page" && w.length === 4) || (w[2] === "new" && (w.length === 4 || w.length === 5))) && w.slice(3).every(x => plainId.test(x));
-    return ok ? "" : "publish wiki needs: wiki <wiki> page <page id>, or wiki <wiki> new <space id> [<parent id>]";
+    const shape = (w[2] === "page" && w.length === 4) || (w[2] === "new" && [4, 5].includes(w.length));
+    return shape && w.slice(1).every((x, i) => i === 1 || plainId.test(x)) ? "" : "publish wiki needs: wiki <wiki> page <page id>, or wiki <wiki> new <space id> [<parent id>]";
   }
   return `unknown publish target ${kind} (none, html, repo-docs, wiki)`;
 }
@@ -433,6 +433,7 @@ function lockBoard(dir) {
 }
 
 const [cmd, arg, ...rest] = process.argv.slice(2);
+const opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
 if (cmd === "init") {
   const dir = boardDir(arg);
   if (fs.existsSync(path.join(dir, "board.json"))) die(`${dir}/board.json exists; edit it and run render`);
@@ -447,7 +448,7 @@ if (cmd === "init") {
   try { console.log(render(dir)); } catch (e) { die(e.message); }
   console.log(`${base()}/${arg}/`);
 } else if (cmd === "new" || cmd === "idea") {
-  const dir = boardDir(arg), file = path.join(dir, "board.json"), opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
+  const dir = boardDir(arg), file = path.join(dir, "board.json");
   // board.json and ideas.md are read under the lock, so two runs at once each see the other's write.
   const unlock = lockBoard(dir), data = JSON.parse(fs.readFileSync(file, "utf8"));
   if (data.docs !== undefined && !Array.isArray(data.docs)) die('"docs" in board.json is not a list; fix it first');
@@ -515,7 +516,6 @@ if (cmd === "init") {
 } else if (cmd === "export") {
   // Refusal lines go to stderr only: they may name a term, and never belong in a board file or the feedback folder.
   const dir = boardDir(arg), [id] = rest, data = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8"));
-  const opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
   const stop = why => { console.error(`export cannot run: ${why}; nothing written`); process.exit(2); };
   const md = rest.includes("--md");
   if (!id || id.startsWith("--") || rest.includes("--html") === md) die("usage: board.cjs export <board> <doc id> --html | --md [--out <file>] [--root <projects root>]");
@@ -555,7 +555,6 @@ if (cmd === "init") {
 } else if (cmd === "published") {
   // The seat records it once a target has taken the document: the PR merged, or the wiki page is live.
   const dir = boardDir(arg), [id] = rest;
-  const opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
   const where = opt("--where") || "", date = opt("--date") || new Date().toISOString().slice(0, 10);
   if (!id || id.startsWith("--") || !where) die("usage: board.cjs published <board> <doc id> --where <url> [--date YYYY-MM-DD]");
   if (!publishedRe.test(`${date} ${where}`)) die(`--where must be one http(s) URL and --date YYYY-MM-DD: ${date} ${where}`);
