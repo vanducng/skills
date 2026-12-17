@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Phone note-box check in headless Chrome, with the iOS keyboard simulated by a mocked visualViewport.
 //
-//   node tests/mobile-composer.check.cjs <rendered index.html> [--out <dir>] [--shots]
+//   node tests/mobile-composer.check.cjs <rendered index.html or doc-<id>.html> [--out <dir>] [--shots]
 //
-// For 390x844 and 375x667 it long-presses a slice row, opens the keyboard (visualViewport shrinks and, as on iOS,
-// scrolls down inside the layout viewport), then types three lines while iOS-style visualViewport scroll events
-// fire on every key. Each animation frame asserts:
+// For 390x844 and 375x667 it long-presses a slice row (on a document page, a paragraph, and the box names that
+// block), opens the keyboard (visualViewport shrinks and, as on iOS, scrolls down inside the layout viewport), then
+// types three lines while iOS-style visualViewport scroll events fire on every key. Each animation frame asserts:
 //   the note box sits exactly on the visual viewport above the keyboard (top = offsetTop, height = height);
 //   the textarea is focused, fully inside the box and the visual viewport, and its height never changes.
 // Exit 0 when every frame holds, 1 with the first failures. --shots writes keyboard-open PNGs to --out.
@@ -65,6 +65,9 @@ async function cdp(port) {
   return { send, close: () => sock.close() };
 }
 
+// The row to press, as page code: a slice row on a board, a paragraph on a document page.
+const ROW = `(document.querySelector(".doc") ? ".doc p[data-akey]" : ".srow")`;
+
 async function run(c, phone, quoted) {
   const { send } = c;
   await send("Emulation.setDeviceMetricsOverride", { width: phone.w, height: phone.h, deviceScaleFactor: 2, mobile: true });
@@ -73,9 +76,9 @@ async function run(c, phone, quoted) {
   const ev = async expr => (await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.value;
   await ev("localStorage.clear(); sessionStorage.clear(); true");
   await send("Page.reload"); await sleep(900);
-  // Long-press the first slice row.
+  // Long-press the first slice row, or on a document page its first paragraph.
   const at = await ev(`(() => {
-    const row = [...document.querySelectorAll(".srow")].find(r => r.getBoundingClientRect().height > 0);
+    const row = [...document.querySelectorAll(${ROW})].find(r => r.getBoundingClientRect().height > 0);
     row.scrollIntoView({ block: "center", behavior: "instant" }); const r = row.getBoundingClientRect();
     return { x: r.left + Math.min(r.width / 2, 120), y: r.top + Math.min(r.height / 2, 18) };
   })()`);
@@ -86,7 +89,7 @@ async function run(c, phone, quoted) {
     // Annotate on, then select a slice row's text on a touch screen: the page quotes it after the selection settles.
     await ev(`document.getElementById("annot").click(); document.querySelector('#seg button[data-v="on"]').click(); document.getElementById("sheetclose").click(); true`);
     await sleep(200);
-    await send("Runtime.evaluate", { userGesture: true, expression: `(() => { const row = [...document.querySelectorAll(".srow")].find(r => r.getBoundingClientRect().height > 0);
+    await send("Runtime.evaluate", { userGesture: true, expression: `(() => { const row = [...document.querySelectorAll(${ROW})].find(r => r.getBoundingClientRect().height > 0);
       const r = document.createRange(); r.selectNodeContents(row); getSelection().removeAllRanges(); getSelection().addRange(r); })()` });
     await sleep(1100);
   } else {
@@ -96,6 +99,8 @@ async function run(c, phone, quoted) {
   const name = `${phone.name}${quoted ? " quoted" : ""}`;
   const opened = await ev(`document.getElementById("composer").classList.contains("on")`);
   if (!opened) return [`${name}: the note box did not open`];
+  const named = await ev(`(() => { const row = [...document.querySelectorAll(${ROW})].find(r => r.getBoundingClientRect().height > 0); return !row.dataset.label || document.getElementById("cmp-anchor").textContent === row.dataset.label; })()`);
+  if (!named) return [`${name}: the note box does not name the pressed block`];
   // The keyboard opens: the visual viewport shrinks, then iOS scrolls it down to show the focused field.
   await ev(`window.__frames = []; window.__n = { vv: 0, writes: 0, scrolls: 0 }; window.__rec = true; true`);
   await ev(`__vv(${phone.h - phone.kb}, 0); true`); await sleep(120);

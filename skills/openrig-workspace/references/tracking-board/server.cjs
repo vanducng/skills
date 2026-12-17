@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Board server: static files for every board, plus per-board feedback and live events.
 //   GET  /<org>/<project>/<slug>/            the board (index.html) and any page beside it
-//   POST /<org>/<project>/<slug>/feedback    notes from the page -> feedback/inbox/<id>.json (needs a sign-in, below)
+//   POST /<org>/<project>/<slug>/feedback    notes from the page -> feedback/inbox/<id>.json (needs a sign-in, below);
+//                                            a note on a document block may carry its key
 //   POST /<org>/<project>/<slug>/chat        one chat message {text, anchor?, quote?} -> the same inbox, kind "chat"
 //   GET  /<org>/<project>/<slug>/thread      ?limit=50: notes batches and chat messages, oldest first, each with its
 //                                            state and the seat's reply (needs a sign-in; others get 401)
@@ -117,9 +118,12 @@ function enqueue(req, res, dir, board, build) {
   });
 }
 const clip = (v, n) => String(v || "").slice(0, n);
+// A document block's key (template.html blockKeys): kept only whole and in this form, else dropped from the note.
+const blockKey = /^doc:[a-z0-9][a-z0-9._-]*\/(?:[A-Za-z0-9._%-]+\/)*(?:h|p|li|row|code|quote|src)[1-9][0-9]{0,4}#[0-9a-f]{8}$/;
 function notesItem(data) {
   const notes = (Array.isArray(data.notes) ? data.notes : []).slice(0, 50).map(n => ({
     id: clip(n.id, 40), kind: kinds.includes(n.kind) ? n.kind : "comment", anchor: clip(n.anchor, 200), quote: clip(n.quote, 500), text: clip(n.text, 4000),
+    ...(typeof n.key === "string" && n.key.length <= 300 && blockKey.test(n.key) && { key: n.key }),
   })).filter(n => n.text.trim());
   return notes.length ? { notes } : "No notes";
 }
