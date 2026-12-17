@@ -7,8 +7,8 @@
 // Desktop (1440x900), Annotate on: a click on the second row of the wide table opens the note box named for that row;
 // the note (kind question) marks the row, survives a reload, and Send puts it in feedback/inbox with the row's key and
 // label; the Chat kind moves the text to the chat with the block's label attached.
-// One board, one batch: a note kept by the old per-page key, a note on the index and a note on the document page are
-// all listed in Changes and go out in one feedback file.
+// One board, one batch: notes kept by the old per-page key, a note on the index and a note on the document page are
+// all listed in Changes and go out in one feedback file; a note on another document is not re-anchored here.
 // Phone (390x844): a long press on a paragraph and on a row of the stacked table opens the note box named for that block.
 // After an edit (1440, then 390): five notes are written, the document is edited by a script (an edit outside a quote,
 // an edit under a whole-block note, a deletion, a move, one block untouched), rendered again and reloaded. The notes come
@@ -105,7 +105,9 @@ async function oneBatch(c, base, inbox) {
   const before = new Set(fs.readdirSync(inbox));
   await send("Page.navigate", { url: `${base}/?annotate=1&theme=light` }); await sleep(1200);
   const legacy = { id: "nlegacy", kind: "change", anchor: "Context", akey: "doc:design-notes/d-context/p1#00000000", quote: "", text: "Kept from the old per-page key." };
-  await ev(`localStorage.setItem(${JSON.stringify(`board-notes:${dirPath}doc-design-notes.html`)}, ${JSON.stringify(JSON.stringify([legacy]))}); true`);
+  // A note on another document of the board: this page leaves it as it is.
+  const other = { id: "nother", kind: "comment", anchor: "Plan", akey: "doc:other-plan/d-plan/p#0badc0de", quote: "", text: "A note on another document.", at: { exact: "", whole: true, twins: 1 }, state: "kept" };
+  await ev(`localStorage.setItem(${JSON.stringify(`board-notes:${dirPath}doc-design-notes.html`)}, ${JSON.stringify(JSON.stringify([legacy, other]))}); true`);
   await send("Page.reload"); await sleep(1200);
   const row = await ev(at(`document.querySelector(".srow")`));
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: row.x, y: row.y, button: "left", clickCount: 1 });
@@ -118,7 +120,9 @@ async function oneBatch(c, base, inbox) {
   await send("Input.insertText", { text: "A note on the document." });
   await ev(`document.getElementById("cmpsave").click(); true`); await sleep(300);
   const listed = await ev(`[...document.querySelectorAll("#notelist .nrow .anchor")].map(a => ({ text: a.textContent, link: a.querySelector("a") && a.querySelector("a").getAttribute("href") }))`);
-  if (listed.length !== 3) bad.push(`one batch: Changes on the document lists ${listed.length} notes, want 3`);
+  if (listed.length !== 4) bad.push(`one batch: Changes on the document lists ${listed.length} notes, want 4`);
+  const kept = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(`board-notes:${dirPath}`)}) || "[]").find(n => n.id === "nother")`);
+  if (JSON.stringify(kept) !== JSON.stringify({ page: "doc-design-notes.html", ...other })) bad.push(`one batch: the note on another document was changed: ${JSON.stringify(kept)}`);
   const idx = listed.find(l => l.text.endsWith(row.label));
   if (!idx || idx.link !== "./") bad.push(`one batch: the index note's row does not link to the index (${JSON.stringify(idx)})`);
   if (await ev(`localStorage.getItem(${JSON.stringify(`board-notes:${dirPath}doc-design-notes.html`)}) !== null`)) bad.push("one batch: the old per-page key is still there");
@@ -129,9 +133,10 @@ async function oneBatch(c, base, inbox) {
   if (files.length !== 1) bad.push(`one batch: Send wrote ${files.length} feedback files, want 1`);
   else {
     const got = JSON.parse(fs.readFileSync(path.join(inbox, files[0]), "utf8")).notes.map(n => n.text).sort();
-    const want = ["A note on the document.", "A note on the index.", legacy.text].sort();
+    const want = ["A note on the document.", "A note on the index.", legacy.text, other.text].sort();
     if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`one batch: the batch holds ${JSON.stringify(got)}`);
   }
+  for (const f of files) fs.rmSync(path.join(inbox, f)); // so the later audit counts only its own batch
   await ev(`localStorage.clear(); true`);
   console.log(`one batch: ${bad.length ? `${bad.length} failing` : "all hold"}`);
   return bad;
