@@ -150,7 +150,7 @@ const DOC_PROBE = `(() => {
   const note = $(".docnote");
   if (note) {
     if (!/Renderer missing/.test(note.textContent)) bad.push("fallback: the notice does not say the renderer is missing");
-    if (!/^doc:design-notes\\/src1#[0-9a-f]{8}$/.test(keys.join(" "))) bad.push(\`notes: the source is not one block (\${keys.join(" ")})\`);
+    if (!/^doc:design-notes\\/src#[0-9a-f]{8}$/.test(keys.join(" "))) bad.push(\`notes: the source is not one block (\${keys.join(" ")})\`);
     return bad;
   }
   const unkeyed = $$("#doc > :is(h1, h2, h3, p, pre, blockquote), #doc li, #doc tbody tr").filter(el => !el.dataset.akey || !el.dataset.label);
