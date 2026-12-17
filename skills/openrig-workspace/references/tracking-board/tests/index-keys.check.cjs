@@ -5,11 +5,11 @@
 //   node tests/index-keys.check.cjs [--out <dir>] [--shots]
 //
 // Index (1440): notes on a log row and a fact, and two notes kept under the old position keys (l:1, f:2). The seat adds
-// a row and a fact on top: every note stays on its row and the old ones move to theirs. Editing the noted log row
-// detaches its note (it marks nothing; Changes lists it); restoring the text keeps it again. On the next visit the new
-// fact has a change dot.
+// a row on top and a fact in the middle: every note stays on its row and the old ones move to theirs. Editing the noted
+// log row detaches its note (it marks nothing; Changes lists it); restoring the text keeps it again. On the next visit
+// the new fact has a change dot.
 // No loss: while every notes write throws, a load marks the migrated rows and changes nothing stored; three loads
-// after that keep the same note ids.
+// after that keep the same note ids. An old note whose label two rows share is detached, unless its quote picks one.
 // Document: the first visit and a visit with nothing changed have no dots. After an edit, the next visit dots the
 // edited paragraph and a new one, the bar says "2 changed, 1 removed since your last visit" and goes to the first; a reload keeps
 // them; the visit after has none. Seen keys of a document the board no longer lists are dropped, and a document of
@@ -104,7 +104,8 @@ async function index(c, base, bd) {
   };
   const first = await onRows("before the edit");
   // The seat adds a log row and a fact on top.
-  bd.edit(b => { b.log.unshift(["2026-11-09 08:00", "A new row on top", "e"]); b.facts.unshift(["A new fact on top", "src"]); });
+  // The new row has the first row's time, so two rows share that label (used by the no-loss part below).
+  bd.edit(b => { b.log.unshift([fx.log[0][0], "A new row on top", "e"]); b.facts.splice(1, 0, ["A new fact in the middle", "src"]); });
   await reload(c);
   const after = await onRows("after rows were added on top");
   if (JSON.stringify(after.map(n => n.akey)) !== JSON.stringify(first.map(n => n.akey))) bad.push("index: a key changed when rows were added on top");
@@ -151,8 +152,12 @@ async function noLoss(c, base) {
   await load(c, `${base}/?theme=light`);
   await c.ev(`localStorage.clear(); true`);
   const label = await c.ev(`document.querySelectorAll(".lrow")[2].dataset.label`);
+  // Two rows share the label of d and e (the index part added one at the first row's time): d has no quote, so it is
+  // ambiguous; e's quote fits one of them.
+  const twin = await c.ev(`document.querySelectorAll(".lrow")[0].dataset.label`);
   const old = [{ id: "a", kind: "change", akey: "l:2", anchor: label, quote: "", text: "a" }, { id: "b", kind: "change", akey: "l:99", anchor: "Done log › nowhere", quote: "", text: "b" },
-    { id: "c", kind: "change", akey: "s:M1.1", anchor: "M1.1", quote: "", text: "c" }];
+    { id: "c", kind: "change", akey: "s:M1.1", anchor: "M1.1", quote: "", text: "c" }, { id: "d", kind: "change", akey: "l:0", anchor: twin, quote: "", text: "d" },
+    { id: "e", kind: "change", akey: "l:0", anchor: twin, quote: "delivery table filters", text: "e" }];
   await c.ev(inPage(`localStorage.setItem(store, ${JSON.stringify(JSON.stringify(old))}), true`));
   const { identifier } = await c.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (k, v) { if (String(k).startsWith("board-notes:")) throw new Error("quota"); return set.call(this, k, v); }; }` });
@@ -165,10 +170,14 @@ async function noLoss(c, base) {
   for (let i = 1; i <= 3; i++) {
     await reload(c);
     const ns = await notesNow(c), ids = ns.map(n => n.id).join(",");
-    if (ids !== "a,b,c") bad.push(`no loss: load ${i} keeps notes ${ids}, want a,b,c`);
+    if (ids !== "a,b,c,d,e") bad.push(`no loss: load ${i} keeps notes ${ids}, want a,b,c,d,e`);
     const a = ns.find(n => n.id === "a") || {}, b = ns.find(n => n.id === "b") || {};
     if (!/^l:[0-9a-f]{8}$/.test(a.akey || "") || a.state) bad.push(`no loss: load ${i}: note a is ${a.akey} ${a.state || ""}`);
     if (b.state !== "detached" || b.akey !== "l:99") bad.push(`no loss: load ${i}: note b is ${b.akey} ${b.state || ""}, want l:99 detached`);
+    const d = ns.find(n => n.id === "d") || {}, e = ns.find(n => n.id === "e") || {};
+    if (d.state !== "detached" || d.akey !== "l:0") bad.push(`no loss: load ${i}: the ambiguous note d is ${d.akey} ${d.state || ""}, want l:0 detached`);
+    const eRow = await c.ev(`(() => { const r = [...document.querySelectorAll(".lrow")].find(x => x.dataset.akey === ${JSON.stringify(e.akey || "")}); return r ? r.dataset.text : ""; })()`);
+    if (e.state || !eRow.includes("delivery table filters")) bad.push(`no loss: load ${i}: note e (quote "delivery table filters") is on "${eRow}" ${e.state || ""}`);
     if (prev && JSON.stringify(ns) !== prev) bad.push(`no loss: load ${i} changed the notes again`);
     prev = JSON.stringify(ns);
   }
