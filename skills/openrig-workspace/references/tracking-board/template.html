@@ -788,19 +788,25 @@ function textKeys(prefix, texts) {
   const seen = {};
   return texts.map(s => { const base = `${prefix}:${textHash(s)}`, n = seen[base] = (seen[base] || 0) + 1; return n > 1 ? `${base}.${n}` : base; });
 }
+// How many of the keys are the key or its twins (the same text: k, k.2, k.3).
+const keyBase = k => String(k).replace(/\.\d+$/, "");
+const twinsOf = (keys, key) => keys.filter(k => keyBase(k) === keyBase(key)).length;
 // A note on a log row or a fact, against rows {l: [{key, label, text}], f: [...]}. An old position key (l:3, from before
 // text keys) moves to the one row its label, and its quote if any, fit; otherwise it is detached for good. A text key
-// is detached while no row has it and kept again when one does. Any other note is returned as it is.
+// is kept while a row has it and as many rows have its text as when the note was written (twins: when that number
+// changes, nothing says which one went); otherwise it is detached, and kept again when both hold. A note that does not
+// know its count holds only while its text has no twin. Any other note is returned as it is.
 function reindexNote(n, rows) {
   const m = /^([lf]):(.+)$/.exec(String(n.akey || ""));
   if (!m) return n;
-  const list = rows[m[1]] || [], { state, ...rest } = n;
+  const list = rows[m[1]] || [], keys = list.map(r => r.key), { state, ...rest } = n;
   if (!/^[0-9a-f]{8}(\.\d+)?$/.test(m[2])) { // a position key from before text keys
     if (state === "detached") return n;
     const q = norm(n.quote), fits = list.filter(r => r.label === n.anchor && (!q || norm(r.text).includes(q)));
-    return fits.length === 1 ? { ...rest, akey: fits[0].key } : { ...n, state: "detached" };
+    return fits.length === 1 ? { ...rest, akey: fits[0].key, twins: twinsOf(keys, fits[0].key) } : { ...n, state: "detached" };
   }
-  return list.some(r => r.key === n.akey) ? rest : { ...n, state: "detached" };
+  const now = twinsOf(keys, n.akey), was = Number.isInteger(n.twins) ? n.twins : 1;
+  return keys.includes(n.akey) && (now === was || now < 2 && was < 2) ? rest : { ...n, state: "detached" };
 }
 /* tb:helpers:end */
 
@@ -1127,11 +1133,13 @@ function paintCards() {
 const DOC_SEEN_MAX = 2000, docSeenKey = `board-docseen:${boardDir}`;
 function docVisit() {
   if (!doc || doc.fallback) return;
-  let all = {}; try { all = JSON.parse(ls.get(docSeenKey) || "{}") || {}; } catch { all = {}; }
+  // The store may be corrupt or written by something else: only arrays of strings count, anything else is no base.
+  let all = {}; try { const v = JSON.parse(ls.get(docSeenKey) || "{}"); if (v && typeof v === "object" && !Array.isArray(v)) all = v; } catch { all = {}; }
+  const strings = v => (Array.isArray(v) && v.every(k => typeof k === "string") ? v : null);
   const listed = new Set(docList.map(d => d.id));
   for (const id of Object.keys(all)) if (!listed.has(id)) delete all[id];
   const visit = `${docSeenKey}${doc.id}:visit`, mine = all[doc.id], keys = docBlocks.slice(0, DOC_SEEN_MAX).map(x => x.key);
-  const again = ss.get(visit) === "1", stored = mine && (again ? mine.base : mine.keys), base = Array.isArray(stored) ? stored : null;
+  const again = ss.get(visit) === "1", base = strings(mine && (again ? mine.base : mine.keys));
   ss.set(visit, "1");
   all[doc.id] = { keys, base };
   ls.set(docSeenKey, JSON.stringify(all));
@@ -1501,8 +1509,9 @@ composer.addEventListener("submit", e => {
   e.preventDefault(); const text = cmpText.value.trim(); if (!text || !draft) return;
   // Chat: the row goes along as context and the message waits in the chat composer for Send.
   if (draft.kind === "chat") { const ctx = { anchor: draft.label, quote: draft.quote }; closeComposer(); toChat(text, ctx); return; }
-  const bi = doc ? docBlocks.findIndex(b => b.key === draft.akey) : -1;
-  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board", ...(bi >= 0 && { at: noteAnchor(docBlocks, bi, draft.quote), state: "kept" }) });
+  const bi = doc ? docBlocks.findIndex(b => b.key === draft.akey) : -1, row = !doc && /^[lf]:/.test(draft.akey);
+  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board", ...(bi >= 0 && { at: noteAnchor(docBlocks, bi, draft.quote), state: "kept" }),
+    ...(row && { twins: twinsOf($$(".lrow, .frow").map(r => r.dataset.akey), draft.akey) }) });
   closeComposer(); saveNotes();
   if (panelMode()) openSheet(true);
 });

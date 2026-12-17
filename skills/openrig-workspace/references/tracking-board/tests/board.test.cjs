@@ -509,6 +509,26 @@ test("index keys: a log row or fact is keyed by its text, so a row added on top 
   assert.equal(H.textKeys("f", ["a|x"])[0].replace(/^f/, "l"), keys[0], "facts hash the same way under f:");
 });
 
+test("index keys: a note on a twin row detaches when the number of rows with its text changes, never moves", () => {
+  const rows = texts => ({ l: H.textKeys("l", texts).map((key, i) => ({ key, label: `Done log › ${i}`, text: texts[i] })), f: [] });
+  const two = rows(["a|x", "b|y", "a|x"]), [k1, , k2] = two.l.map(r => r.key);
+  assert.equal(k2, `${k1}.2`);
+  const onSecond = { id: "n", kind: "change", akey: k2, anchor: "Done log › 2", quote: "", text: "t", twins: 2 };
+  assert.equal(H.reindexNote(onSecond, two).state, undefined, "same rows: kept");
+  assert.equal(H.reindexNote(onSecond, rows(["c|z", "a|x", "b|y", "a|x"])).state, undefined, "another row added above: kept");
+  for (const [what, texts] of [["an identical row added above", ["a|x", "a|x", "b|y", "a|x"]], ["the identical row above deleted", ["b|y", "a|x"]],
+    ["an identical row added below", ["a|x", "b|y", "a|x", "a|x"]]]) {
+    const r = H.reindexNote(onSecond, rows(texts));
+    assert.equal(r.state, "detached", `${what}: detached`);
+    assert.equal(r.akey, k2, `${what}: the key is not moved`);
+  }
+  const onFirst = { ...onSecond, akey: k1 };
+  assert.equal(H.reindexNote(onFirst, rows(["b|y", "a|x"])).state, "detached", "the first twin, its twin deleted: detached (nothing says which one went)");
+  assert.equal(H.reindexNote({ ...onSecond, state: "detached" }, two).state, undefined, "the count is back: kept again");
+  assert.equal(H.reindexNote({ ...onSecond, twins: undefined }, two).state, "detached", "a note that does not know its count holds only without twins");
+  assert.equal(H.reindexNote({ ...onFirst, twins: 1 }, rows(["a|x"])).state, undefined);
+});
+
 test("index keys: old position notes move to the one row that fits; edited or removed rows detach and come back", () => {
   const row = (k, label, text) => ({ key: k, label, text });
   const rows = { l: [row("l:aaaaaaaa", "Done log › 2026-11-09 09:00", "2026-11-09 09:00 New on top e"), row("l:bbbbbbbb", "Done log › 2026-11-08 09:58", "2026-11-08 09:58 Merged the filters e")],
@@ -516,6 +536,7 @@ test("index keys: old position notes move to the one row that fits; edited or re
   const n = (akey, anchor, quote = "", extra = {}) => ({ id: "n", kind: "change", akey, anchor, quote, text: "t", ...extra });
   assert.equal(H.reindexNote(n("l:0", "Done log › 2026-11-08 09:58"), rows).akey, "l:bbbbbbbb", "old l:0 follows its row's label, not its position");
   assert.equal(H.reindexNote(n("l:0", "Done log › 2026-11-08 09:58"), rows).state, undefined);
+  assert.equal(H.reindexNote(n("l:0", "Done log › 2026-11-08 09:58"), rows).twins, 1, "a migrated note stores how many rows have its text");
   assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume", "190 peak"), rows).akey, "f:dddddddd", "the quote picks between two rows with one label");
   assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume"), rows).state, "detached", "two rows fit: detached, never guessed");
   assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume"), rows).akey, "f:1");
@@ -527,10 +548,9 @@ test("index keys: old position notes move to the one row that fits; edited or re
   assert.equal(back.state, undefined, "the row's text is back: kept again");
   assert.equal(back.akey, "l:bbbbbbbb");
   const twin = { l: [row("l:12345678", "Done log › a", "a"), row("l:12345678.2", "Done log › a", "a")] };
-  assert.equal(H.reindexNote(n("l:12345678", "Done log › b"), twin).akey, "l:12345678", "an all-digit hash is a text key, not a position");
-  assert.equal(H.reindexNote(n("l:12345678", "Done log › b"), twin).state, undefined);
-  assert.equal(H.reindexNote(n("l:12345678.2", "Done log › a"), twin).akey, "l:12345678.2");
-  assert.equal(H.reindexNote(n("l:12345678.2", "Done log › a"), twin).state, undefined);
+  assert.equal(H.reindexNote(n("l:12345678", "Done log › b", "", { twins: 2 }), twin).akey, "l:12345678", "an all-digit hash is a text key, not a position");
+  assert.equal(H.reindexNote(n("l:12345678", "Done log › b", "", { twins: 2 }), twin).state, undefined);
+  assert.equal(H.reindexNote(n("l:12345678.2", "Done log › a", "", { twins: 2 }), twin).akey, "l:12345678.2");
   for (const other of ["doc:x/p#0123abcd", "s:M1.1", "", undefined]) {
     const k = n(other, "A", "", { state: "edited" });
     assert.equal(H.reindexNote(k, rows), k, `${other} is left as it is`);

@@ -10,10 +10,15 @@
 // the new fact has a change dot.
 // No loss: while every notes write throws, a load marks the migrated rows and changes nothing stored; three loads
 // after that keep the same note ids. An old note whose label two rows share is detached, unless its quote picks one.
+// Twins: a note on the second of two identical log rows detaches when one is added above or deleted, never moving to
+// the other, and is kept again when the count is back.
 // Document: the first visit and a visit with nothing changed have no dots. After an edit, the next visit dots the
-// edited paragraph and a new one, the bar says "2 changed, 1 removed since your last visit" and goes to the first; a reload keeps
-// them; the visit after has none. Seen keys of a document the board no longer lists are dropped, and a document of
-// 2100 blocks keeps 2000 (a reload within its first visit, after an edit, shows no dots). Captures at 1440 and 390 with --shots.
+// edited paragraph and a new one, the bar says "2 changed, 1 removed since your last visit" and goes to the first; a
+// reload keeps them; the visit after has none. A corrupt or foreign seen store (malformed JSON, non-string keys, an
+// array, null, a string, a non-object entry) draws the page with no dots and stores the visit. Seen keys of a document
+// the board no longer lists are dropped, and a document of 2100 blocks keeps 2000 (a reload within its first visit,
+// after an edit, shows no dots).
+// Captures at 1440 and 390 with --shots.
 // Exit 0 when everything holds, 1 with the failures.
 // Chrome: $CHROME, else the macOS app path, else `google-chrome` on PATH. Needs Node 22 (global WebSocket) and pandoc.
 "use strict";
@@ -186,6 +191,36 @@ async function noLoss(c, base) {
   return bad;
 }
 
+// Two log rows with one text: a note on the second detaches when an identical row is added above or one is deleted,
+// and is kept again when the count is back. It never moves to the other twin.
+async function twinRows(c, base, bd) {
+  const bad = [], X = ["2026-11-10 10:00", "The same row twice", "e"];
+  await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  bd.edit(b => { b.log.unshift(X, ["2026-11-10 09:00", "Between the twins", "e"], X); });
+  await load(c, `${base}/?annotate=1&theme=light`);
+  await c.ev(`localStorage.clear(); true`); await reload(c);
+  if (!(await noteOn(c, `document.querySelectorAll(".lrow")[2]`, "Note on the second twin."))) return bad.concat("twins: no note box on the second twin");
+  const state = () => c.ev(inPage(`(() => { const n = JSON.parse(localStorage.getItem(store))[0], rows = [...document.querySelectorAll(".lrow")];
+    return { akey: n.akey, twins: n.twins, state: n.state || "", noted: rows.map((r, i) => r.classList.contains("noted") ? i : -1).filter(i => i >= 0) }; })()`));
+  const first = await state();
+  if (!/^l:[0-9a-f]{8}\.2$/.test(first.akey) || first.twins !== 2 || first.noted.join() !== "2") bad.push(`twins: the note is ${JSON.stringify(first)}, want the .2 key, twins 2, row 2 marked`);
+  const check = async (what, want, rowsMarked) => {
+    await reload(c);
+    const s = await state();
+    if (s.state !== want || s.akey !== first.akey || s.noted.join() !== rowsMarked) bad.push(`twins: ${what}: ${JSON.stringify(s)}, want ${want || "kept"} on ${first.akey}, rows marked [${rowsMarked}]`);
+  };
+  bd.edit(b => { b.log.unshift(X); });
+  await check("an identical row added above", "detached", "");
+  bd.edit(b => { b.log.shift(); });
+  await check("the count is back", "", "2");
+  bd.edit(b => { b.log.shift(); });
+  await check("the identical row above deleted", "detached", "");
+  bd.edit(b => { b.log.shift(); b.log.shift(); });
+  await c.ev(`localStorage.clear(); true`);
+  console.log(`twins: ${bad.length ? `${bad.length} failing` : "all hold"}`);
+  return bad;
+}
+
 async function docDots(c, base, board, bd) {
   const bad = [], md = path.join(board, "design-notes.md"), src = fs.readFileSync(md, "utf8");
   const dotted = () => c.ev(`[...document.querySelectorAll("#doc [data-changed]")].map(e => e.textContent.trim().slice(0, 40))`);
@@ -195,6 +230,20 @@ async function docDots(c, base, board, bd) {
   await c.ev(inPage(`localStorage.clear(), sessionStorage.clear(), localStorage.setItem(docSeenKey, JSON.stringify({ "gone-doc": { keys: ["doc:gone-doc/p#00000000"], base: null } })), true`));
   await reload(c);
   if ((await dotted()).length || (await bar())) bad.push("doc: the first visit shows dots");
+  // A corrupt or foreign store draws the page with no dots: malformed JSON, then keys that are not strings.
+  const drawn = () => c.ev(`!document.querySelector(".emptycard[role=alert]") && document.querySelectorAll("#doc [data-akey]").length > 0`);
+  for (const [what, raw] of [["malformed JSON", "{not json"], ["non-string keys", JSON.stringify({ "design-notes": { keys: [1, null, {}], base: [2] } })],
+    ["an array", "[1,2]"], ["null", "null"], ["a string", JSON.stringify("x")], ["a non-object entry", JSON.stringify({ "design-notes": 7 })]]) {
+    await c.ev(inPage(`localStorage.setItem(docSeenKey, ${JSON.stringify(raw)}), true`));
+    await newVisit(c);
+    if (!(await drawn())) bad.push(`doc: a seen store with ${what} breaks the page`);
+    if ((await dotted()).length || (await bar())) bad.push(`doc: a seen store with ${what} shows dots`);
+    const clean = await c.ev(inPage(`(() => { try { const all = JSON.parse(localStorage.getItem(docSeenKey)), k = all && all["design-notes"] && all["design-notes"].keys;
+      return !Array.isArray(all) && Array.isArray(k) && k.length === document.querySelectorAll("#doc [data-akey]").length && k.every(x => typeof x === "string"); } catch { return false; } })()`));
+    if (!clean) bad.push(`doc: after a seen store with ${what}, the visit is not stored`);
+    await reload(c);
+    if (!(await drawn()) || (await dotted()).length) bad.push(`doc: after a seen store with ${what}, a reload breaks or dots`);
+  }
   await newVisit(c);
   if ((await dotted()).length || (await bar())) bad.push("doc: a visit with nothing changed shows dots");
   const edit = (from, to) => { const s = fs.readFileSync(md, "utf8"); if (s.split(from).length !== 2) throw new Error(`doc edit: "${from.slice(0, 30)}" not found once`); fs.writeFileSync(md, s.replace(from, to)); };
@@ -269,6 +318,7 @@ function embeddedFallback(file) {
     if (shots) fs.mkdirSync(out, { recursive: true });
     bad = bad.concat(await index(c, base, bd));
     bad = bad.concat(await noLoss(c, base));
+    bad = bad.concat(await twinRows(c, base, bd));
     bad = bad.concat(await docDots(c, base, board, bd));
     c.close();
   } finally {
