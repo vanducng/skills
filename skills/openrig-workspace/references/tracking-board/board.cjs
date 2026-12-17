@@ -146,6 +146,33 @@ function rigState() {
 const words = html => String(html || "").replace(/<[^>]*>/g, " ").replace(/&[#\w]+;/g, " ").split(/\s+/).filter(Boolean).length;
 const escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// The feedback batches the seat has not finished: in inbox/, or in processing/ and neither done nor aborted.
+function* unfinished(dir) {
+  const fb = path.join(dir, "feedback");
+  for (const sub of ["inbox", "processing"]) {
+    const d = path.join(fb, sub);
+    if (!fs.existsSync(d)) continue;
+    for (const f of fs.readdirSync(d).filter(n => n.endsWith(".json"))) {
+      let item, at; // the bridge moves files out of inbox/ while this runs: one gone since readdir is skipped, not counted
+      try { item = readJson(path.join(d, f)) || {}; at = new Date(item.received_at || fs.statSync(path.join(d, f)).mtime); } catch { continue; }
+      const state = (readJson(path.join(fb, "status", f)) || {}).state;
+      if (sub === "processing" && (fs.existsSync(path.join(fb, "done", f)) || ["done", "aborted"].includes(state))) continue;
+      yield { sub, f, at, item };
+    }
+  }
+}
+// Notes sent as detached (their block gone from the document) in unfinished batches, per document. The state is the
+// page's when the note was sent, not a fresh match against the document as it is now.
+function detachedNotes(slug, dir) {
+  const per = {};
+  for (const { item } of unfinished(dir)) {
+    for (const n of Array.isArray(item.notes) ? item.notes : []) {
+      if (n.state === "detached") { const id = (/^doc:([^/]+)\//.exec(n.key || "") || [])[1] || "?"; per[id] = (per[id] || 0) + 1; }
+    }
+  }
+  return Object.entries(per).map(([doc, n]) => `${slug}: doc ${doc}: ${n} note${n === 1 ? "" : "s"} detached in unfinished feedback (the state when sent)`);
+}
+
 // withRig false (render): only the local checks, no rig call, so a hung daemon never slows a render.
 function auditBoard(slug, dir, withRig = true) {
   const data = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8"));
@@ -153,18 +180,9 @@ function auditBoard(slug, dir, withRig = true) {
   const out = [], fail = (check, message) => out.push({ board: slug, check, message });
   const now = clock(), facts = withRig ? rigState() : {};
   if (!String(data.owner_seat || "").trim()) fail("owner_seat", "no owner_seat: feedback from this board reaches no seat");
-  const fb = path.join(dir, "feedback");
-  for (const sub of ["inbox", "processing"]) {
-    const d = path.join(fb, sub);
-    if (!fs.existsSync(d)) continue;
-    for (const f of fs.readdirSync(d).filter(n => n.endsWith(".json"))) {
-      let at; // the bridge moves files out of inbox/ while this runs: one gone since readdir is skipped, not counted
-      try { at = new Date((readJson(path.join(d, f)) || {}).received_at || fs.statSync(path.join(d, f)).mtime); } catch { continue; }
-      const state = (readJson(path.join(fb, "status", f)) || {}).state;
-      if (sub === "processing" && (fs.existsSync(path.join(fb, "done", f)) || ["done", "aborted"].includes(state))) continue;
-      const min = Math.round((now - at) / 60000);
-      if (min > FEEDBACK_MAX_MIN) fail("feedback", `${sub}/${f} unfinished for ${min} min (over ${FEEDBACK_MAX_MIN})`);
-    }
+  for (const { sub, f, at } of unfinished(dir)) {
+    const min = Math.round((now - at) / 60000);
+    if (min > FEEDBACK_MAX_MIN) fail("feedback", `${sub}/${f} unfinished for ${min} min (over ${FEEDBACK_MAX_MIN})`);
   }
   const rig = String(data.owner_seat || "").split("@")[1];
   if (facts.running && rig && facts.running.has(rig) && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(data.updated || "")) {
@@ -185,7 +203,7 @@ function auditBoard(slug, dir, withRig = true) {
 
 function audit(list, json) {
   const failures = list.flatMap(({ slug, dir }) => { try { return auditBoard(slug, dir); } catch (e) { return [{ board: slug, check: "read", message: e.message }]; } });
-  const notes = rigState().notes;
+  const notes = [...rigState().notes, ...list.flatMap(({ slug, dir }) => { try { return detachedNotes(slug, dir); } catch { return []; } })];
   if (json) console.log(JSON.stringify({ boards: list.length, failures, notes }, null, 2));
   else {
     for (const f of failures) console.log(`FAIL ${f.board} ${f.check}: ${f.message}`);

@@ -346,6 +346,8 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .hint { color: var(--tb-muted); font-size: var(--tb-fs-meta); }
   .nrow { border: 1px solid var(--tb-line); border-radius: var(--tb-r-md); padding: var(--tb-sp-3); display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; } .nrow .top { display: flex; align-items: center; gap: var(--tb-sp-2); } .nrow .kind { font-weight: 700; font-size: var(--tb-fs-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--tb-accent); }
   .nrow .anchor { min-width: 0; color: var(--tb-muted); font-size: var(--tb-fs-sm); flex: 1; overflow-wrap: anywhere; } .nrow .rm { min-width: var(--tb-tap); height: var(--tb-tap); margin: -8px -8px -8px 0; border: 0; background: none; color: var(--tb-blocked); font-weight: 700; cursor: pointer; }
+  .nrow .nstate { font-size: var(--tb-fs-xs); font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--tb-decide-soft); color: var(--tb-decide); }
+  .nrow .nhint { margin: 0; font-size: var(--tb-fs-xs); color: var(--tb-muted); } .nsub { margin: var(--tb-sp-2) 0 0; font-size: var(--tb-fs-sm); }
   .nrow blockquote, .quote { margin: 0; padding-left: var(--tb-sp-3); border-left: 3px solid var(--tb-line-strong); color: var(--tb-muted); font-size: var(--tb-fs-sm); max-height: 4.6em; overflow: hidden; }
   .status { display: flex; align-items: flex-start; gap: 8px; font-size: var(--tb-fs-sm); color: var(--tb-muted); min-height: 20px; } .status i { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--tb-planned); flex: none; }
   .status.ok i { background: var(--tb-ok-bar); } .status.err { color: var(--tb-blocked); } .status.err i { background: var(--tb-blocked); }
@@ -642,13 +644,14 @@ function md(src) {
   return out.join("");
 }
 // Keys and labels for a document's blocks, in document order. items: {type, text} with type h (plus level and id), p,
-// li, row, code, quote or src, and {type: "section", id, text} for a section that is not a heading (the footnotes).
-// Key: doc:<doc id>/<h2 id>/<h3 id>/<type><n>#<hash>, n counting that type in its section, hash over the text, so a
-// note matches its block only while both hold; slice 4 swaps the ordinal for the hash by parsing this form.
+// li, row, code, quote or src, and {type: "section", id, text} for a section that is not a heading (the footnotes),
+// which gives null. Key: doc:<doc id>/<h2 id>/<h3 id>/<type>#<hash>, the hash over the block's text; a second block of
+// that type with the same text in that section gets #<hash>.2. The label counts the type in its section for people.
 const BLOCK_WORDS = { p: "paragraph", li: "list item", row: "table row", code: "code block", quote: "quote", src: "source" };
+const norm = s => String(s ?? "").replace(/\s+/g, " ").trim();
 // FNV-1a (32-bit) over the UTF-16 code units of the text with whitespace collapsed.
 function textHash(s) {
-  const t = String(s ?? "").replace(/\s+/g, " ").trim();
+  const t = norm(s);
   let h = 0x811c9dc5;
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0;
   return h.toString(16).padStart(8, "0");
@@ -656,6 +659,7 @@ function textHash(s) {
 const keySeg = s => encodeURIComponent(String(s || "_")).replace(/[!'()*~]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 function blockKeys(docId, title, items) {
   let path = [], counts = {};
+  const seen = {};
   return items.map(it => {
     if (it.type === "section" || (it.type === "h" && (it.level === 2 || it.level === 3))) {
       path = it.type === "h" && it.level === 3 && path.length && path[0].level === 2 ? [path[0], it] : [it]; counts = {};
@@ -663,9 +667,88 @@ function blockKeys(docId, title, items) {
     }
     const n = counts[it.type] = (counts[it.type] || 0) + 1, own = path.includes(it);
     const word = it.type === "h" ? "" : `${BLOCK_WORDS[it.type]} ${n}`;
-    const label = [title, ...path.map(h => String(h.text).trim()), ...(it.type === "h" && !own && it.level > 1 ? [String(it.text).trim()] : []), word].filter(Boolean).join(" › ");
-    return { key: `doc:${docId}/${path.map(h => `${keySeg(h.id)}/`).join("")}${it.type}${n}#${textHash(it.text)}`, label };
+    const label = [title, ...path.map(h => norm(h.text)), ...(it.type === "h" && !own && it.level > 1 ? [norm(it.text)] : []), word].filter(Boolean).join(" › ");
+    const sect = `doc:${docId}/${path.map(h => `${keySeg(h.id)}/`).join("")}`, base = `${sect}${it.type}#${textHash(it.text)}`;
+    const dup = seen[base] = (seen[base] || 0) + 1;
+    return { key: dup > 1 ? `${base}.${dup}` : base, label, sect, type: it.type, text: norm(it.text) };
   });
+}
+
+// ---- Re-anchoring notes on a document (Hypothesis-style quote selector: the text plus 32 characters each side) ----
+// blocks: blockKeys output without the nulls. The document text is the block texts joined by "\n".
+const CTX = 32, EXACT_MAX = 300;
+function docStream(blocks) {
+  let pos = 0;
+  const starts = blocks.map(b => { const at = pos; pos += b.text.length + 1; return at; });
+  return { text: blocks.map(b => b.text).join("\n"), starts };
+}
+// A context shorter than CTX was cut by the start or end of the document, so it must reach that edge.
+const endsAt = (text, pos, ctx) => ctx.length < CTX ? text.slice(0, pos) === ctx : text.slice(pos - CTX, pos) === ctx;
+const startsAt = (text, pos, ctx) => ctx.length < CTX ? text.slice(pos) === ctx : text.slice(pos, pos + CTX) === ctx;
+// What a new note on blocks[i] stores: the quote (or the block's text), the text around it and around the block, how
+// many blocks held that text (a copy elsewhere is no evidence of a move when there were two to begin with) and how many
+// blocks in its section had its block's text (twins: when that number changes, nothing says which one went).
+function noteAnchor(blocks, i, quote) {
+  const { text, starts } = docStream(blocks), b = blocks[i], q = norm(quote);
+  const exact = (q || b.text).slice(0, EXACT_MAX), s = starts[i] + Math.max(0, q ? b.text.indexOf(q) : 0), e = starts[i] + b.text.length;
+  return {
+    exact, whole: !q, count: blocks.filter(x => (q ? x.text.includes(exact) : x.type === b.type && x.text === b.text)).length,
+    twins: blocks.filter(x => x.sect === b.sect && x.type === b.type && x.text === b.text).length,
+    prefix: text.slice(Math.max(0, s - CTX), s), suffix: text.slice(s + exact.length, s + exact.length + CTX),
+    before: text.slice(Math.max(0, starts[i] - CTX), starts[i]), after: text.slice(e + 1, e + 1 + CTX),
+  };
+}
+// A slice 2 key had an ordinal (p3#ab12cd34); the hash alone names the block now (p#ab12cd34).
+const migrateKey = k => String(k || "").replace(/^(doc:(?:[^/]+\/)+)(h|p|li|row|code|quote|src)[1-9][0-9]*(#[0-9a-f]{8})$/, "$1$2$3");
+// Where a note sits now: kept (its key, or its text in place: the same neighbours, or the same words around its quote),
+// moved (its text, found in exactly one block, not in place), edited (a block with other text sits between its old
+// neighbours in its section) or detached (anything else, including more than one place that fits). Blocks with the same text in one section are
+// twins (#<hash>.2): a twin is kept only while the section has as many twins as when the note was written and the
+// neighbours match, since the suffix is a position. Returns {state, i, akey, label, at}; a detached note keeps its key,
+// label and anchor.
+function reanchor(note, blocks) {
+  const old = String(note.akey || ""), key = migrateKey(old);
+  const at = note.at || { exact: norm(note.quote).slice(0, EXACT_MAX), whole: !norm(note.quote) };
+  const [, sect, type, hash] = /^(doc:(?:[^/]+\/)+)([a-z]+)#([0-9a-f]{8})(?:\.\d+)?$/.exec(key) || [];
+  const { text, starts } = docStream(blocks), ctx = at.before != null, all = blocks.map((b, i) => i);
+  const inPlace = i => ctx && endsAt(text, starts[i], at.before) && startsAt(text, starts[i] + blocks[i].text.length + 1, at.after);
+  const sameText = i => blocks[i].type === type && blocks[i].key.slice(blocks[i].key.lastIndexOf("#") + 1, blocks[i].key.lastIndexOf("#") + 9) === hash;
+  const holds = i => (at.whole ? sameText(i) : blocks[i].text.includes(at.exact));
+  // The selected words between the same 32 characters as when the note was written.
+  const quoteInPlace = i => {
+    for (let o = blocks[i].text.indexOf(at.exact); ctx && !at.whole && o >= 0; o = blocks[i].text.indexOf(at.exact, o + 1)) {
+      const s = starts[i] + o;
+      if (endsAt(text, s, at.prefix) && startsAt(text, s + at.exact.length, at.suffix)) return true;
+    }
+    return false;
+  };
+  const sticky = s => (s === "kept" && ["edited", "moved"].includes(note.state) ? note.state : s);
+  const hit = (i, state) => ({ state: sticky(state), i, akey: blocks[i].key, label: blocks[i].label, at: { ...noteAnchor(blocks, i, at.whole ? "" : at.exact), exact: at.exact, whole: at.whole } });
+  const twins = all.filter(i => blocks[i].sect === sect && sameText(i)).length;
+  const k = blocks.findIndex(b => b.key === key), detached = { state: "detached", i: -1, akey: old, label: note.anchor, at };
+  if (k >= 0 && at.twins == null) {
+    // Saved before notes kept their twin count (a slice 2 note, or an older one): it cannot say whether its block had
+    // twins, so the key holds only with no twin now, no suffix, and its old place: the slice 2 ordinal (its block's
+    // count in the section), or else its neighbours or the words around its quote. Anything else detaches.
+    const ord = (/\/[a-z]+([1-9][0-9]*)#[0-9a-f]{8}$/.exec(old) || [])[1];
+    const place = ord ? all.filter(i => i <= k && blocks[i].sect === sect && blocks[i].type === type).length === +ord : inPlace(k) || quoteInPlace(k);
+    return twins === 1 && !/\.\d+$/.test(key) && place ? hit(k, "kept") : detached;
+  }
+  if (k >= 0 && (twins < 2 && at.twins < 2 || twins === at.twins && inPlace(k))) return hit(k, "kept");
+  // Blocks that still hold the note's text: the same text for a whole-block note, the quote for a selection. Where
+  // several do, or the text was not unique when the note was written, only its context can pick one; and where the
+  // number of copies changed, nothing can.
+  let found = at.whole || at.exact ? all.filter(holds) : [];
+  if (at.count > 1 && found.length !== at.count) found = [];
+  if (found.length > 1 || at.count !== 1) {
+    found = found.filter(i => (at.whole ? inPlace(i) : quoteInPlace(i)));
+  }
+  // Kept only with evidence it is the same place: its neighbours, or the words around its quote. Else it moved.
+  const one = found.length === 1 ? found[0] : -1;
+  if (one >= 0) return hit(one, blocks[one].sect === sect && blocks[one].type === type && (inPlace(one) || quoteInPlace(one)) ? "kept" : "moved");
+  const between = all.filter(i => blocks[i].sect === sect && blocks[i].type === type && !holds(i) && inPlace(i));
+  if (between.length === 1) return hit(between[0], "edited");
+  return detached;
 }
 /* tb:helpers:end */
 
@@ -905,6 +988,7 @@ function buildDoc() {
     <article class="card sect doc" id="doc">${body}</article>`);
 }
 // Every block of the document becomes a note target with its key and label (blockKeys).
+let docBlocks = [];
 function keyDoc() {
   if (!doc) return;
   const els = [], items = [], add = (el, it) => { els.push(el); items.push(it); };
@@ -922,7 +1006,9 @@ function keyDoc() {
     }
   };
   walk($("#doc"));
-  blockKeys(doc.id, doc.title, items).forEach((k, i) => { if (k && els[i]) { els[i].dataset.akey = k.key; els[i].dataset.label = k.label; } });
+  const keys = blockKeys(doc.id, doc.title, items);
+  keys.forEach((k, i) => { if (k) { els[i].dataset.akey = k.key; els[i].dataset.label = k.label; } });
+  docBlocks = keys.filter(Boolean);
 }
 const docNav = () => [["doc", doc.title], ...$$("#doc h2[id], #doc h3[id]").map(h => [h.id, h.textContent.trim(), null, h.tagName === "H3"])];
 
@@ -1131,6 +1217,16 @@ addEventListener("hashchange", openHash);
 
 // ---- Annotate and send feedback ----
 let notes = []; try { notes = JSON.parse(ls.get(store) || "[]"); if (!Array.isArray(notes)) notes = []; } catch { notes = []; }
+// A document may have changed since its notes were written: each of its notes is kept, edited, moved or detached
+// (reanchor). Notes on the index or another document of the board are left as they are.
+if (doc) {
+  const before = JSON.stringify(notes), mine = `doc:${doc.id}/`;
+  notes = notes.map(n => { if (!String(n.akey || "").startsWith(mine)) return n; const r = reanchor(n, docBlocks); return { ...n, akey: r.akey, anchor: r.label, at: r.at, state: r.state }; });
+  if (JSON.stringify(notes) !== before) ls.set(store, JSON.stringify(notes));
+}
+// The quote the seat and the sheet show: an edited or detached note shows the text it was written on.
+const quoteOf = x => x.quote || (x.at && ["edited", "detached"].includes(x.state) ? x.at.exact : "");
+const STATE_HINT = { edited: "Its block changed after this note was written; the quote is the text it was written on.", moved: "Its block moved to this place.", detached: "Its block is gone, or no single place fits it now, so it marks no block." };
 let authed = false, online = false, pending = null, draft = null, lastFocus = null;
 const sheet = $("#sheet"), scrim = $("#scrim"), composer = $("#composer"), annotBtn = $("#annot"), cmpText = $("#cmp-text");
 const chat = $("#chat"), chatBtn = $("#chatbtn"), chatText = $("#chat-text"), threadEl = $("#thread");
@@ -1148,7 +1244,7 @@ const setStatus = (t, cls) => { const el = $("#fbstatus"); el.className = `statu
 function marks() {
   $$(".noted").forEach(e => e.classList.remove("noted"));
   for (const n of notes) {
-    const el = n.akey && byKey(n.akey); if (!el) continue;
+    const el = n.state !== "detached" && n.akey && byKey(n.akey); if (!el) continue; // its old key may name a copy or a twin now
     (el.matches(".mission > summary") ? el.parentElement : el).classList.add("noted");
   }
 }
@@ -1156,7 +1252,9 @@ function paintNotes() {
   const n = notes.length, bd = $("#annotbadge");
   bd.textContent = n; bd.classList.toggle("on", n > 0); annotBtn.setAttribute("aria-label", n ? `Annotate and changes, ${n} note${n === 1 ? "" : "s"}` : "Annotate and changes");
   $("#sheet-h").textContent = n ? `Changes · ${n}` : "Changes";
-  $("#notelist").innerHTML = notes.map((x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</span><button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${x.quote ? `<blockquote>${esc(x.quote)}</blockquote>` : ""}<p>${esc(x.text)}</p></div>`).join("") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
+  const row = (x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</span>${STATE_HINT[x.state] ? `<span class="nstate">${x.state}</span>` : ""}<button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${STATE_HINT[x.state] ? `<p class="nhint">${STATE_HINT[x.state]}</p>` : ""}${quoteOf(x) ? `<blockquote>${esc(quoteOf(x))}</blockquote>` : ""}<p>${esc(x.text)}</p></div>`;
+  const rows = notes.map(row), attached = rows.filter((_, i) => notes[i].state !== "detached"), detached = rows.filter((_, i) => notes[i].state === "detached");
+  $("#notelist").innerHTML = attached.join("") + (detached.length ? `<h3 class="nsub">Detached (${detached.length})</h3>${detached.join("")}` : "") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
   const send = $("#send"); send.textContent = n ? `Send feedback (${n})` : "Send feedback"; send.disabled = !n || !authed || !!pending;
   $("#annonotes").textContent = n ? `Notes (${n})` : "Notes";
   marks();
@@ -1255,7 +1353,8 @@ composer.addEventListener("submit", e => {
   e.preventDefault(); const text = cmpText.value.trim(); if (!text || !draft) return;
   // Chat: the row goes along as context and the message waits in the chat composer for Send.
   if (draft.kind === "chat") { const ctx = { anchor: draft.label, quote: draft.quote }; closeComposer(); toChat(text, ctx); return; }
-  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board" });
+  const bi = doc ? docBlocks.findIndex(b => b.key === draft.akey) : -1;
+  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board", ...(bi >= 0 && { at: noteAnchor(docBlocks, bi, draft.quote), state: "kept" }) });
   closeComposer(); saveNotes();
   if (panelMode()) openSheet(true);
 });
@@ -1455,7 +1554,7 @@ $("#send").addEventListener("click", async () => {
   const send = $("#send"); send.disabled = true; setStatus("Sending…");
   try {
     const batch = notes.slice();
-    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: batch.map(({ id, kind, anchor, akey, quote, text }) => ({ id, kind, anchor, quote, text, ...(/^doc:/.test(akey || "") && { key: akey }) })) }) });
+    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: batch.map(x => ({ id: x.id, kind: x.kind, anchor: x.anchor, quote: quoteOf(x), text: x.text, ...(/^doc:/.test(x.akey || "") && { key: x.akey }), ...(x.state && { state: x.state }) })) }) });
     const body = await r.text();
     if (r.status !== 202) { setStatus(`Not sent (${r.status}): ${body}. Your notes are kept; try again.`, "err"); send.disabled = false; return; }
     pending = JSON.parse(body).id; const now = new Date().toISOString();
