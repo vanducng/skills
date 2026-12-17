@@ -13,6 +13,8 @@ const { spawnSync } = require("node:child_process");
 const dir = path.resolve(__dirname, "..");
 const board = path.join(dir, "board.cjs");
 const templateText = fs.readFileSync(path.join(dir, "template.html"), "utf8");
+const { parseIdeas } = require("../ideas.cjs");
+const parseIdeasFile = f => parseIdeas(fs.readFileSync(f, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "")).items;
 const fixture = JSON.parse(fs.readFileSync(path.join(dir, "fixtures", "board.json"), "utf8"));
 const { markdown } = require(path.join(dir, "markdown.cjs"));
 const tmps = [];
@@ -1397,4 +1399,38 @@ test("check: the ideas document keeps its row shape, one item per source, and li
     "ideas line 24: taken up links to doc nope, which the board does not list", "ideas line 28: dropped needs a reason (dropped: <why>)",
     "ideas line 44: not part of an idea (- <words>, then Date, From and Status)",
     "ideas line 32: the same source as line 12 (chat c9)", "ideas line 36: the same words as line 12; drop one with a reason"]);
+});
+
+test("idea: runs at once each land, once; a stale lock is taken over, a live one waited on, and a refusal releases it", async () => {
+  const { spawn } = require("node:child_process");
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: fakePandoc(root) }, d = put(root, "o/p/s", { ...fresh, docs: [] });
+  const b = "2026-12-17T15-00-00-000Z-cc22dd", lock = path.join(d, ".board-write.lock"), ideas = path.join(d, "ideas.md"), N = 8;
+  fs.mkdirSync(path.join(d, "feedback", "inbox"), { recursive: true });
+  fs.writeFileSync(path.join(d, "feedback", "inbox", `${b}.json`), JSON.stringify({ id: b, received_at: "2026-12-17T15:00:00Z",
+    notes: Array.from({ length: N + 2 }, (_, i) => ({ id: `n${i}`, kind: "idea", anchor: "the board", quote: "", text: `Idea number ${i}.` })) }));
+  const go = note => new Promise(ok => { const p = spawn(process.execPath, [board, "idea", "o/p/s", "--feedback", b, "--note", note], { env: { PATH: process.env.PATH, ...env } });
+    let err = ""; p.stderr.on("data", c => { err += c; }); p.on("close", code => ok({ code, err })); });
+  const ids = Array.from({ length: N }, (_, i) => `n${i}`);
+  for (const r of await Promise.all(ids.map(go))) assert.equal(r.code, 0, r.err);
+  const words = () => parseIdeasFile(ideas).map(it => it.words).sort();
+  assert.deepEqual(words(), ids.map(i => `Idea number ${i.slice(1)}.`).sort(), "every run at once lands");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, "board.json"), "utf8")).docs, [{ id: "ideas", src: "ideas.md" }]);
+  const once = fs.readFileSync(ideas, "utf8");
+  for (const r of await Promise.all(ids.map(go))) assert.equal(r.code, 0, r.err);
+  assert.equal(fs.readFileSync(ideas, "utf8"), once, "a repeat adds nothing");
+  assert.equal(fs.existsSync(lock), false, "the lock is released");
+  fs.writeFileSync(lock, "999999 0"); const old = new Date(Date.now() - 60000); fs.utimesSync(lock, old, old);
+  const stale = await go(`n${N}`);
+  assert.equal(stale.code, 0, stale.err);
+  assert.match(stale.err, /took over a lock left \d+ s ago by a run that did not finish/);
+  fs.writeFileSync(lock, "999999 1");
+  const waiting = go(`n${N + 1}`);
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(parseIdeasFile(ideas).length, N + 1, "a live lock holds the run back");
+  fs.rmSync(lock);
+  assert.equal((await waiting).code, 0);
+  assert.equal(parseIdeasFile(ideas).length, N + 2);
+  assert.equal((await new Promise(ok => spawn(process.execPath, [board, "idea", "o/p/s", "--feedback", b, "--note", "nope"], { env: { PATH: process.env.PATH, ...env } }).on("close", ok))), 2);
+  assert.equal(fs.existsSync(lock), false, "a refusal releases the lock");
+  assert.deepEqual(fs.readdirSync(d).filter(f => /\.(tmp|stale)$/.test(f)), [], "no temp or stale files are left");
 });
