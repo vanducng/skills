@@ -1684,6 +1684,10 @@ test("export --md: the same guard on what leaves: a secret, another org or an em
   assert.deepEqual(guard({ source: "# Clean\n", file: `# Clean\n\n[x](https://box.example.ts.net/a) Zenith&#32;Labs\n`, format: "md", src: "c.md", out: "e.md", org: "demo", root: p }).problems,
     ['e.md: org "zenith" in the export\'s own text', "e.md: tailnet host in the export's own text", 'e.md: org "Zenith Labs" in the export\'s own text'],
     "the file is scanned as written (link targets, the org id) and as read (entities: the org name)");
+  const header = title => guard({ source: "# Clean\n", file: `---\ntitle: "${title}"\ntype: adr\nstatus: agreed\n---\n\n# Clean\n`, format: "md", src: "c.md", out: "e.md", org: "demo", root: p }).problems;
+  for (const title of ["&#90;enith Labs", "Zenith&nbsp;Labs", "&#x5A;enith Labs"])
+    assert.ok(header(title).includes('e.md: org "Zenith Labs" in the export\'s own text'), `an entity-encoded org in the front matter title is refused: ${title}`);
+  assert.deepEqual(header("Retry budget"), [], "a clean header passes");
 });
 
 test("check: the publish field is none, html, repo-docs <repo> <path.md> or wiki <wiki> page|new ...; published is a date and a URL", () => {

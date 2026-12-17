@@ -67,10 +67,15 @@ function mdFile({ title, type, status, md }) {
 const withoutWho = text => text.replace(/^(\s*Answered\s*:\s*).*?(\d{4}-\d{2}-\d{2})?\s*$/gim, (_, lead, date) => `${lead}${date || ""}`);
 // The file as a reader or a browser takes it. A page: the body's text plus the title and every href, src, title and alt
 // value, with each named and numeric entity read (pandoc's HTML reader knows them all). Markdown: its text with escapes
-// and entities read; the raw file is scanned too, so link targets are seen.
+// and entities read, and each front matter value as its own paragraph (the gfm reader drops the block, a docs site shows
+// it); the raw file is scanned too, so link targets are seen.
 function textOf(file, format) {
   let input = file, from = "gfm";
-  if (format === "html") {
+  if (format === "md") {
+    const m = /^---\n([\s\S]*?)\n---\n/.exec(file);
+    const values = m ? m[1].split("\n").map(l => l.replace(/^[\w-]+:\s*/, "").replace(/^"(.*)"$/, (_, v) => v.replace(/\\(.)/g, "$1"))) : [];
+    input = [file.slice(m ? m[0].length : 0), ...values].join("\n\n");
+  } else if (format === "html") {
     const values = [...file.matchAll(/<title>([^<]*)<\/title>|\s(?:href|src|title|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map(m => m[1] ?? m[2] ?? m[3]);
     input = file.replace(/<head>[\s\S]*?<\/head>/i, "") + values.map(v => `<p>${v.replace(/</g, "&lt;")}</p>`).join("\n");
     from = "html";
