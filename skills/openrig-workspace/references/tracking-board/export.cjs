@@ -8,7 +8,7 @@
 "use strict";
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { escHtml } = require("./markdown.cjs");
+const { escHtml, docHeader } = require("./markdown.cjs");
 
 const CSS = `:root { color-scheme: light; --text: #131820; --muted: #465163; --line: #d5dbe3; --soft: #f3f5f8; --accent: #0b5cc7; }
 * { box-sizing: border-box; }
@@ -67,14 +67,16 @@ function mdFile({ title, type, status, md }) {
 const withoutWho = text => text.replace(/^(\s*Answered\s*:\s*).*?(\d{4}-\d{2}-\d{2})?\s*$/gim, (_, lead, date) => `${lead}${date || ""}`);
 // The file as a reader or a browser takes it. A page: the body's text plus the title and every href, src, title and alt
 // value, with each named and numeric entity read (pandoc's HTML reader knows them all). Markdown: its text with escapes
-// and entities read, and each front matter value as its own paragraph (the gfm reader drops the block, a docs site shows
-// it); the raw file is scanned too, so link targets are seen.
+// and entities read, and each front matter value, taken as the board takes it (docHeader), as its own paragraph: the gfm
+// reader drops the block and a docs site shows it. A file opening with --- whose header the board cannot read is refused,
+// never scanned around. The raw file is scanned too, so link targets are seen.
 function textOf(file, format) {
   let input = file, from = "gfm";
   if (format === "md") {
-    const m = /^---\n([\s\S]*?)\n---\n/.exec(file);
-    const values = m ? m[1].split("\n").map(l => l.replace(/^[\w-]+:\s*/, "").replace(/^"(.*)"$/, (_, v) => v.replace(/\\(.)/g, "$1"))) : [];
-    input = [file.slice(m ? m[0].length : 0), ...values].join("\n\n");
+    const { header, body, problems } = docHeader(file);
+    if (/^\uFEFF?---[ \t]*(?:\r?\n|$)/.test(file) && (!header || problems.length))
+      return { refused: "front matter the board cannot read (a ... closer, no closing ---, or a line that is not key: value)" };
+    input = [body, ...Object.values(header || {})].join("\n\n");
   } else if (format === "html") {
     const values = [...file.matchAll(/<title>([^<]*)<\/title>|\s(?:href|src|title|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map(m => m[1] ?? m[2] ?? m[3]);
     input = file.replace(/<head>[\s\S]*?<\/head>/i, "") + values.map(v => `<p>${v.replace(/</g, "&lt;")}</p>`).join("\n");
@@ -106,6 +108,7 @@ function guard({ source, file, format = "html", src, out, org, root }) {
   catch (e) { return { cannot: `private-terms: ${String(e.message).split("\n")[0]}` }; }
   const read = textOf(file, format);
   if (read.cannot) return { cannot: read.cannot };
+  if (read.refused) return { problems: [`${out}: ${read.refused}`] };
   const text = withoutWho(source), pages = [file, read.text], problems = [];
   const leaks = gitleaks(text), leaksOut = pages.map(gitleaks), stopped = [leaks, ...leaksOut].find(l => l.cannot);
   if (stopped) return { cannot: stopped.cannot };

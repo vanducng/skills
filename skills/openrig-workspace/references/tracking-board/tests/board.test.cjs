@@ -1688,6 +1688,12 @@ test("export --md: the same guard on what leaves: a secret, another org or an em
   for (const title of ["&#90;enith Labs", "Zenith&nbsp;Labs", "&#x5A;enith Labs"])
     assert.ok(header(title).includes('e.md: org "Zenith Labs" in the export\'s own text'), `an entity-encoded org in the front matter title is refused: ${title}`);
   assert.deepEqual(header("Retry budget"), [], "a clean header passes");
+  const raw = file => guard({ source: "# Clean\n", file, format: "md", src: "c.md", out: "e.md", org: "demo", root: p }).problems;
+  const unreadable = ["e.md: front matter the board cannot read (a ... closer, no closing ---, or a line that is not key: value)"];
+  assert.deepEqual(raw('---\ntitle: "&#90;enith Labs"\n...\n\n# Clean\n'), unreadable, "a ... closer is refused, not scanned around");
+  assert.deepEqual(raw('---\ntitle: "&#90;enith Labs"\n'), unreadable, "no closing --- is refused");
+  assert.deepEqual(raw("---\n- &#90;enith Labs\n---\n# Clean\n"), unreadable, "a line that is not key: value is refused");
+  assert.ok(raw('---\ntitle: "&#90;enith Labs"\n---').includes('e.md: org "Zenith Labs" in the export\'s own text'), "--- at EOF is read and scanned");
 });
 
 test("check: the publish field is none, html, repo-docs <repo> <path.md> or wiki <wiki> page|new ...; published is a date and a URL", () => {

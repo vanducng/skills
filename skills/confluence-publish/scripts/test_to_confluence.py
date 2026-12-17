@@ -217,8 +217,8 @@ class DryRun(unittest.TestCase):
     """--dry-run makes no network call: Python sockets, twg and any proxied client are trapped and must stay unused."""
 
     def run_dry(self, *args):
+        import select
         import socket
-        import threading
 
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
@@ -231,18 +231,8 @@ class DryRun(unittest.TestCase):
             (bin_dir / tool).chmod(0o755)
         proxy = socket.socket()
         proxy.bind(("127.0.0.1", 0))
-        proxy.listen(1)
-        proxy.settimeout(0.2)
-        seen = []
-
-        def watch():
-            try:
-                seen.append(proxy.accept())
-            except OSError:
-                pass
-
-        watcher = threading.Thread(target=watch)
-        watcher.start()
+        proxy.listen(8)
+        self.addCleanup(proxy.close)
         src = tmp / "doc.md"
         src.write_text("# Retry budget\n\n| Question | Decision |\n|---|---|\n| Pause? | Yes |\n\n[guide](https://example.com/guide)\n")
         url = f"http://127.0.0.1:{proxy.getsockname()[1]}"
@@ -250,11 +240,9 @@ class DryRun(unittest.TestCase):
                "HTTP_PROXY": url, "HTTPS_PROXY": url, "ALL_PROXY": url, "http_proxy": url, "https_proxy": url, "NO_PROXY": ""}
         r = subprocess.run([sys.executable, str(HERE / "publish.py"), str(src), *args, "--dry-run"],
                            env=env, capture_output=True, text=True, timeout=60)
-        watcher.join()
-        proxy.close()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse(trap.exists() and trap.read_text(), "a socket or twg ran")
-        self.assertEqual(seen, [], "nothing reached the proxy")
+        self.assertEqual(select.select([proxy], [], [], 0)[0], [], "nothing is waiting on the proxy after the run")
         self.assertTrue((tmp / "doc.confluence-body.html").is_file())
         return r.stdout
 
@@ -266,6 +254,18 @@ class DryRun(unittest.TestCase):
         out = self.run_dry("--space-id", "S1", "--parent-id", "987", "--title", "Retry budget")
         self.assertIn("would run: twg confluence content create --space-id S1 --parent-id 987 --content-type page", out)
         self.assertIn("would run: twg confluence content update --id DRY-RUN", out)
+
+    def test_the_proxy_check_sees_a_connection_made_during_the_run(self):
+        import select
+        import socket
+
+        proxy = socket.socket()
+        proxy.bind(("127.0.0.1", 0))
+        proxy.listen(8)
+        self.addCleanup(proxy.close)
+        port = proxy.getsockname()[1]
+        subprocess.run([sys.executable, "-c", f"import socket, time; s = socket.create_connection(('127.0.0.1', {port})); time.sleep(0.3)"], check=True)
+        self.assertEqual(select.select([proxy], [], [], 0)[0], [proxy], "a connection made and closed during the run is still seen after it")
 
     def test_the_trap_springs(self):
         tmp = Path(tempfile.mkdtemp())
