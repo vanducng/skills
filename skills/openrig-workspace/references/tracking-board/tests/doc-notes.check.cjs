@@ -15,6 +15,7 @@
 // an edit under a whole-block note, a deletion, a move, one block untouched), rendered again and reloaded. The notes come
 // out kept, edited, detached, moved and kept; the Changes sheet says so; the batch carries key, state and quote; and
 // `audit` counts the detached note. The inbox notes are printed.
+// Copy above: a copy of a noted paragraph inserted above it takes the old key; the detached note marks nothing.
 // Exit 0 when everything holds, 1 with the failures. --shots writes PNGs to --out.
 // Chrome: $CHROME, else the macOS app path, else `google-chrome` on PATH. Needs Node 22 (global WebSocket) and pandoc.
 "use strict";
@@ -270,6 +271,33 @@ async function noLoss(c, base, inbox) {
   return bad;
 }
 
+// A copy of a noted paragraph inserted above it takes the note's old key (the first of two twins has no suffix). The
+// note detaches, and a detached note marks no block, not even the copy that now holds its old key.
+async function copyAbove(c, base, board, env) {
+  const bad = [], { send, ev } = c, PARA1 = `document.querySelector("#doc > h2 + p")`;
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${base}/doc-design-notes.html?annotate=1&theme=light` }); await sleep(1200);
+  await ev(`localStorage.clear(); true`); await send("Page.reload"); await sleep(1200);
+  const p = await ev(at(PARA1)), text = await ev(`${PARA1}.textContent`);
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 });
+  await sleep(250);
+  await send("Input.insertText", { text: "Note on the copied paragraph." });
+  await ev(`document.getElementById("cmpsave").click(); true`); await sleep(200);
+  const md = path.join(board, "design-notes.md"), src = fs.readFileSync(md, "utf8"), line = src.split("\n").find(l => l.trim() && text.startsWith(l.trim().slice(0, 40)));
+  if (!line || src.split(`${line}\n`).length !== 2) return bad.concat("copy above: the paragraph's source line was not found once");
+  fs.writeFileSync(md, src.replace(`${line}\n`, `${line}\n\n${line}\n`));
+  execFileSync(process.execPath, [path.join(dir, "board.cjs"), "render", "demo/audit/sample"], { env, stdio: "ignore" });
+  await send("Page.reload"); await sleep(1200);
+  const got = await ev(`(() => { const n = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^board-notes:[^:]*$/.test(k))))[0];
+    return { state: n.state, old: n.akey, live: !!document.querySelector(\`#doc [data-akey="\${CSS.escape(n.akey)}"]\`), noted: document.querySelectorAll("#doc .noted").length }; })()`);
+  if (got.state !== "detached") bad.push(`copy above: the note is ${got.state}, want detached`);
+  if (!got.live) bad.push(`copy above: no block holds the old key ${got.old}, so the case is not tested`);
+  if (got.noted) bad.push(`copy above: the detached note marks ${got.noted} block(s)`);
+  await ev(`localStorage.clear(); true`);
+  console.log(`copy above: ${bad.length ? `${bad.length} failing` : "all hold"}`);
+  return bad;
+}
+
 async function phone(c, base) {
   const bad = [], { send, ev } = c;
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -319,6 +347,7 @@ async function phone(c, base) {
     bad = bad.concat(await noLoss(c, base, path.join(board, "feedback", "inbox")));
     bad = bad.concat(await phone(c, base));
     bad = bad.concat(await afterEdit(c, base, board, { ...process.env, OPENRIG_BOARDS_ROOT: root }));
+    bad = bad.concat(await copyAbove(c, base, board, { ...process.env, OPENRIG_BOARDS_ROOT: root }));
     c.close();
   } finally {
     chrome.kill(); server.kill();
