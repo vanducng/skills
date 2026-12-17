@@ -377,6 +377,29 @@ function base() {
   return "?/boards";
 }
 
+// One writer at a time for `new` and `idea`: an exclusive lock file in the board folder, released on exit (die too).
+// A live lock is waited on for up to 10 s; one older than 30 s is from a run that died, and is taken over.
+function lockBoard(dir) {
+  const lock = path.join(dir, ".board-write.lock"), me = `${process.pid} ${Date.now()}`, until = Date.now() + 10000, STALE = 30000;
+  const nap = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  for (;;) {
+    try { fs.writeFileSync(lock, me, { flag: "wx" }); break; } catch (e) { if (e.code !== "EEXIST") throw e; }
+    const st = fs.statSync(lock, { throwIfNoEntry: false });
+    if (st && Date.now() - st.mtimeMs > STALE) {
+      const old = `${lock}.${process.pid}.stale`;
+      try { fs.renameSync(lock, old); } catch { continue; }
+      const age = Date.now() - fs.statSync(old).mtimeMs;
+      if (age > STALE) { fs.rmSync(old); console.error(`board: took over a lock left ${Math.round(age / 1000)} s ago by a run that did not finish`); continue; }
+      try { fs.linkSync(old, lock); } catch { /* a new holder already took its place */ }
+      fs.rmSync(old);
+    } else if (Date.now() > until) die(`${lock} is held by another board.cjs run; try again`);
+    nap(50);
+  }
+  const release = () => { try { if (fs.readFileSync(lock, "utf8") === me) fs.rmSync(lock); } catch { /* already gone */ } };
+  process.on("exit", release);
+  return release;
+}
+
 const [cmd, arg, ...rest] = process.argv.slice(2);
 if (cmd === "init") {
   const dir = boardDir(arg);
@@ -392,11 +415,14 @@ if (cmd === "init") {
   try { console.log(render(dir)); } catch (e) { die(e.message); }
   console.log(`${base()}/${arg}/`);
 } else if (cmd === "new" || cmd === "idea") {
-  const dir = boardDir(arg), file = path.join(dir, "board.json"), data = JSON.parse(fs.readFileSync(file, "utf8"));
+  const dir = boardDir(arg), file = path.join(dir, "board.json"), opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
+  // board.json and ideas.md are read under the lock, so two runs at once each see the other's write.
+  const unlock = lockBoard(dir), data = JSON.parse(fs.readFileSync(file, "utf8"));
   if (data.docs !== undefined && !Array.isArray(data.docs)) die('"docs" in board.json is not a list; fix it first');
-  const docs = data.docs || [], opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
-  const saveBoard = () => { fs.writeFileSync(`${file}.tmp`, JSON.stringify({ ...data, docs }, null, 2) + "\n"); fs.renameSync(`${file}.tmp`, file); };
+  const docs = data.docs || [], writeAtomic = (f, text) => { fs.writeFileSync(`${f}.${process.pid}.tmp`, text); fs.renameSync(`${f}.${process.pid}.tmp`, f); };
+  const saveBoard = () => writeAtomic(file, JSON.stringify({ ...data, docs }, null, 2) + "\n");
   if (cmd === "new") newDoc(); else addIdea();
+  unlock();
   try { console.log(render(dir)); } catch (e) { die(e.message); }
 
   function newDoc() {
@@ -450,7 +476,7 @@ if (cmd === "init") {
     const dup = items.find(it => it.source === source);
     if (dup) { console.log(`already in ${path.basename(src)}: ${dup.words}`); return; }
     const date = new Date().toISOString().slice(0, 10);
-    fs.writeFileSync(src, `${before.replace(/\n*$/, items.length ? "\n" : "\n\n")}${ideaItem({ words, date, from })}`);
+    writeAtomic(src, `${before.replace(/\n*$/, items.length ? "\n" : "\n\n")}${ideaItem({ words, date, from })}`);
     if (!entry) { docs.push({ id: IDEAS_ID, src: path.relative(dir, src) }); saveBoard(); }
     console.log(`idea added to ${path.basename(src)}: ${words}`);
   }
