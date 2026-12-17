@@ -388,7 +388,7 @@ test("render draws a statechart in the role palette: no inline colors reach pele
 // ---- the page's pure helpers --------------------------------------------------------------------------------------
 
 const helperSrc = /\/\* tb:helpers:start[^\n]*\n([\s\S]*?)\/\* tb:helpers:end \*\//.exec(templateText)[1];
-const H = new Function(`${helperSrc}\nreturn { esc, md, safeHref, parseWhen, relTime, prLabel, signoffHtml, pillClass, sliceSig, decSig, diffBoard, snapshot, idOf, orderMissions, STATUSES, blockKeys, textHash };`)();
+const H = new Function(`${helperSrc}\nreturn { esc, md, safeHref, parseWhen, relTime, prLabel, signoffHtml, pillClass, sliceSig, decSig, diffBoard, snapshot, idOf, orderMissions, STATUSES, blockKeys, textHash, noteAnchor, reanchor, migrateKey };`)();
 
 test("esc escapes the five HTML characters", () => {
   assert.equal(H.esc(`<a href="x" onclick='y'>&</a>`), "&lt;a href=&quot;x&quot; onclick=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
@@ -490,36 +490,98 @@ const DOC_ITEMS = [
   { type: "section", id: "d-footnotes", text: "Footnotes" }, { type: "li", text: "Note." },
 ];
 
-test("document blocks: the key holds the doc id, heading path, type, ordinal in its section and a text hash", () => {
+test("document blocks: the key holds the doc id, heading path, type and a text hash; the label counts blocks", () => {
   const out = H.blockKeys("notes", "T", DOC_ITEMS), h = t => H.textHash(t);
   assert.deepEqual(out.map(o => o && o.key), [
-    `doc:notes/h1#${h("T")}`, `doc:notes/p1#${h("Intro")}`,
-    `doc:notes/d-options/h1#${h("Options")}`, `doc:notes/d-options/p1#${h("A")}`, `doc:notes/d-options/row1#${h("1 2")}`, `doc:notes/d-options/row2#${h("3 4")}`,
-    `doc:notes/d-options/d-why/h1#${h("Why")}`, `doc:notes/d-options/d-why/p1#${h("B")}`, `doc:notes/d-options/d-why/p2#${h("C")}`,
-    `doc:notes/d-caf%C3%A9-ok/h1#${h("Café ok")}`, `doc:notes/d-caf%C3%A9-ok/h2#${h("Deep")}`, `doc:notes/d-caf%C3%A9-ok/code1#${h("x = 1")}`, `doc:notes/d-caf%C3%A9-ok/quote1#${h("Q")}`,
-    null, `doc:notes/d-footnotes/li1#${h("Note.")}`,
+    `doc:notes/h#${h("T")}`, `doc:notes/p#${h("Intro")}`,
+    `doc:notes/d-options/h#${h("Options")}`, `doc:notes/d-options/p#${h("A")}`, `doc:notes/d-options/row#${h("1 2")}`, `doc:notes/d-options/row#${h("3 4")}`,
+    `doc:notes/d-options/d-why/h#${h("Why")}`, `doc:notes/d-options/d-why/p#${h("B")}`, `doc:notes/d-options/d-why/p#${h("C")}`,
+    `doc:notes/d-caf%C3%A9-ok/h#${h("Café ok")}`, `doc:notes/d-caf%C3%A9-ok/h#${h("Deep")}`, `doc:notes/d-caf%C3%A9-ok/code#${h("x = 1")}`, `doc:notes/d-caf%C3%A9-ok/quote#${h("Q")}`,
+    null, `doc:notes/d-footnotes/li#${h("Note.")}`,
   ]);
   assert.deepEqual(out.map(o => o && o.label), [
     "T", "T › paragraph 1", "T › Options", "T › Options › paragraph 1", "T › Options › table row 1", "T › Options › table row 2",
     "T › Options › Why", "T › Options › Why › paragraph 1", "T › Options › Why › paragraph 2",
     "T › Café ok", "T › Café ok › Deep", "T › Café ok › code block 1", "T › Café ok › quote 1", null, "T › Footnotes › list item 1",
   ]);
-  assert.equal(H.blockKeys("n", "T", [{ type: "h", level: 3, id: "d-x", text: "X" }, { type: "p", text: "y" }])[1].key, `doc:n/d-x/p1#${h("y")}`, "an h3 with no h2 above starts its own path");
-  assert.equal(H.blockKeys("n", "T", [{ type: "src", text: "# T" }])[0].key, `doc:n/src1#${h("# T")}`, "a page without pandoc is one block");
+  assert.equal(H.blockKeys("n", "T", [{ type: "h", level: 3, id: "d-x", text: "X" }, { type: "p", text: "y" }])[1].key, `doc:n/d-x/p#${h("y")}`, "an h3 with no h2 above starts its own path");
+  assert.equal(H.blockKeys("n", "T", [{ type: "src", text: "# T" }])[0].key, `doc:n/src#${h("# T")}`, "a page without pandoc is one block");
+  const twins = H.blockKeys("n", "T", [{ type: "li", text: "TBD" }, { type: "li", text: " TBD" }, { type: "p", text: "TBD" }, { type: "li", text: "TBD" }]).map(o => o.key);
+  assert.deepEqual(twins, [`doc:n/li#${h("TBD")}`, `doc:n/li#${h("TBD")}.2`, `doc:n/p#${h("TBD")}`, `doc:n/li#${h("TBD")}.3`], "the same text twice in a section: a suffix");
 });
 
-test("document blocks: the hash ignores whitespace, follows the text, and an edit changes the key", () => {
+test("document blocks: the hash ignores whitespace; an edit changes one key and an insert above changes none", () => {
   assert.match(H.textHash("x"), /^[0-9a-f]{8}$/);
   assert.equal(H.textHash(""), "811c9dc5", "FNV-1a offset basis");
   assert.equal(H.textHash("a"), "e40c292c", "FNV-1a of 'a'");
   assert.equal(H.textHash("  a \n\t b "), H.textHash("a b"));
-  const before = H.blockKeys("n", "T", DOC_ITEMS), edited = structuredClone(DOC_ITEMS);
+  const keys = items => H.blockKeys("n", "T", items).map(o => o && o.key), before = keys(DOC_ITEMS), edited = structuredClone(DOC_ITEMS);
   edited[4].text = "1 2 (edited)";
-  const after = H.blockKeys("n", "T", edited);
-  assert.notEqual(after[4].key, before[4].key, "an edited row gets a new key, so its note attaches to nothing");
+  const after = keys(edited);
+  assert.notEqual(after[4], before[4]);
   assert.deepEqual(after.filter((_, i) => i !== 4), before.filter((_, i) => i !== 4), "every other key stays");
-  const inserted = H.blockKeys("n", "T", [...DOC_ITEMS.slice(0, 3), { type: "p", text: "New" }, ...DOC_ITEMS.slice(3)]);
-  assert.ok(!inserted.some(o => o && o.key === before[3].key), "known limit until slice 4: a block shifted by an insert above loses its key, and no other block takes it");
+  const inserted = keys([...DOC_ITEMS.slice(0, 3), { type: "p", text: "New" }, ...DOC_ITEMS.slice(3)]);
+  assert.deepEqual(inserted.filter((_, i) => i !== 3), before, "a block inserted above shifts no key (the slice 2 limit is gone)");
+  assert.equal(H.migrateKey("doc:n/d-options/row2#0123abcd"), "doc:n/d-options/row#0123abcd");
+  assert.equal(H.migrateKey("doc:n/p#0123abcd.2"), "doc:n/p#0123abcd.2", "a text key is left alone");
+});
+
+// A document before and after an edit script: P1 edited outside a quote, P2 edited, P3 deleted, P4 moved to the other
+// section, F4 untouched. The F paragraphs keep the edited blocks apart, as rule 2 needs both neighbours.
+const P = {
+  P1: "The sync worker retries every failed call with no upper bound at all.", P1e: "Today the sync worker retries every failed call with no upper bound at all.",
+  P2: "Retries are cheap for us and expensive for the partner in every case.", P2e: "Retries cost us little and cost the partner a great deal in every case.",
+  P3: "Nobody is paged until the queue is already full, which is far too late.",
+  P4: "Option B shares one budget per partner across every job that we run.",
+  F1: "One queue grew to forty thousand retries during the last outage window.", F2: "The partner's rate limit stayed saturated for an hour after it recovered.",
+  F3: "A retry storm hides the first error behind thousands of copies of itself.", F4: "Option C is a circuit breaker only, with no budget at all for any job.",
+};
+const docItems = (ctx, opts) => [{ type: "h", level: 1, id: "d-t", text: "Retry budget" }, { type: "h", level: 2, id: "d-context", text: "Context" },
+  ...ctx.map(text => ({ type: "p", text })), { type: "h", level: 2, id: "d-options", text: "Options" }, ...opts.map(text => ({ type: "p", text }))];
+const blocksOf = items => H.blockKeys("design", "Retry budget", items).filter(Boolean);
+const V1 = blocksOf(docItems([P.P1, P.F1, P.P2, P.F2, P.P3, P.F3], [P.P4, P.F4]));
+const V2 = blocksOf(docItems([P.P1e, P.F1, P.P2e, P.F2, P.F3, P.P4], [P.F4]));
+const noteOn = (blocks, text, quote = "") => { const i = blocks.findIndex(b => b.text === text); return { akey: blocks[i].key, anchor: blocks[i].label, quote, at: H.noteAnchor(blocks, i, quote), state: "kept" }; };
+
+test("re-anchoring: after the edit script the notes come out kept, edited, detached, moved and kept", () => {
+  const rows = [["P1", "no upper bound"], ["P2"], ["P3"], ["P4"], ["F4"]].map(([k, q]) => [k, H.reanchor(noteOn(V1, P[k], q), V2)]);
+  assert.deepEqual(Object.fromEntries(rows.map(([k, r]) => [k, r.state])), { P1: "kept", P2: "edited", P3: "detached", P4: "moved", F4: "kept" });
+  const at = t => V2.find(b => b.text === t);
+  assert.equal(rows[0][1].akey, at(P.P1e).key, "a quote intact in its edited block: kept, with the block's new key");
+  assert.equal(rows[0][1].at.exact, "no upper bound");
+  assert.equal(rows[1][1].akey, at(P.P2e).key); assert.equal(rows[1][1].at.exact, P.P2, "edited: the note keeps the text it was written on");
+  assert.equal(rows[2][1].akey, V1.find(b => b.text === P.P3).key, "detached: the old key, which marks no block");
+  assert.ok(!V2.some(b => b.key === rows[2][1].akey)); assert.equal(rows[2][1].label, "Retry budget › Context › paragraph 5"); assert.equal(rows[2][1].at.exact, P.P3);
+  assert.equal(rows[3][1].akey, at(P.P4).key); assert.equal(rows[3][1].label, "Retry budget › Context › paragraph 6", "moved: the new place's label");
+  assert.equal(rows[4][1].akey, at(P.F4).key);
+  const again = H.reanchor({ ...noteOn(V1, P.P2), ...rows[1][1] }, V2);
+  assert.equal(again.state, "edited", "on the next load the key matches, and the note still says it was edited");
+});
+
+test("re-anchoring never picks one of several places", () => {
+  // A quote found in two blocks with neither context matching: detached, not the first one.
+  const a = blocksOf(docItems(["alpha budget per partner here", "filler one", "beta budget per partner here"], [])), n = noteOn(a, "alpha budget per partner here", "budget per partner");
+  assert.equal(n.at.count, 2);
+  assert.equal(H.reanchor(n, blocksOf(docItems(["filler one", "beta budget per partner here"], []))).state, "detached", "the other copy is not the note's block");
+  assert.equal(H.reanchor(n, blocksOf(docItems(["gamma first", "alpha budget per partner here", "filler one", "beta budget per partner here"], []))).state, "kept", "its context still finds it");
+  // Twins: a note on the second of three "TBD" items keeps it only where the neighbours match.
+  const tw = blocksOf(docItems(["P", "TBD", "TBD", "TBD", "Q"], [])), t2 = { ...noteOn(tw, "TBD"), akey: tw[4].key, at: H.noteAnchor(tw, 4, "") };
+  assert.match(t2.akey, /\.2$/);
+  assert.equal(H.reanchor(t2, tw).state, "kept");
+  const r = H.reanchor(t2, blocksOf(docItems(["P", "TBD", "TBD", "Q"], [])));
+  assert.notEqual(r.state, "kept", "deleting a twin above shifts the suffix; the third TBD does not take the note");
+  assert.notEqual(r.state, "moved");
+});
+
+test("re-anchoring migrates slice 2 keys: unchanged text kept, anything else detached", () => {
+  const h = H.textHash;
+  const s2 = (key, quote = "") => ({ akey: key, anchor: "old label", quote, kind: "change", text: "t" });
+  assert.deepEqual((({ state, akey }) => ({ state, akey }))(H.reanchor(s2(`doc:design/d-context/p3#${h(P.P2)}`), V1)), { state: "kept", akey: V1.find(b => b.text === P.P2).key });
+  assert.equal(H.reanchor(s2(`doc:design/d-context/p3#${h(P.P2)}`), V2).state, "detached", "edited: no context to check, so detached");
+  assert.equal(H.reanchor(s2(`doc:design/d-options/p1#${h(P.P4)}`, "one budget per partner"), V2).state, "detached", "moved text: without context a copy could be the wrong block");
+  const tw = blocksOf(docItems(["TBD", "TBD"], []));
+  assert.equal(H.reanchor(s2(`doc:design/d-context/p2#${h("TBD")}`), tw).state, "detached", "a slice 2 key on one of two twins");
+  assert.equal(H.reanchor(s2("doc:design/d-context/p1#0123abcd"), V1).label, "old label");
 });
 
 test("idOf makes unique DOM ids from any text", () => {
@@ -704,13 +766,15 @@ test("sign-in: a same-origin browser on this machine is signed in; cross-site, p
 
 // ---- board chat: POST /chat and GET /thread --------------------------------------------------------------------
 
-test("feedback: a note keeps a well-formed document block key; anything else is dropped and the note kept", async () => {
+test("feedback: a note keeps a well-formed document block key and state; anything else is dropped and the note kept", async () => {
   const s = await server();
   try {
-    const good = H.blockKeys("design-notes", "T", DOC_ITEMS).filter(Boolean).map(o => o.key);
+    const good = [...H.blockKeys("design-notes", "T", DOC_ITEMS).filter(Boolean).map(o => o.key), "doc:d/p#0123abcd.2", "doc:d/li#0123abcd.17", "doc:d/d-x/row2#0123abcd"];
     const bad = [`doc:design-notes/d-options/row1#${"0".repeat(7)}`, "doc:Design/p1#0123abcd", "doc:d/p0#0123abcd", "doc:d/x1#0123abcd", "s:M1/M1.1",
-      "doc:d/<script>/p1#0123abcd", `doc:d/${"a/".repeat(150)}p1#0123abcd`, "doc:d/p1#0123abcd\n", 42, { key: "doc:d/p1#0123abcd" }];
-    const notes = [...good, ...bad].map((key, i) => ({ id: `n${i}`, kind: "change", anchor: `A${i}`, text: "t", key }));
+      "doc:d/<script>/p1#0123abcd", `doc:d/${"a/".repeat(150)}p1#0123abcd`, "doc:d/p1#0123abcd\n", 42, { key: "doc:d/p1#0123abcd" },
+      "doc:d/p#0123abcd.1", "doc:d/p#0123abcd.", "doc:d/p#0123abcd.2.2"];
+    const states = ["kept", "edited", "moved", "detached", "lost", "Kept", "", 1, null];
+    const notes = [...good, ...bad].map((key, i) => ({ id: `n${i}`, kind: "change", anchor: `A${i}`, text: "t", key, state: states[i % states.length] }));
     const r = await fetch(`${s.base}/feedback`, { method: "POST", headers: { "content-type": "application/json", cookie: `board_k=${s.token}` }, body: JSON.stringify({ notes }) });
     assert.equal(r.status, 202);
     const inbox = path.join(s.root, "demo/audit/sample/feedback/inbox");
@@ -718,6 +782,7 @@ test("feedback: a note keeps a well-formed document block key; anything else is 
     assert.equal(item.notes.length, notes.length, "every note is kept");
     assert.deepEqual(item.notes.slice(0, good.length).map(n => n.key), good);
     for (const n of item.notes.slice(good.length)) assert.equal("key" in n, false, JSON.stringify(n));
+    assert.deepEqual(item.notes.map(n => n.state), notes.map(n => (["kept", "edited", "moved", "detached"].includes(n.state) ? n.state : undefined)), "state: one of four words, else dropped");
     assert.ok(good.every(k => k.length <= 300) && `doc:d/${"a/".repeat(150)}p1#0123abcd`.length > 300);
   } finally { s.stop(); }
 });
@@ -898,6 +963,20 @@ test("audit: feedback left in inbox or unfinished in processing over 30 minutes 
   const msgs = JSON.parse(r.out).failures.filter(f => f.check === "feedback").map(f => f.message).join("\n");
   assert.match(msgs, /a-old/); assert.match(msgs, /c-stuck/);
   assert.doesNotMatch(msgs, /b-new|d-done|e-aborted/);
+});
+
+test("audit: notes sent as detached in unfinished feedback are counted per document, as their state at Send, without failing", () => {
+  const root = tmp(), d = put(root, "o/p/s", fresh), fb = path.join(d, "feedback");
+  for (const sub of ["inbox", "processing", "done"]) fs.mkdirSync(path.join(fb, sub), { recursive: true });
+  const n = (state, key) => ({ id: "n", kind: "change", anchor: "A", quote: "", text: "t", key, state });
+  const item = (sub, id, notes) => fs.writeFileSync(path.join(fb, sub, `${id}.json`), JSON.stringify({ id, received_at: "2026-11-12T09:50:00", notes }));
+  item("inbox", "a", [n("detached", "doc:design/d-x/p#0123abcd"), n("detached", "doc:design/p#0123abce"), n("moved", "doc:design/p#0123abcf"), n("detached", "doc:other/p#0123abcd")]);
+  item("processing", "b", [n("detached", "doc:design/p#0123abcd")]);
+  item("processing", "c", [n("detached", "doc:design/p#0123abcd")]);
+  fs.writeFileSync(path.join(fb, "done", "c.json"), JSON.stringify({ id: "c", reply: "ok" }));
+  const r = audit(root, ["o/p/s"], { PATH: fakeRig(root, { rigs: [{ name: "prig", status: "running" }] }) });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(JSON.parse(r.out).notes, ["o/p/s: doc design: 3 notes detached in unfinished feedback (the state when sent)", "o/p/s: doc other: 1 note detached in unfinished feedback (the state when sent)"]);
 });
 
 test("audit: updated over 24h fails only while the owner's rig is running", () => {
