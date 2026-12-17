@@ -103,6 +103,7 @@ A plan, a design or a review that should read as a page, not a section card, is 
 - **Ideas.** The board keeps one ideas document, `ideas.md` (doc id `ideas`). An **Idea** note, or a chat message the operator calls an idea, is added by the owner seat, never by the page:
   - `board.cjs idea <board> --feedback <batch id> --note <note id>` takes the note's words from the stored batch (in `feedback/inbox` or `processing`). For a chat message, `--chat <chat id> --text "<his sentences>"`; the text must be found in that message as he wrote it, and without `--text` the whole message is used. `--text` is refused with `--feedback`.
   - It creates `ideas.md` and its `docs` entry on first use, appends the idea and renders. The bridge prompt names the command when a batch holds an idea note.
+  - `new` and `idea` write under a lock file in the board folder (`.board-write.lock`), reading `board.json` and `ideas.md` under it, so two runs at once each land. A live lock is waited on for 10 seconds; one older than 30 seconds is from a run that died and is taken over, with a message.
   - Each idea is one item, on one line (newlines and tabs become spaces), then three fields:
 
     ```markdown
