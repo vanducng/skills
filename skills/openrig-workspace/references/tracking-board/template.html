@@ -292,6 +292,8 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .doc .footnotes { display: grid; gap: var(--tb-sp-2); font-size: var(--tb-fs-sm); color: var(--tb-muted); }
   .docnote { padding: var(--tb-sp-3) var(--tb-sp-4); background: var(--tb-decide-soft); color: var(--tb-decide); border-color: var(--tb-decide); }
   .doccrumb a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tb-tap); font-weight: 600; }
+  body.annotating .doc [data-akey] { cursor: copy; } body.annotating .doc [data-akey]:hover { background: var(--tb-surface-2); }
+  .doc .noted:not(tr) { background: color-mix(in srgb, var(--tb-new) 8%, var(--tb-surface)); box-shadow: -4px 0 0 var(--tb-surface), -8px 0 0 var(--tb-new); }
   .doccrumb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   @media (max-width: 699px) {
     .sect table.stk, .sect table.stk tbody, .sect table.stk tr, .sect table.stk td { display: block; width: 100%; }
@@ -639,6 +641,32 @@ function md(src) {
   }
   return out.join("");
 }
+// Keys and labels for a document's blocks, in document order. items: {type, text} with type h (plus level and id), p,
+// li, row, code, quote or src, and {type: "section", id, text} for a section that is not a heading (the footnotes).
+// Key: doc:<doc id>/<h2 id>/<h3 id>/<type><n>#<hash>, n counting that type in its section, hash over the text, so a
+// note matches its block only while both hold; slice 4 swaps the ordinal for the hash by parsing this form.
+const BLOCK_WORDS = { p: "paragraph", li: "list item", row: "table row", code: "code block", quote: "quote", src: "source" };
+// FNV-1a (32-bit) over the UTF-16 code units of the text with whitespace collapsed.
+function textHash(s) {
+  const t = String(s ?? "").replace(/\s+/g, " ").trim();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0");
+}
+const keySeg = s => encodeURIComponent(String(s || "_")).replace(/[!'()*~]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+function blockKeys(docId, title, items) {
+  let path = [], counts = {};
+  return items.map(it => {
+    if (it.type === "section" || (it.type === "h" && (it.level === 2 || it.level === 3))) {
+      path = it.type === "h" && it.level === 3 && path.length && path[0].level === 2 ? [path[0], it] : [it]; counts = {};
+      if (it.type === "section") return null;
+    }
+    const n = counts[it.type] = (counts[it.type] || 0) + 1, own = path.includes(it);
+    const word = it.type === "h" ? "" : `${BLOCK_WORDS[it.type]} ${n}`;
+    const label = [title, ...path.map(h => String(h.text).trim()), ...(it.type === "h" && !own && it.level > 1 ? [String(it.text).trim()] : []), word].filter(Boolean).join(" › ");
+    return { key: `doc:${docId}/${path.map(h => `${keySeg(h.id)}/`).join("")}${it.type}${n}#${textHash(it.text)}`, label };
+  });
+}
 /* tb:helpers:end */
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -716,7 +744,34 @@ const allSlices = missions.flatMap(m => (m.slices || []).map(s => ({ ...s, missi
 const count = st => allSlices.filter(s => s.status === st).length;
 const openDec = decisions.filter(d => d.status !== "accepted"), accDec = decisions.filter(d => d.status === "accepted");
 const doneN = count("done"), total = allSlices.length;
-const store = `board-notes:${location.pathname}`;
+// One board, one batch: the index and its document pages keep their notes, the chat draft and the chat's unread mark
+// under the board directory, so Changes lists every page's notes and Send sends them together. A half-written note and
+// the reload state stay with their page.
+const dirOf = p => p.replace(/[^/]*\.html$/, "").replace(/\/?$/, "/");
+const boardDir = dirOf(location.pathname), store = `board-notes:${boardDir}`, pageStore = `board-notes:${location.pathname}`;
+const pageOf = p => p.slice(dirOf(p).length).replace(/^index\.html$/, ""), pageHere = pageOf(location.pathname);
+// Keys from when each page kept its own: fold them into the board's without losing a note. An old key is deleted only
+// once the board's key has been read back holding what it carried; on any failure it stays, and the next load retries.
+const readList = k => { try { const v = JSON.parse(ls.get(k) || "[]"); return Array.isArray(v) ? v : null; } catch { return null; } };
+(function foldPageKeys() {
+  let keys = []; try { keys = Object.keys(localStorage); } catch { return; }
+  const done = [];
+  for (const k of keys) {
+    const m = /^(board-notes|board-seen):(.*?)(:[a-z]+)?$/.exec(k);
+    if (!m || m[2] === boardDir || dirOf(m[2]) !== boardDir || m[3] === ":draft") continue;
+    const [, kind, from, suffix = ""] = m, to = `${kind}:${boardDir}${suffix}`, v = ls.get(k), cur = ls.get(to);
+    if (kind === "board-notes" && !suffix) {
+      const have = readList(to), add = readList(k);
+      if (!have || !add) continue;
+      const ids = new Set(have.map(n => n && n.id));
+      ls.set(to, JSON.stringify([...have, ...add.filter(n => n && !ids.has(n.id)).map(n => ({ page: pageOf(from), ...n }))]));
+      done.push([k, () => { const now = new Set((readList(to) || []).map(n => n && n.id)); return add.every(n => !n || now.has(n.id)); }]);
+    } else if (suffix === ":seen") { if (!cur || String(v) > cur) ls.set(to, v); done.push([k, () => String(ls.get(to) || "") >= String(v)]); }
+    else if (kind === "board-notes" || !pageOf(from)) { if (cur == null) ls.set(to, v); done.push([k, () => ls.get(to) != null]); }
+    else done.push([k, () => true]); // a document page's visit record: the index keeps its own
+  }
+  for (const [k, kept] of done) if (kept()) ls.del(k);
+})();
 const label = s => STATUSES[s] || String(s || "Unknown");
 const pill = s => `<span class="pill ${pillClass(s)}">${esc(label(s))}</span>`;
 const safeRun = (name, fn) => { try { return fn(); } catch (e) { return `<section class="card emptycard" role="alert"><b>${esc(name)} could not be drawn</b><p class="meta mono">${esc(e.message || e)}</p></section>`; } };
@@ -730,15 +785,15 @@ const mIds = new Map(missions.map(m => [m, idOf(`m-${m.id}`, used)]));
 const secIds = new Map(sections.map(s => [s, idOf(s.id, used)]));
 
 // ---- Visits: what changed since the last time this browser opened the board ----
-const seenKey = `board-seen:${location.pathname}`;
+const seenKey = `board-seen:${boardDir}`;
 const snap = snapshot(b), thisUpdated = String(b.updated ?? "");
 let seen = null; try { seen = JSON.parse(ls.get(seenKey) || "null"); } catch { seen = null; }
 const sameVisit = ss.get(`${seenKey}:visit`) === "1";
 let baseline = null, baselineAt = null;
 if (seen && seen.base && sameVisit) { baseline = seen.base; baselineAt = seen.baseAt; }
 else if (seen && seen.snap) { baseline = seen.snap; baselineAt = seen.at; }
-ss.set(`${seenKey}:visit`, "1");
-ls.set(seenKey, JSON.stringify({ snap, at: nowMs(), updated: thisUpdated, base: baseline, baseAt: baselineAt }));
+// Only the index records a visit: a document page carries none of the slices, decisions or log it compares.
+if (!doc) { ss.set(`${seenKey}:visit`, "1"); ls.set(seenKey, JSON.stringify({ snap, at: nowMs(), updated: thisUpdated, base: baseline, baseAt: baselineAt })); }
 const changes = diffBoard(baseline, snap);
 const changedSlice = new Set(changes.slices), changedDec = new Set(changes.decisions), changedLog = new Set(changes.log);
 const changedN = changes.slices.length + changes.decisions.length + changes.log.length;
@@ -847,7 +902,27 @@ function buildDoc() {
   page.insertAdjacentHTML("beforeend", `<div class="crumb doccrumb"><a href="./">${I.back}${esc(b.title || "Tracking board")}</a><span>Document</span>${b.updated ? `<span title="Updated ${esc(b.updated)}">Updated ${esc(rel || b.updated)}</span>` : ""}</div>
     <div class="toolbar" id="toolbar"><div class="search" role="search"><label class="sr" for="q">Search this document</label>${I.search}<input id="q" type="search" placeholder="Search this document" autocomplete="off" enterkeyhint="search"></div><p class="tcount" id="tcount" aria-live="polite"></p></div>
     ${doc.fallback ? `<p class="card docnote" role="note"><b>${esc(why)}</b>, so its Markdown source is shown as plain text.</p>` : ""}
-    <article class="card sect doc" id="doc" data-akey="doc:${esc(doc.id)}" data-label="${esc(doc.title)}">${body}</article>`);
+    <article class="card sect doc" id="doc">${body}</article>`);
+}
+// Every block of the document becomes a note target with its key and label (blockKeys).
+function keyDoc() {
+  if (!doc) return;
+  const els = [], items = [], add = (el, it) => { els.push(el); items.push(it); };
+  const ownText = li => [...li.childNodes].filter(n => !/^(UL|OL)$/.test(n.nodeName)).map(n => n.textContent).join("");
+  const walk = parent => {
+    for (const el of parent.children) {
+      const t = el.tagName, text = el.textContent;
+      if (/^H[1-6]$/.test(t)) { if (el.id) add(el, { type: "h", level: +t[1], id: el.id, text }); } // no id: the title the page adds
+      else if (t === "P") add(el, { type: "p", text });
+      else if (t === "PRE") add(el, { type: el.classList.contains("dgsrc") ? "src" : "code", text });
+      else if (t === "BLOCKQUOTE") add(el, { type: "quote", text });
+      else if (t === "UL" || t === "OL") for (const li of $$("li", el)) add(li, { type: "li", text: ownText(li) });
+      else if (el.classList.contains("tblwrap")) for (const tr of $$("tbody tr", el)) add(tr, { type: "row", text: tr.textContent });
+      else if (t === "SECTION") { items.push({ type: "section", id: el.id, text: "Footnotes" }); els.push(null); walk(el); }
+    }
+  };
+  walk($("#doc"));
+  blockKeys(doc.id, doc.title, items).forEach((k, i) => { if (k && els[i]) { els[i].dataset.akey = k.key; els[i].dataset.label = k.label; } });
 }
 const docNav = () => [["doc", doc.title], ...$$("#doc h2[id], #doc h3[id]").map(h => [h.id, h.textContent.trim(), null, h.tagName === "H3"])];
 
@@ -932,7 +1007,7 @@ page.addEventListener("toggle", e => {
 }, true);
 
 // ---- Draw the page (the handlers below attach to what this creates) ----
-for (const [name, fn] of [["The board", build], ["The navigation", buildNav], ["Tables", stackTables], ["Sections", foldSections], ["Lists", limitLists], ["Asks", clampNeeds]]) { try { fn(); } catch (e) { fail(`${name} could not be drawn.`, e); } }
+for (const [name, fn] of [["The board", build], ["The navigation", buildNav], ["Tables", stackTables], ["Blocks", keyDoc], ["Sections", foldSections], ["Lists", limitLists], ["Asks", clampNeeds]]) { try { fn(); } catch (e) { fail(`${name} could not be drawn.`, e); } }
 addEventListener("resize", clampNeeds); addEventListener("resize", () => { layoutPanel(); syncModal(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(clampNeeds);
 
 // ---- Menu ----
@@ -1060,11 +1135,15 @@ let authed = false, online = false, pending = null, draft = null, lastFocus = nu
 const sheet = $("#sheet"), scrim = $("#scrim"), composer = $("#composer"), annotBtn = $("#annot"), cmpText = $("#cmp-text");
 const chat = $("#chat"), chatBtn = $("#chatbtn"), chatText = $("#chat-text"), threadEl = $("#thread");
 let thread = [], chatFocus = null, chatCtx = null, refetchT = 0, pinned = true;
-const SEL = ".srow, .drow, .lrow, .mission > summary, .frow, .sect tr[data-akey], .sect[data-akey]";
+const SEL = ".srow, .drow, .lrow, .mission > summary, .frow, .sect tr[data-akey], .sect[data-akey], .doc [data-akey]";
 const byKey = k => $$("[data-akey]").find(x => x.dataset.akey === k);
 let targetEl = null, cmpFocus = null;
 const markTarget = el => { if (targetEl) targetEl.classList.remove("target"); targetEl = el || null; if (targetEl) targetEl.classList.add("target"); };
 const saveNotes = () => { ls.set(store, JSON.stringify(notes)); paintNotes(); };
+// A note made on another page of this board: its row names that page and links to it.
+const elsewhere = n => typeof n.page === "string" && n.page !== pageHere && /^(?:[\w.-]+\.html)?$/.test(n.page);
+// Another tab of this board changed the notes: show them, so a save here does not drop that tab's notes.
+addEventListener("storage", e => { if (e.key !== store) return; try { const v = JSON.parse(e.newValue || "[]"); if (Array.isArray(v)) { notes = v; paintNotes(); } } catch { /* keep ours */ } });
 const setStatus = (t, cls) => { const el = $("#fbstatus"); el.className = `status${cls ? ` ${cls}` : ""}`; $("span", el).textContent = t; if (cls === "err") el.setAttribute("role", "alert"); else el.setAttribute("role", "status"); };
 function marks() {
   $$(".noted").forEach(e => e.classList.remove("noted"));
@@ -1077,7 +1156,7 @@ function paintNotes() {
   const n = notes.length, bd = $("#annotbadge");
   bd.textContent = n; bd.classList.toggle("on", n > 0); annotBtn.setAttribute("aria-label", n ? `Annotate and changes, ${n} note${n === 1 ? "" : "s"}` : "Annotate and changes");
   $("#sheet-h").textContent = n ? `Changes · ${n}` : "Changes";
-  $("#notelist").innerHTML = notes.map((x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${esc(x.anchor)}</span><button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${x.quote ? `<blockquote>${esc(x.quote)}</blockquote>` : ""}<p>${esc(x.text)}</p></div>`).join("") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
+  $("#notelist").innerHTML = notes.map((x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</span><button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${x.quote ? `<blockquote>${esc(x.quote)}</blockquote>` : ""}<p>${esc(x.text)}</p></div>`).join("") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
   const send = $("#send"); send.textContent = n ? `Send feedback (${n})` : "Send feedback"; send.disabled = !n || !authed || !!pending;
   $("#annonotes").textContent = n ? `Notes (${n})` : "Notes";
   marks();
@@ -1087,7 +1166,7 @@ function paintNotes() {
 function setAnno(on) {
   document.body.classList.toggle("annotating", on);
   $$("#seg button").forEach(x => x.setAttribute("aria-pressed", String((x.dataset.v === "on") === on)));
-  $("#annotext").textContent = on ? "Annotate on. Tap a row to add a note." : "";
+  $("#annotext").textContent = on ? `Annotate on. Tap a ${doc ? "block" : "row"} to add a note.` : "";
 }
 const MODAL = () => !panelMode();
 function inertPage(on) { for (const el of [$(".bar"), $("#rail"), grip, $("#menu"), page]) { if (on) el.setAttribute("inert", ""); else el.removeAttribute("inert"); } }
@@ -1142,14 +1221,16 @@ function fit() {
   else if (r.top < top0 + bar) scrollBy({ top: r.top - top0 - bar, behavior: "instant" });
 }
 if (window.visualViewport) { visualViewport.addEventListener("resize", onViewport); visualViewport.addEventListener("scroll", onViewport); }
-function persistDraft() { if (draft) ls.set(`${store}:draft`, JSON.stringify({ ...draft, text: cmpText.value })); else ls.del(`${store}:draft`); }
+function persistDraft() { if (draft) ls.set(`${pageStore}:draft`, JSON.stringify({ ...draft, text: cmpText.value })); else ls.del(`${pageStore}:draft`); }
 function setKind(k) {
   draft.kind = k; $$("#cmp-kind button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.k === k)));
   $("#cmpsave").textContent = k === "chat" ? "To chat" : "Add note";
 }
 function openComposer(d, focus) {
   draft = { akey: d.akey, label: d.label, quote: d.quote || "", kind: d.kind || "change" };
-  $("#cmp-anchor").textContent = d.label; $("#cmp-h").dataset.anchor = String(d.label).split(" › ").pop(); const q = $("#cmp-quote"); q.hidden = !d.quote; q.textContent = d.quote || "";
+  // The header names the row; a document block also names its section, but not the document title.
+  const parts = String(d.label).split(" › "), n = parts.length;
+  $("#cmp-anchor").textContent = d.label; $("#cmp-h").dataset.anchor = parts.slice(/^doc:/.test(d.akey) ? Math.min(n - 1, Math.max(1, n - 2)) : n - 1).join(" › "); const q = $("#cmp-quote"); q.hidden = !d.quote; q.textContent = d.quote || "";
   cmpText.value = d.text || ""; setKind(draft.kind); $("#cmpsave").disabled = !cmpText.value.trim();
   if (sheet.classList.contains("on") && MODAL()) openSheet(false);
   if (!composer.classList.contains("on")) cmpFocus = document.activeElement;
@@ -1174,7 +1255,7 @@ composer.addEventListener("submit", e => {
   e.preventDefault(); const text = cmpText.value.trim(); if (!text || !draft) return;
   // Chat: the row goes along as context and the message waits in the chat composer for Send.
   if (draft.kind === "chat") { const ctx = { anchor: draft.label, quote: draft.quote }; closeComposer(); toChat(text, ctx); return; }
-  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text });
+  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board" });
   closeComposer(); saveNotes();
   if (panelMode()) openSheet(true);
 });
@@ -1189,10 +1270,12 @@ document.addEventListener("click", e => {
   if (String(getSelection() || "").trim()) return;
   e.preventDefault(); e.stopPropagation(); annotate(el);
 }, true);
-// Long-press on a touch screen starts a note without turning Annotate on.
+// Long-press on a touch screen starts a note without turning Annotate on. A table that scrolls sideways keeps its swipe;
+// a document table, stacked on a phone, takes the long press.
+const swipes = el => { const w = el.closest(".tblwrap"); return !!w && !(w.closest(".doc") && w.querySelector("table.stk") && matchMedia("(max-width: 699px)").matches); };
 let suppress = null, lp = null;
 page.addEventListener("pointerdown", e => {
-  if (e.pointerType === "mouse" || e.target.closest("input, textarea, a, .tblwrap")) return;
+  if (e.pointerType === "mouse" || e.target.closest("input, textarea, a") || swipes(e.target)) return;
   const el = annotatable(e.target); if (!el) return;
   const x = e.clientX, y = e.clientY; clearTimeout(lp);
   lp = setTimeout(() => {
@@ -1299,7 +1382,7 @@ function chatAuth() {
   chatBtn.hidden = !authed; $('#cmp-kind [data-k="chat"]').hidden = !authed;
   if (!authed) { thread = []; if (chat.classList.contains("on")) openChat(false); return; }
   loadThread();
-  if (ss.get(`${store}:chat`)) { ss.del(`${store}:chat`); openChat(true, true); }
+  if (ss.get(`${pageStore}:chat`)) { ss.del(`${pageStore}:chat`); openChat(true, true); }
 }
 const setChatStatus = (t, cls) => { const el = $("#chatstatus"); el.hidden = !t; el.className = `status${cls ? ` ${cls}` : ""}`; $("span", el).textContent = t || ""; el.setAttribute("role", cls === "err" ? "alert" : "status"); };
 // The textarea grows with its text up to about 6 lines, then scrolls. It is measured on an off-screen copy, so the
@@ -1371,12 +1454,15 @@ function restoreChat() {
 $("#send").addEventListener("click", async () => {
   const send = $("#send"); send.disabled = true; setStatus("Sending…");
   try {
-    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: notes.map(({ id, kind, anchor, quote, text }) => ({ id, kind, anchor, quote, text })) }) });
+    const batch = notes.slice();
+    const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: batch.map(({ id, kind, anchor, akey, quote, text }) => ({ id, kind, anchor, quote, text, ...(/^doc:/.test(akey || "") && { key: akey }) })) }) });
     const body = await r.text();
     if (r.status !== 202) { setStatus(`Not sent (${r.status}): ${body}. Your notes are kept; try again.`, "err"); send.disabled = false; return; }
     pending = JSON.parse(body).id; const now = new Date().toISOString();
-    thread.push({ id: pending, kind: "notes", notes: notes.map(({ kind, anchor, quote, text }) => ({ kind, anchor, quote, text })), at: now, state: "queued", state_at: now }); paintThread(true);
-    notes = []; saveNotes(); setStatus("Sent. The human seat's reply shows in the chat.", "ok");
+    thread.push({ id: pending, kind: "notes", notes: batch.map(({ kind, anchor, quote, text }) => ({ kind, anchor, quote, text })), at: now, state: "queued", state_at: now }); paintThread(true);
+    // Only what was sent leaves the list: a note another tab saved meanwhile stays for the next Send.
+    const sentIds = new Set(batch.map(x => x.id));
+    notes = (readList(store) || notes).filter(x => !(x && sentIds.has(x.id))); saveNotes(); setStatus("Sent. The human seat's reply shows in the chat.", "ok");
   } catch (err) { setStatus(`Not sent: ${err.message}. Your notes are kept; try again.`, "err"); send.disabled = false; }
 });
 const stateText = { queued: "Queued for the human seat…", delivered: "Delivered to the human seat…", working: "The seat is working on it…", done: "Done. The reply is in the chat.", aborted: "The run was stopped." };
@@ -1395,8 +1481,8 @@ if ("EventSource" in window && location.protocol.startsWith("http")) {
     if (pending && d.id === pending) { pending = null; paintNotes(); if (!composer.classList.contains("on")) openChat(true); }
   });
   es.addEventListener("reload", () => {
-    ss.set(`${store}:y`, String(scrollY)); ss.set(`${store}:chat`, chat.classList.contains("on") ? "1" : ""); persistChat();
-    ss.set(`${store}:open`, sheet.classList.contains("on") ? "1" : ""); ss.set(`${store}:focus`, composer.classList.contains("on") ? "1" : ""); persistDraft(); location.reload();
+    ss.set(`${pageStore}:y`, String(scrollY)); ss.set(`${pageStore}:chat`, chat.classList.contains("on") ? "1" : ""); persistChat();
+    ss.set(`${pageStore}:open`, sheet.classList.contains("on") ? "1" : ""); ss.set(`${pageStore}:focus`, composer.classList.contains("on") ? "1" : ""); persistDraft(); location.reload();
   });
   es.onerror = () => { if (!online) setStatus("Feedback server offline: notes stay in this browser.", "err"); };
 } else setStatus("Feedback needs the board server: notes stay in this browser.");
@@ -1422,13 +1508,16 @@ addEventListener("afterprint", () => { if (themeBefore) root.setAttribute("data-
 // ---- Start ----
 document.title = doc ? `${doc.title} · ${b.title || "Tracking board"}` : `${b.title || "Tracking board"} · Tracking board`;
 $("#bartitle").textContent = doc ? doc.title : b.title || "Tracking board";
-if (doc) { $(".skip").href = "#doc"; $(".skip").textContent = "Skip to the document"; }
+if (doc) {
+  $(".skip").href = "#doc"; $(".skip").textContent = "Skip to the document";
+  $("#sheet .hint").textContent = "With Annotate on, click or tap a heading, paragraph, list item, table row, code block or quote to add a note, or select text in it first to quote it. On a touch screen, pressing and holding a block does the same.";
+}
 apply(); paintNotes();
-const y = ss.get(`${store}:y`); if (y) { ss.del(`${store}:y`); setTimeout(() => scrollTo({ top: +y, behavior: "instant" }), 200); }
+const y = ss.get(`${pageStore}:y`); if (y) { ss.del(`${pageStore}:y`); setTimeout(() => scrollTo({ top: +y, behavior: "instant" }), 200); }
 restoreChat();
-if (ss.get(`${store}:open`)) { ss.del(`${store}:open`); openSheet(true); }
-let savedDraft = null; try { savedDraft = JSON.parse(ls.get(`${store}:draft`) || "null"); } catch { savedDraft = null; }
-if (savedDraft && savedDraft.akey) { const refocus = ss.get(`${store}:focus`) === "1"; ss.del(`${store}:focus`); openComposer(savedDraft, refocus); }
+if (ss.get(`${pageStore}:open`)) { ss.del(`${pageStore}:open`); openSheet(true); }
+let savedDraft = null; try { savedDraft = JSON.parse(ls.get(`${pageStore}:draft`) || "null"); } catch { savedDraft = null; }
+if (savedDraft && savedDraft.akey) { const refocus = ss.get(`${pageStore}:focus`) === "1"; ss.del(`${pageStore}:focus`); openComposer(savedDraft, refocus); }
 if (query.get("annotate")) setAnno(true);
 if (panelMode() && notes.length && !sheet.classList.contains("on")) openSheet(true, true);
 if (location.hash) setTimeout(() => openHash(true), 0);

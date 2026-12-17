@@ -388,7 +388,7 @@ test("render draws a statechart in the role palette: no inline colors reach pele
 // ---- the page's pure helpers --------------------------------------------------------------------------------------
 
 const helperSrc = /\/\* tb:helpers:start[^\n]*\n([\s\S]*?)\/\* tb:helpers:end \*\//.exec(templateText)[1];
-const H = new Function(`${helperSrc}\nreturn { esc, md, safeHref, parseWhen, relTime, prLabel, signoffHtml, pillClass, sliceSig, decSig, diffBoard, snapshot, idOf, orderMissions, STATUSES };`)();
+const H = new Function(`${helperSrc}\nreturn { esc, md, safeHref, parseWhen, relTime, prLabel, signoffHtml, pillClass, sliceSig, decSig, diffBoard, snapshot, idOf, orderMissions, STATUSES, blockKeys, textHash };`)();
 
 test("esc escapes the five HTML characters", () => {
   assert.equal(H.esc(`<a href="x" onclick='y'>&</a>`), "&lt;a href=&quot;x&quot; onclick=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
@@ -479,6 +479,47 @@ test("mission anchors are keyed on the mission id and the old #mission-N form is
   assert.match(templateText, /idOf\(`m-\$\{m\.id\}`, used\)/);
   assert.match(templateText, /\^mission-\(\\d\+\)\$/);
   assert.doesNotMatch(templateText, /id="mission-\$\{i\}"/);
+});
+
+// The blocks of a small document, in page order, as keyDoc() hands them to blockKeys.
+const DOC_ITEMS = [
+  { type: "h", level: 1, id: "d-t", text: "T" }, { type: "p", text: "Intro" },
+  { type: "h", level: 2, id: "d-options", text: "Options" }, { type: "p", text: "A" }, { type: "row", text: "1 2" }, { type: "row", text: "3 4" },
+  { type: "h", level: 3, id: "d-why", text: "Why" }, { type: "p", text: "B" }, { type: "p", text: "C" },
+  { type: "h", level: 2, id: "d-café-ok", text: " Café ok " }, { type: "h", level: 4, id: "d-deep", text: "Deep" }, { type: "code", text: "x = 1" }, { type: "quote", text: "Q" },
+  { type: "section", id: "d-footnotes", text: "Footnotes" }, { type: "li", text: "Note." },
+];
+
+test("document blocks: the key holds the doc id, heading path, type, ordinal in its section and a text hash", () => {
+  const out = H.blockKeys("notes", "T", DOC_ITEMS), h = t => H.textHash(t);
+  assert.deepEqual(out.map(o => o && o.key), [
+    `doc:notes/h1#${h("T")}`, `doc:notes/p1#${h("Intro")}`,
+    `doc:notes/d-options/h1#${h("Options")}`, `doc:notes/d-options/p1#${h("A")}`, `doc:notes/d-options/row1#${h("1 2")}`, `doc:notes/d-options/row2#${h("3 4")}`,
+    `doc:notes/d-options/d-why/h1#${h("Why")}`, `doc:notes/d-options/d-why/p1#${h("B")}`, `doc:notes/d-options/d-why/p2#${h("C")}`,
+    `doc:notes/d-caf%C3%A9-ok/h1#${h("Café ok")}`, `doc:notes/d-caf%C3%A9-ok/h2#${h("Deep")}`, `doc:notes/d-caf%C3%A9-ok/code1#${h("x = 1")}`, `doc:notes/d-caf%C3%A9-ok/quote1#${h("Q")}`,
+    null, `doc:notes/d-footnotes/li1#${h("Note.")}`,
+  ]);
+  assert.deepEqual(out.map(o => o && o.label), [
+    "T", "T › paragraph 1", "T › Options", "T › Options › paragraph 1", "T › Options › table row 1", "T › Options › table row 2",
+    "T › Options › Why", "T › Options › Why › paragraph 1", "T › Options › Why › paragraph 2",
+    "T › Café ok", "T › Café ok › Deep", "T › Café ok › code block 1", "T › Café ok › quote 1", null, "T › Footnotes › list item 1",
+  ]);
+  assert.equal(H.blockKeys("n", "T", [{ type: "h", level: 3, id: "d-x", text: "X" }, { type: "p", text: "y" }])[1].key, `doc:n/d-x/p1#${h("y")}`, "an h3 with no h2 above starts its own path");
+  assert.equal(H.blockKeys("n", "T", [{ type: "src", text: "# T" }])[0].key, `doc:n/src1#${h("# T")}`, "a page without pandoc is one block");
+});
+
+test("document blocks: the hash ignores whitespace, follows the text, and an edit changes the key", () => {
+  assert.match(H.textHash("x"), /^[0-9a-f]{8}$/);
+  assert.equal(H.textHash(""), "811c9dc5", "FNV-1a offset basis");
+  assert.equal(H.textHash("a"), "e40c292c", "FNV-1a of 'a'");
+  assert.equal(H.textHash("  a \n\t b "), H.textHash("a b"));
+  const before = H.blockKeys("n", "T", DOC_ITEMS), edited = structuredClone(DOC_ITEMS);
+  edited[4].text = "1 2 (edited)";
+  const after = H.blockKeys("n", "T", edited);
+  assert.notEqual(after[4].key, before[4].key, "an edited row gets a new key, so its note attaches to nothing");
+  assert.deepEqual(after.filter((_, i) => i !== 4), before.filter((_, i) => i !== 4), "every other key stays");
+  const inserted = H.blockKeys("n", "T", [...DOC_ITEMS.slice(0, 3), { type: "p", text: "New" }, ...DOC_ITEMS.slice(3)]);
+  assert.ok(!inserted.some(o => o && o.key === before[3].key), "known limit until slice 4: a block shifted by an insert above loses its key, and no other block takes it");
 });
 
 test("idOf makes unique DOM ids from any text", () => {
@@ -662,6 +703,24 @@ test("sign-in: a same-origin browser on this machine is signed in; cross-site, p
 });
 
 // ---- board chat: POST /chat and GET /thread --------------------------------------------------------------------
+
+test("feedback: a note keeps a well-formed document block key; anything else is dropped and the note kept", async () => {
+  const s = await server();
+  try {
+    const good = H.blockKeys("design-notes", "T", DOC_ITEMS).filter(Boolean).map(o => o.key);
+    const bad = [`doc:design-notes/d-options/row1#${"0".repeat(7)}`, "doc:Design/p1#0123abcd", "doc:d/p0#0123abcd", "doc:d/x1#0123abcd", "s:M1/M1.1",
+      "doc:d/<script>/p1#0123abcd", `doc:d/${"a/".repeat(150)}p1#0123abcd`, "doc:d/p1#0123abcd\n", 42, { key: "doc:d/p1#0123abcd" }];
+    const notes = [...good, ...bad].map((key, i) => ({ id: `n${i}`, kind: "change", anchor: `A${i}`, text: "t", key }));
+    const r = await fetch(`${s.base}/feedback`, { method: "POST", headers: { "content-type": "application/json", cookie: `board_k=${s.token}` }, body: JSON.stringify({ notes }) });
+    assert.equal(r.status, 202);
+    const inbox = path.join(s.root, "demo/audit/sample/feedback/inbox");
+    const [item] = fs.readdirSync(inbox).map(f => JSON.parse(fs.readFileSync(path.join(inbox, f), "utf8")));
+    assert.equal(item.notes.length, notes.length, "every note is kept");
+    assert.deepEqual(item.notes.slice(0, good.length).map(n => n.key), good);
+    for (const n of item.notes.slice(good.length)) assert.equal("key" in n, false, JSON.stringify(n));
+    assert.ok(good.every(k => k.length <= 300) && `doc:d/${"a/".repeat(150)}p1#0123abcd`.length > 300);
+  } finally { s.stop(); }
+});
 
 const chatOf = (s, headers, body) => fetch(`${s.base}/chat`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 const threadOf = (s, headers, q = "") => fetch(`${s.base}/thread${q}`, { headers });
