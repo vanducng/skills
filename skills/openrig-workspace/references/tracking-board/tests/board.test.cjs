@@ -421,7 +421,7 @@ test("render draws a statechart in the role palette: no inline colors reach pele
 // ---- the page's pure helpers --------------------------------------------------------------------------------------
 
 const helperSrc = /\/\* tb:helpers:start[^\n]*\n([\s\S]*?)\/\* tb:helpers:end \*\//.exec(templateText)[1];
-const H = new Function(`${helperSrc}\nreturn { esc, md, safeHref, parseWhen, relTime, prLabel, signoffHtml, pillClass, sliceSig, decSig, diffBoard, snapshot, idOf, orderMissions, STATUSES, blockKeys, textHash, noteAnchor, reanchor, migrateKey };`)();
+const H = new Function(`${helperSrc}\nreturn { esc, md, safeHref, parseWhen, relTime, prLabel, signoffHtml, pillClass, sliceSig, decSig, diffBoard, snapshot, idOf, orderMissions, STATUSES, blockKeys, textHash, noteAnchor, reanchor, migrateKey, textKeys, reindexNote };`)();
 
 test("esc escapes the five HTML characters", () => {
   assert.equal(H.esc(`<a href="x" onclick='y'>&</a>`), "&lt;a href=&quot;x&quot; onclick=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
@@ -483,8 +483,8 @@ test("status pills: known statuses keep their class, unknown ones are shown as p
 
 test("changed-since: new or different slices and decisions and new log rows are found", () => {
   const before = H.snapshot(fixture);
-  assert.deepEqual(H.diffBoard(before, H.snapshot(fixture)), { slices: [], decisions: [], log: [] });
-  assert.deepEqual(H.diffBoard(null, H.snapshot(fixture)), { slices: [], decisions: [], log: [] }, "first visit marks nothing");
+  assert.deepEqual(H.diffBoard(before, H.snapshot(fixture)), { slices: [], decisions: [], log: [], facts: [] });
+  assert.deepEqual(H.diffBoard(null, H.snapshot(fixture)), { slices: [], decisions: [], log: [], facts: [] }, "first visit marks nothing");
   const next = JSON.parse(JSON.stringify(fixture));
   next.missions[1].slices[2].progress = 80;
   next.missions[1].slices.push({ id: "M1.9", name: "New", owner: "x", status: "planned", progress: 0, note: "" });
@@ -494,6 +494,47 @@ test("changed-since: new or different slices and decisions and new log rows are 
   assert.deepEqual(diff.slices.sort(), ["M1.3", "M1.9"]);
   assert.deepEqual(diff.decisions, ["Q1"]);
   assert.equal(diff.log.length, 1);
+  next.facts.unshift(["A new fact", "src"]); next.facts[1] = [`${next.facts[1][0]}, edited`, next.facts[1][1]];
+  assert.deepEqual(H.diffBoard(before, H.snapshot(next)).facts, ["A new fact", `${fixture.facts[0][0]}, edited`], "a new or edited fact is changed");
+  const old = { ...before }; delete old.facts;
+  assert.deepEqual(H.diffBoard(old, H.snapshot(next)).facts, [], "a snapshot from before facts were kept marks no fact");
+});
+
+test("index keys: a log row or fact is keyed by its text, so a row added on top moves no key; twins get .2, .3", () => {
+  const keys = H.textKeys("l", ["a|x", "b|y", "a|x", "a|x"]);
+  assert.match(keys[0], /^l:[0-9a-f]{8}$/);
+  assert.deepEqual(keys.slice(2), [`${keys[0]}.2`, `${keys[0]}.3`]);
+  assert.notEqual(keys[0], keys[1]);
+  assert.deepEqual(H.textKeys("l", ["new|z", "a|x", "b|y"]).slice(1), keys.slice(0, 2), "adding a row on top keeps the others' keys");
+  assert.equal(H.textKeys("f", ["a|x"])[0].replace(/^f/, "l"), keys[0], "facts hash the same way under f:");
+});
+
+test("index keys: old position notes move to the one row that fits; edited or removed rows detach and come back", () => {
+  const row = (k, label, text) => ({ key: k, label, text });
+  const rows = { l: [row("l:aaaaaaaa", "Done log › 2026-11-09 09:00", "2026-11-09 09:00 New on top e"), row("l:bbbbbbbb", "Done log › 2026-11-08 09:58", "2026-11-08 09:58 Merged the filters e")],
+    f: [row("f:cccccccc", "Facts › Intake volume", "Intake volume 41/s src"), row("f:dddddddd", "Facts › Intake volume", "Intake volume 190 peak src")] };
+  const n = (akey, anchor, quote = "", extra = {}) => ({ id: "n", kind: "change", akey, anchor, quote, text: "t", ...extra });
+  assert.equal(H.reindexNote(n("l:0", "Done log › 2026-11-08 09:58"), rows).akey, "l:bbbbbbbb", "old l:0 follows its row's label, not its position");
+  assert.equal(H.reindexNote(n("l:0", "Done log › 2026-11-08 09:58"), rows).state, undefined);
+  assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume", "190 peak"), rows).akey, "f:dddddddd", "the quote picks between two rows with one label");
+  assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume"), rows).state, "detached", "two rows fit: detached, never guessed");
+  assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume"), rows).akey, "f:1");
+  assert.equal(H.reindexNote(n("l:4", "Done log › 2026-01-01 00:00"), rows).state, "detached", "no row fits");
+  const gone = H.reindexNote(n("l:4", "Done log › 2026-11-08 09:58", "", { state: "detached" }), rows);
+  assert.equal(gone.akey, "l:4", "an old note detached once stays detached");
+  assert.equal(H.reindexNote(n("l:eeeeeeee", "Done log › x"), rows).state, "detached", "a text key no row has: detached");
+  const back = H.reindexNote(n("l:bbbbbbbb", "Done log › 2026-11-08 09:58", "", { state: "detached" }), rows);
+  assert.equal(back.state, undefined, "the row's text is back: kept again");
+  assert.equal(back.akey, "l:bbbbbbbb");
+  const twin = { l: [row("l:12345678", "Done log › a", "a"), row("l:12345678.2", "Done log › a", "a")] };
+  assert.equal(H.reindexNote(n("l:12345678", "Done log › b"), twin).akey, "l:12345678", "an all-digit hash is a text key, not a position");
+  assert.equal(H.reindexNote(n("l:12345678", "Done log › b"), twin).state, undefined);
+  assert.equal(H.reindexNote(n("l:12345678.2", "Done log › a"), twin).akey, "l:12345678.2");
+  assert.equal(H.reindexNote(n("l:12345678.2", "Done log › a"), twin).state, undefined);
+  for (const other of ["doc:x/p#0123abcd", "s:M1.1", "", undefined]) {
+    const k = n(other, "A", "", { state: "edited" });
+    assert.equal(H.reindexNote(k, rows), k, `${other} is left as it is`);
+  }
 });
 
 test("orderMissions lists open missions first and finished ones after, keeping board order in each group", () => {
@@ -1077,18 +1118,19 @@ test("audit: feedback left in inbox or unfinished in processing over 30 minutes 
   assert.doesNotMatch(msgs, /b-new|d-done|e-aborted/);
 });
 
-test("audit: notes sent as detached in unfinished feedback are counted per document, as their state at Send, without failing", () => {
+test("audit: notes sent as detached in unfinished feedback are counted per document and for the index, as their state at Send, without failing", () => {
   const root = tmp(), d = put(root, "o/p/s", fresh), fb = path.join(d, "feedback");
   for (const sub of ["inbox", "processing", "done"]) fs.mkdirSync(path.join(fb, sub), { recursive: true });
   const n = (state, key) => ({ id: "n", kind: "change", anchor: "A", quote: "", text: "t", key, state });
   const item = (sub, id, notes) => fs.writeFileSync(path.join(fb, sub, `${id}.json`), JSON.stringify({ id, received_at: "2026-11-12T09:50:00", notes }));
   item("inbox", "a", [n("detached", "doc:design/d-x/p#0123abcd"), n("detached", "doc:design/p#0123abce"), n("moved", "doc:design/p#0123abcf"), n("detached", "doc:other/p#0123abcd")]);
-  item("processing", "b", [n("detached", "doc:design/p#0123abcd")]);
-  item("processing", "c", [n("detached", "doc:design/p#0123abcd")]);
+  item("processing", "b", [n("detached", "doc:design/p#0123abcd"), n("detached")]);
+  item("processing", "c", [n("detached", "doc:design/p#0123abcd"), n("detached"), n("kept")]);
   fs.writeFileSync(path.join(fb, "done", "c.json"), JSON.stringify({ id: "c", reply: "ok" }));
   const r = audit(root, ["o/p/s"], { PATH: fakeRig(root, { rigs: [{ name: "prig", status: "running" }] }) });
   assert.equal(r.code, 0, r.err);
-  assert.deepEqual(JSON.parse(r.out).notes, ["o/p/s: doc design: 3 notes detached in unfinished feedback (the state when sent)", "o/p/s: doc other: 1 note detached in unfinished feedback (the state when sent)"]);
+  assert.deepEqual(JSON.parse(r.out).notes, ["o/p/s: doc design: 3 notes detached in unfinished feedback (the state when sent)", "o/p/s: doc other: 1 note detached in unfinished feedback (the state when sent)",
+    "o/p/s: index: 1 note detached in unfinished feedback (the state when sent)"], "a detached note with no document key is an index note; done batches are not counted");
 });
 
 test("audit: updated over 24h fails only while the owner's rig is running", () => {

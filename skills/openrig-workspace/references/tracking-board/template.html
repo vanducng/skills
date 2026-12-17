@@ -288,6 +288,10 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .doc p, .doc li { overflow-wrap: anywhere; }
   .doc blockquote { padding-left: var(--tb-sp-3); border-left: 3px solid var(--tb-line-strong); color: var(--tb-muted); }
   .doc ul.task-list { list-style: none; padding-left: 0; }
+  /* A block new or changed since the last visit: a dot in the left gutter, so the block's text stays as it is. */
+  .doc [data-changed] { position: relative; } .doc tr[data-changed] > :first-child { position: relative; }
+  .doc [data-changed]:not(tr)::before, .doc tr[data-changed] > :first-child::before { content: ""; position: absolute; left: -14px; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--tb-new); }
+  .doccrumb .changed { min-height: 32px; } .doccrumb .changed:disabled { cursor: default; }
   /* Question cards: markdown.lua writes them, the page makes the open ones answerable. */
   .doc .qcard { margin: var(--tb-sp-4) 0; padding: var(--tb-sp-4); display: grid; gap: var(--tb-sp-3); border: 1px solid var(--tb-line-strong); border-left: 4px solid var(--tb-decide); border-radius: var(--tb-r-md); background: var(--tb-surface); }
   .doc .qcard.settled { border-left-color: var(--tb-ok); }
@@ -599,14 +603,17 @@ const STATUSES = { done: "Done", doing: "In progress", planned: "Planned", block
 const pillClass = s => (s in STATUSES ? s : "planned");
 const sliceSig = s => [s.name, s.owner, s.status, s.progress, s.note, s.pr, JSON.stringify(s.signoff || [])].map(v => String(v ?? "")).join("|");
 const decSig = d => [d.q, d.rec, d.status, d.why, d.evidence, d.decided].map(v => String(v ?? "")).join("|");
-// What changed since the baseline a visit started from: ids of slices and decisions that are new or different, and new log rows.
+// What changed since the baseline a visit started from: ids of slices and decisions that are new or different, new log rows
+// and new or edited facts.
 function diffBoard(base, now) {
-  const out = { slices: [], decisions: [], log: [] };
+  const out = { slices: [], decisions: [], log: [], facts: [] };
   if (!base) return out;
   for (const [k, v] of Object.entries(now.slices)) if (base.slices[k] !== v) out.slices.push(k);
   for (const [k, v] of Object.entries(now.decisions)) if (base.decisions[k] !== v) out.decisions.push(k);
   const had = new Set(base.log);
   for (const k of now.log) if (!had.has(k)) out.log.push(k);
+  // A snapshot saved before facts were kept has none: no fact is new against it.
+  if (Array.isArray(base.facts)) { const known = new Set(base.facts); for (const f of now.facts || []) if (!known.has(f)) out.facts.push(f); }
   return out;
 }
 function snapshot(b) {
@@ -614,6 +621,7 @@ function snapshot(b) {
   for (const m of b.missions || []) for (const s of m.slices || []) o.slices[s.id] = sliceSig(s);
   for (const d of b.decisions || []) o.decisions[d.id] = decSig(d);
   for (const r of b.log || []) o.log.push(`${r[0]}|${r[1]}`);
+  o.facts = (b.facts || []).map(f => String(Array.isArray(f) ? f[0] : f));
   return o;
 }
 // Open missions first, finished ones after, each group in board order.
@@ -774,6 +782,26 @@ function reanchor(note, blocks) {
   if (between.length === 1) return hit(between[0], "edited");
   return detached;
 }
+// ---- Index rows keyed by their text (done-log rows and facts), so a row added above moves no note ----
+// <prefix>:<hash>, with .2, .3 for a repeated text, as document twins.
+function textKeys(prefix, texts) {
+  const seen = {};
+  return texts.map(s => { const base = `${prefix}:${textHash(s)}`, n = seen[base] = (seen[base] || 0) + 1; return n > 1 ? `${base}.${n}` : base; });
+}
+// A note on a log row or a fact, against rows {l: [{key, label, text}], f: [...]}. An old position key (l:3, from before
+// text keys) moves to the one row its label, and its quote if any, fit; otherwise it is detached for good. A text key
+// is detached while no row has it and kept again when one does. Any other note is returned as it is.
+function reindexNote(n, rows) {
+  const m = /^([lf]):(.+)$/.exec(String(n.akey || ""));
+  if (!m) return n;
+  const list = rows[m[1]] || [], { state, ...rest } = n;
+  if (!/^[0-9a-f]{8}(\.\d+)?$/.test(m[2])) { // a position key from before text keys
+    if (state === "detached") return n;
+    const q = norm(n.quote), fits = list.filter(r => r.label === n.anchor && (!q || norm(r.text).includes(q)));
+    return fits.length === 1 ? { ...rest, akey: fits[0].key } : { ...n, state: "detached" };
+  }
+  return list.some(r => r.key === n.akey) ? rest : { ...n, state: "detached" };
+}
 /* tb:helpers:end */
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -905,7 +933,8 @@ else if (seen && seen.snap) { baseline = seen.snap; baselineAt = seen.at; }
 if (!doc) { ss.set(`${seenKey}:visit`, "1"); ls.set(seenKey, JSON.stringify({ snap, at: nowMs(), updated: thisUpdated, base: baseline, baseAt: baselineAt })); }
 const changes = diffBoard(baseline, snap);
 const changedSlice = new Set(changes.slices), changedDec = new Set(changes.decisions), changedLog = new Set(changes.log);
-const changedN = changes.slices.length + changes.decisions.length + changes.log.length;
+const changedFact = new Set(changes.facts);
+const changedN = changes.slices.length + changes.decisions.length + changes.log.length + changes.facts.length;
 
 // ---- Markup ----
 const sliceIds = new Map();
@@ -954,14 +983,16 @@ function missionHtml(m, i) {
     ${sl.length ? `<ul class="slices">${sl.map(s => sliceRow(m, s)).join("")}</ul>` : '<p class="goal">No slices yet.</p>'}
     <p class="goal empty" hidden>No slices match the filter.</p></details>`;
 }
+const rowOf = r => (Array.isArray(r) ? r : [r && r.when, r && r.what, r && r.evidence]);
+const logKeys = textKeys("l", logRows.map(r => `${rowOf(r)[0]}|${rowOf(r)[1]}`)), factKeys = textKeys("f", facts.map(f => String(f[0])));
 function logHtml() {
   return logRows.map((r, i) => {
-    const [when, what, ev] = Array.isArray(r) ? r : [r && r.when, r && r.what, r && r.evidence], key = `${when}|${what}`, ch = changedLog.has(key);
+    const [when, what, ev] = rowOf(r), key = `${when}|${what}`, ch = changedLog.has(key);
     const href = safeHref(ev), isUrl = /^https?:/i.test(href);
-    return `<li class="lrow" data-text="${esc(`${when} ${what} ${ev}`.toLowerCase())}" data-akey="l:${i}" data-label="${esc(`Done log › ${when}`)}"${ch ? ' data-changed="1"' : ""}><time>${ch ? DOT + " " : ""}${esc(when)}</time><div><p>${esc(what)}</p>${ev ? `<p class="meta">${isUrl ? `<a href="${esc(href)}" rel="noopener">${esc(String(ev).replace(/^https?:\/\//, "").replace(/^[^/]+\/[^/]+\/[^/]+\//, ""))}</a>` : esc(ev)}</p>` : ""}</div></li>`;
+    return `<li class="lrow" data-text="${esc(`${when} ${what} ${ev}`.toLowerCase())}" data-akey="${esc(logKeys[i])}" data-label="${esc(`Done log › ${when}`)}"${ch ? ' data-changed="1"' : ""}><time>${ch ? DOT + " " : ""}${esc(when)}</time><div><p>${esc(what)}</p>${ev ? `<p class="meta">${isUrl ? `<a href="${esc(href)}" rel="noopener">${esc(String(ev).replace(/^https?:\/\//, "").replace(/^[^/]+\/[^/]+\/[^/]+\//, ""))}</a>` : esc(ev)}</p>` : ""}</div></li>`;
   }).join("");
 }
-function factsHtml() { return facts.map(([f, s], i) => `<li class="frow" data-text="${esc(`${f} ${s}`.toLowerCase())}" data-akey="f:${i}" data-label="Facts › ${esc(String(f).slice(0, 40))}"><p>${esc(f)}</p><p class="meta">${esc(s)}</p></li>`).join(""); }
+function factsHtml() { return facts.map(([f, s], i) => `<li class="frow" data-text="${esc(`${f} ${s}`.toLowerCase())}" data-akey="${esc(factKeys[i])}" data-label="Facts › ${esc(String(f).slice(0, 40))}"${changedFact.has(String(f)) ? ' data-changed="1"' : ""}><p>${changedFact.has(String(f)) ? DOT + " " : ""}${esc(f)}</p><p class="meta">${esc(s)}</p></li>`).join(""); }
 function linksHtml() {
   return links.map(([t, u]) => { const h = safeHref(u); return h ? `<li><a class="linkrow" href="${esc(h)}"${/^https?:/i.test(h) ? ' rel="noopener"' : ""}><span class="lt">${esc(t)}</span><span class="lu">${esc(String(u).replace(/^https?:\/\//, ""))}</span>${I.ext}</a></li>` : `<li><div class="linkrow"><span class="lt">${esc(t)}</span><span class="lu">${esc(u)}</span></div></li>`; }).join("");
 }
@@ -1089,6 +1120,35 @@ function paintCards() {
     $(".qstat", el).textContent = a ? "Not sent yet: it goes with Send feedback in Changes." : sent[key] ? `Sent: ${sent[key].text}. Waiting for the seat.` : "";
   }
 }
+// ---- Document visits: the blocks that are new or changed since this browser last opened the document ----
+// Per document, the block keys of the last visit (a key holds the block's text, so a new key is a new or edited block).
+// Reloads within one visit keep its dots, as the index does; the first visit has none. At most DOC_SEEN_MAX keys are
+// kept per document, and documents the board no longer lists are dropped.
+const DOC_SEEN_MAX = 2000, docSeenKey = `board-docseen:${boardDir}`;
+function docVisit() {
+  if (!doc || doc.fallback) return;
+  let all = {}; try { all = JSON.parse(ls.get(docSeenKey) || "{}") || {}; } catch { all = {}; }
+  const listed = new Set(docList.map(d => d.id));
+  for (const id of Object.keys(all)) if (!listed.has(id)) delete all[id];
+  const visit = `${docSeenKey}${doc.id}:visit`, mine = all[doc.id], keys = docBlocks.slice(0, DOC_SEEN_MAX).map(x => x.key);
+  const again = ss.get(visit) === "1", stored = mine && (again ? mine.base : mine.keys), base = Array.isArray(stored) ? stored : null;
+  ss.set(visit, "1");
+  all[doc.id] = { keys, base };
+  ls.set(docSeenKey, JSON.stringify(all));
+  if (!base) return;
+  const had = new Set(base), have = new Set(keys);
+  const changed = $$("#doc [data-akey]").filter(el => have.has(el.dataset.akey) && !had.has(el.dataset.akey));
+  // A changed block takes the place of a lost one of its kind in its section (an edit); the lost ones left were removed.
+  const kind = k => k.replace(/#.*$/, ""), lost = {};
+  for (const k of base) if (!have.has(k)) lost[kind(k)] = (lost[kind(k)] || 0) + 1;
+  for (const el of changed) if (lost[kind(el.dataset.akey)]) lost[kind(el.dataset.akey)]--;
+  const removed = Object.values(lost).reduce((a, b) => a + b, 0);
+  for (const el of changed) el.dataset.changed = "1";
+  if (!changed.length && !removed) return;
+  const what = [changed.length && `${changed.length} changed`, removed && `${removed} removed`].filter(Boolean).join(", ");
+  $(".doccrumb").insertAdjacentHTML("beforeend", `<button class="changed" type="button" id="docchanged"${changed.length ? "" : " disabled"}><span class="newdot"></span>${what} since your last visit</button>`);
+  if (changed.length) $("#docchanged").addEventListener("click", () => $("#doc [data-changed]").scrollIntoView({ block: "center" }));
+}
 const docNav = () => [["doc", doc.title], ...$$("#doc h2[id], #doc h3[id]").map(h => [h.id, h.textContent.trim(), null, h.tagName === "H3"])];
 
 function build() {
@@ -1172,7 +1232,7 @@ page.addEventListener("toggle", e => {
 }, true);
 
 // ---- Draw the page (the handlers below attach to what this creates) ----
-for (const [name, fn] of [["The board", build], ["The navigation", buildNav], ["Tables", stackTables], ["Blocks", keyDoc], ["Questions", cards], ["Sections", foldSections], ["Lists", limitLists], ["Asks", clampNeeds]]) { try { fn(); } catch (e) { fail(`${name} could not be drawn.`, e); } }
+for (const [name, fn] of [["The board", build], ["The navigation", buildNav], ["Tables", stackTables], ["Blocks", keyDoc], ["Questions", cards], ["Changes", docVisit], ["Sections", foldSections], ["Lists", limitLists], ["Asks", clampNeeds]]) { try { fn(); } catch (e) { fail(`${name} could not be drawn.`, e); } }
 addEventListener("resize", clampNeeds); addEventListener("resize", () => { layoutPanel(); syncModal(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(clampNeeds);
 
 // ---- Menu ----
@@ -1297,10 +1357,18 @@ addEventListener("hashchange", openHash);
 // ---- Annotate and send feedback ----
 let notes = []; try { notes = JSON.parse(ls.get(store) || "[]"); if (!Array.isArray(notes)) notes = []; } catch { notes = []; }
 // A document may have changed since its notes were written: each of its notes is kept, edited, moved or detached
-// (reanchor). Notes on the index or another document of the board are left as they are.
-if (doc) {
-  const before = JSON.stringify(notes), mine = `doc:${doc.id}/`;
-  notes = notes.map(n => { if (!String(n.akey || "").startsWith(mine)) return n; const r = reanchor(n, docBlocks); return { ...n, akey: r.akey, anchor: r.label, at: r.at, state: r.state }; });
+// (reanchor). Notes on the index or another document of the board are left as they are. On the index, a note on a
+// done-log row or a fact follows its row's text (reindexNote).
+{
+  const before = JSON.stringify(notes);
+  if (doc) {
+    const mine = `doc:${doc.id}/`;
+    notes = notes.map(n => { if (!String(n.akey || "").startsWith(mine)) return n; const r = reanchor(n, docBlocks); return { ...n, akey: r.akey, anchor: r.label, at: r.at, state: r.state }; });
+  } else {
+    const rows = { l: logRows.map((r, i) => { const [when, what, ev] = rowOf(r); return { key: logKeys[i], label: `Done log › ${when}`, text: `${when} ${what} ${ev || ""}` }; }),
+      f: facts.map(([f, s], i) => ({ key: factKeys[i], label: `Facts › ${String(f).slice(0, 40)}`, text: `${f} ${s}` })) };
+    notes = notes.map(n => reindexNote(n, rows));
+  }
   if (JSON.stringify(notes) !== before) ls.set(store, JSON.stringify(notes));
 }
 // The quote the seat and the sheet show: an edited or detached note shows the text it was written on.
