@@ -685,24 +685,27 @@ function docStream(blocks) {
 // A context shorter than CTX was cut by the start or end of the document, so it must reach that edge.
 const endsAt = (text, pos, ctx) => ctx.length < CTX ? text.slice(0, pos) === ctx : text.slice(pos - CTX, pos) === ctx;
 const startsAt = (text, pos, ctx) => ctx.length < CTX ? text.slice(pos) === ctx : text.slice(pos, pos + CTX) === ctx;
-// What a new note on blocks[i] stores: the quote (or the block's text), the text around it and around the block, and
-// how many blocks held that text, since a copy elsewhere is no evidence of a move when there were two to begin with.
+// What a new note on blocks[i] stores: the quote (or the block's text), the text around it and around the block, how
+// many blocks held that text (a copy elsewhere is no evidence of a move when there were two to begin with) and how many
+// blocks in its section had its block's text (twins: when that number changes, nothing says which one went).
 function noteAnchor(blocks, i, quote) {
   const { text, starts } = docStream(blocks), b = blocks[i], q = norm(quote);
   const exact = (q || b.text).slice(0, EXACT_MAX), s = starts[i] + Math.max(0, q ? b.text.indexOf(q) : 0), e = starts[i] + b.text.length;
   return {
     exact, whole: !q, count: blocks.filter(x => (q ? x.text.includes(exact) : x.type === b.type && x.text === b.text)).length,
+    twins: blocks.filter(x => x.sect === b.sect && x.type === b.type && x.text === b.text).length,
     prefix: text.slice(Math.max(0, s - CTX), s), suffix: text.slice(s + exact.length, s + exact.length + CTX),
     before: text.slice(Math.max(0, starts[i] - CTX), starts[i]), after: text.slice(e + 1, e + 1 + CTX),
   };
 }
 // A slice 2 key had an ordinal (p3#ab12cd34); the hash alone names the block now (p#ab12cd34).
 const migrateKey = k => String(k || "").replace(/^(doc:(?:[^/]+\/)+)(h|p|li|row|code|quote|src)[1-9][0-9]*(#[0-9a-f]{8})$/, "$1$2$3");
-// Where a note sits now: kept (its key, or its quote intact in its block in the same section), edited (its block,
-// between the same neighbours in the same section, has new text), moved (its text, found once elsewhere) or detached
-// (anything else, including more than one place that fits). Among blocks with the same text in one section (#<hash>.2)
-// the key counts only where the neighbours match too, since the suffix is a position. Returns {state, i, akey, label,
-// at}; a detached note keeps its key, label and anchor.
+// Where a note sits now: kept (its key, or its text in place: the same neighbours, or the same words around its quote),
+// moved (its text, found in exactly one block, not in place), edited (a block with other text sits between its old
+// neighbours in its section) or detached (anything else, including more than one place that fits). Blocks with the same text in one section are
+// twins (#<hash>.2): a twin is kept only while the section has as many twins as when the note was written and the
+// neighbours match, since the suffix is a position. Returns {state, i, akey, label, at}; a detached note keeps its key,
+// label and anchor.
 function reanchor(note, blocks) {
   const old = String(note.akey || ""), key = migrateKey(old);
   const at = note.at || { exact: norm(note.quote).slice(0, EXACT_MAX), whole: !norm(note.quote) };
@@ -710,28 +713,33 @@ function reanchor(note, blocks) {
   const { text, starts } = docStream(blocks), ctx = at.before != null, all = blocks.map((b, i) => i);
   const inPlace = i => ctx && endsAt(text, starts[i], at.before) && startsAt(text, starts[i] + blocks[i].text.length + 1, at.after);
   const sameText = i => blocks[i].type === type && blocks[i].key.slice(blocks[i].key.lastIndexOf("#") + 1, blocks[i].key.lastIndexOf("#") + 9) === hash;
+  const holds = i => (at.whole ? sameText(i) : blocks[i].text.includes(at.exact));
+  // The selected words between the same 32 characters as when the note was written.
+  const quoteInPlace = i => {
+    for (let o = blocks[i].text.indexOf(at.exact); ctx && !at.whole && o >= 0; o = blocks[i].text.indexOf(at.exact, o + 1)) {
+      const s = starts[i] + o;
+      if (endsAt(text, s, at.prefix) && startsAt(text, s + at.exact.length, at.suffix)) return true;
+    }
+    return false;
+  };
   const sticky = s => (s === "kept" && ["edited", "moved"].includes(note.state) ? note.state : s);
   const hit = (i, state) => ({ state: sticky(state), i, akey: blocks[i].key, label: blocks[i].label, at: { ...noteAnchor(blocks, i, at.whole ? "" : at.exact), exact: at.exact, whole: at.whole } });
+  const twins = all.filter(i => blocks[i].sect === sect && sameText(i)).length;
   const k = blocks.findIndex(b => b.key === key);
-  if (k >= 0 && (all.filter(i => blocks[i].sect === sect && sameText(i)).length < 2 || inPlace(k))) return hit(k, "kept");
+  if (k >= 0 && (twins < 2 && (at.twins || 1) < 2 || twins === at.twins && inPlace(k))) return hit(k, "kept");
   // Blocks that still hold the note's text: the same text for a whole-block note, the quote for a selection. Where
-  // several do, or the text was not unique when the note was written, only its context can pick one.
-  let found = at.whole ? all.filter(sameText) : at.exact ? all.filter(i => blocks[i].text.includes(at.exact)) : [];
+  // several do, or the text was not unique when the note was written, only its context can pick one; and where the
+  // number of copies changed, nothing can.
+  let found = at.whole || at.exact ? all.filter(holds) : [];
+  if (at.count > 1 && found.length !== at.count) found = [];
   if (found.length > 1 || at.count !== 1) {
-    found = found.filter(i => {
-      if (at.whole) return inPlace(i);
-      for (let o = blocks[i].text.indexOf(at.exact); ctx && o >= 0; o = blocks[i].text.indexOf(at.exact, o + 1)) {
-        const s = starts[i] + o;
-        if (endsAt(text, s, at.prefix) && startsAt(text, s + at.exact.length, at.suffix)) return true;
-      }
-      return false;
-    });
+    found = found.filter(i => (at.whole ? inPlace(i) : quoteInPlace(i)));
   }
+  // Kept only with evidence it is the same place: its neighbours, or the words around its quote. Else it moved.
   const one = found.length === 1 ? found[0] : -1;
-  if (one >= 0 && blocks[one].sect === sect && blocks[one].type === type) return hit(one, "kept");
-  const between = all.filter(i => blocks[i].sect === sect && blocks[i].type === type && inPlace(i));
+  if (one >= 0) return hit(one, blocks[one].sect === sect && blocks[one].type === type && (inPlace(one) || quoteInPlace(one)) ? "kept" : "moved");
+  const between = all.filter(i => blocks[i].sect === sect && blocks[i].type === type && !holds(i) && inPlace(i));
   if (between.length === 1) return hit(between[0], "edited");
-  if (one >= 0) return hit(one, "moved");
   return { state: "detached", i: -1, akey: old, label: note.anchor, at };
 }
 /* tb:helpers:end */
