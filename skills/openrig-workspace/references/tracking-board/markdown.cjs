@@ -5,7 +5,7 @@
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const ARGS = ["-f", "gfm-raw_html", "-t", "html5", "--sandbox", "--wrap=none", "--id-prefix=d-", "--lua-filter", path.join(__dirname, "markdown.lua")];
+const ARGS = ["-f", "gfm-raw_html+fenced_divs", "-t", "html5", "--sandbox", "--wrap=none", "--id-prefix=d-", "--lua-filter", path.join(__dirname, "markdown.lua")];
 // A tag the filter should have made impossible; output with one is refused. Text has every < escaped, so <...> is a tag.
 const UNSAFE = /^<\/?(?:script|style|iframe|frame|object|embed|link|meta|base|form|img|video|audio|source|svg)\b|\son[a-z]+\s*=|\s(?:href|src)\s*=\s*["']?\s*(?:javascript|vbscript|data):/i;
 
