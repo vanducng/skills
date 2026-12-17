@@ -4,9 +4,12 @@
 //   board.cjs new <org>/<project>/<slug> <type> <id> [--title "..."]  start doc <id> from templates/<type>.md, list it
 //   board.cjs idea <org>/<project>/<slug> --feedback <batch id> --note <note id> | --chat <chat id> [--text "..."]
 //                                                            add the operator's idea to the board's ideas document
-//   board.cjs export <org>/<project>/<slug> <id> --html [--out <file>] [--root <projects root>]
-//                                                            an agreed document as one standalone HTML file, after a
-//                                                            guard that fails closed (export.cjs); exit 1 refused, 2 cannot run
+//   board.cjs export <org>/<project>/<slug> <id> --html | --md [--out <file>] [--root <projects root>]
+//                                                            an agreed document as one standalone HTML file, or as Markdown
+//                                                            for a repo, after a guard that fails closed (export.cjs);
+//                                                            exit 1 refused, 2 cannot run
+//   board.cjs published <org>/<project>/<slug> <id> --where <url> [--date YYYY-MM-DD]
+//                                                            the document went out: status published, and where and when
 //   board.cjs render <org>/<project>/<slug> | <dir>          rebuild index.html from board.json
 //   board.cjs render --all                                   rebuild every board under the root
 //   board.cjs url <org>/<project>/<slug>                     print the tailnet URL
@@ -30,8 +33,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
-const { markdown, docTitle, docHeader } = require("./markdown.cjs");
-const { page: exportPage, guard } = require("./export.cjs");
+const { markdown, markdownExport, docTitle, docHeader } = require("./markdown.cjs");
+const { page: exportPage, mdFile, guard } = require("./export.cjs");
 const { IDEAS_ID, ideasHead, oneLine, idRe, parseIdeas, ideaItem, sourceOf } = require("./ideas.cjs");
 
 const root = process.env.OPENRIG_BOARDS_ROOT || path.join(os.homedir(), ".share", "openrig", "boards");
@@ -237,6 +240,8 @@ function auditBoard(slug, dir, withRig = true) {
     if (out.fallback) fail("doc_agreed", `doc ${d.id} is agreed, but its questions cannot be checked: ${out.reason}${parts.length ? `; it has ${parts.join(", ")}` : ""}`);
     else if (parts.length) fail("doc_agreed", `doc ${d.id} is agreed with ${parts.join(", ")}`);
   }
+  for (const d of withRig ? readDocs(data, dir).docs.filter(x => x.status === "published" && !x.published) : [])
+    fail("doc_published", `doc ${d.id} is published but says nothing of where or when: board.cjs published <board> ${d.id} --where <url>`);
   if (facts.rows) {
     const prefix = new RegExp(`^(?:${escRe(org)}\\.)?${escRe(project)}(?![a-z0-9._-])`, "i");
     const mine = facts.rows.filter(q => (q.tags || []).includes(`project:${org}.${project}`) || prefix.test(q.summary || ""));
@@ -267,10 +272,29 @@ function page(embedded, noscript) {
   return fs.readFileSync(template, "utf8").replace("__BOARD_JSON__", () => json).replace(/<noscript id="summary">[\s\S]*?<\/noscript>/, () => `<noscript id="summary">${noscript}</noscript>`);
 }
 
-// A document's header (README "Documents"): id, title, type, status, and optional stage and publish (kept for export).
+// A document's header (README "Documents"): id, title, type, status, and optional stage, publish (where it may go) and
+// published (where and when it went).
 const DOC_TYPES = ["idea", "research", "design", "adr", "decision-sheet", "digest", "spec"];
 const DOC_STATUSES = ["draft", "review", "agreed", "published", "superseded"];
-const HEADER_KEYS = new Set(["id", "title", "type", "status", "stage", "publish"]);
+const HEADER_KEYS = new Set(["id", "title", "type", "status", "stage", "publish", "published"]);
+// publish: none | html | repo-docs <repo id> <path.md> | wiki <wiki id> page <page id> | wiki <wiki id> new <space id>
+// [<parent id>]. Only the shape is checked here; whether the repo or wiki is the board org's own is the publisher's check.
+const plainId = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+function publishProblem(value) {
+  const w = String(value).trim().split(/\s+/), [kind] = w;
+  if (["none", "html"].includes(kind)) return w.length === 1 ? "" : `publish ${kind} takes nothing after it`;
+  if (kind === "repo-docs") {
+    if (w.length !== 3 || !plainId.test(w[1])) return "publish repo-docs needs a repo id and a path: repo-docs <repo> <path.md>";
+    const parts = w[2].split("/");
+    return /\.md$/.test(w[2]) && parts.every(x => plainId.test(x)) ? "" : `publish repo-docs path ${w[2]} is not a relative .md path of plain names`;
+  }
+  if (kind === "wiki") {
+    const ok = plainId.test(w[1] || "") && ((w[2] === "page" && w.length === 4) || (w[2] === "new" && (w.length === 4 || w.length === 5))) && w.slice(3).every(x => plainId.test(x));
+    return ok ? "" : "publish wiki needs: wiki <wiki> page <page id>, or wiki <wiki> new <space id> [<parent id>]";
+  }
+  return `unknown publish target ${kind} (none, html, repo-docs, wiki)`;
+}
+const publishedRe = /^\d{4}-\d\d-\d\d https?:\/\/\S+$/;
 const TEMPLATE_TYPES = DOC_TYPES.filter(t => t !== "spec");
 // Template hint lines (`TODO: ...`) outside fenced code: allowed in a draft, a problem once the document is in review.
 function todoLines(body) {
@@ -292,10 +316,13 @@ function readHeader(id, text) {
     if ("id" in h && h.id !== id) issues.push(`doc ${id}: header id is ${h.id}, the docs entry says ${id}`);
     if ("type" in h && !DOC_TYPES.includes(h.type)) issues.push(`doc ${id}: unknown type ${h.type} (${DOC_TYPES.join(", ")})`);
     if ("status" in h && !DOC_STATUSES.includes(h.status)) issues.push(`doc ${id}: unknown status ${h.status} (${DOC_STATUSES.join(", ")})`);
+    const bad = "publish" in h ? publishProblem(h.publish) : "";
+    if (bad) issues.push(`doc ${id}: ${bad}`);
+    if ("published" in h && !publishedRe.test(h.published)) issues.push(`doc ${id}: published is not "<YYYY-MM-DD> <http(s) URL>": ${h.published}`);
   }
   return {
     body, bodyLine: String(text).slice(0, String(text).length - body.length).split("\n").length - 1, issues, title: h.title || docTitle(body, id), type: DOC_TYPES.includes(h.type) ? h.type : "",
-    status: DOC_STATUSES.includes(h.status) ? h.status : "draft", stage: h.stage || "", publish: h.publish || "",
+    status: DOC_STATUSES.includes(h.status) ? h.status : "draft", stage: h.stage || "", publish: h.publish || "", published: h.published || "",
   };
 }
 
@@ -490,7 +517,8 @@ if (cmd === "init") {
   const dir = boardDir(arg), [id] = rest, data = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8"));
   const opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
   const stop = why => { console.error(`export cannot run: ${why}; nothing written`); process.exit(2); };
-  if (!id || id.startsWith("--") || !rest.includes("--html")) die("usage: board.cjs export <board> <doc id> --html [--out <file>] [--root <projects root>]");
+  const md = rest.includes("--md");
+  if (!id || id.startsWith("--") || rest.includes("--html") === md) die("usage: board.cjs export <board> <doc id> --html | --md [--out <file>] [--root <projects root>]");
   if (!idRe.test(id)) stop(`not a document id: ${id}`);
   const d = readDocs(data, dir).docs.find(x => x.id === id), listed = (data.docs || []).find(x => x && x.id === id);
   if (!d) stop(`no document ${id} on this board`);
@@ -501,12 +529,17 @@ if (cmd === "init") {
   const open = [q && counted(q, "open question"), c.open && counted(c.open, "open note"), c.detached && counted(c.detached, "detached note")].filter(Boolean);
   if (open.length) stop(`doc ${id} still has ${open.join(", ")} (audit doc_agreed)`);
   // A relative --out stays inside the board; only an absolute one may point elsewhere.
-  const want = opt("--out"), file = path.resolve(dir, want || `export-${id}.html`);
+  const want = opt("--out"), file = path.resolve(dir, want || `export-${id}.${md ? "md" : "html"}`);
   if (want === "") stop("--out needs a file");
   const rel = path.relative(dir, file);
   if (!path.isAbsolute(want || "") && (rel === ".." || rel.startsWith(`..${path.sep}`))) stop(`--out ${want} leaves the board folder; give an absolute path to write elsewhere`);
-  const html = exportPage({ title: d.title, type: d.type, status: d.status, updated: data.updated, html: out.html });
-  const g = guard({ source: fs.readFileSync(path.resolve(dir, listed.src), "utf8"), html, src: listed.src, out: path.basename(file), org: data.org, root: opt("--root") || process.env.PROJECTS_ROOT });
+  let written;
+  if (md) {
+    const m = markdownExport(d.text);
+    if (m.fallback) stop(`doc ${id}: ${m.reason}`);
+    written = mdFile({ title: d.title, type: d.type, status: d.status, md: m.md });
+  } else written = exportPage({ title: d.title, type: d.type, status: d.status, updated: data.updated, html: out.html });
+  const g = guard({ source: fs.readFileSync(path.resolve(dir, listed.src), "utf8"), file: written, format: md ? "md" : "html", src: listed.src, out: path.basename(file), org: data.org, root: opt("--root") || process.env.PROJECTS_ROOT });
   if (g.cannot) stop(g.cannot);
   if (g.problems.length) {
     for (const line of g.problems) console.error(`export refused: ${line}`);
@@ -517,8 +550,30 @@ if (cmd === "init") {
   const tmp = `${file}.tmp`;
   let fd;
   try { fd = fs.openSync(tmp, "wx"); } catch (e) { stop(e.code === "EEXIST" ? `${tmp} already exists (another export, or one that did not finish); check it and remove it` : `cannot write ${tmp}: ${e.message}`); }
-  try { try { fs.writeFileSync(fd, html); } finally { fs.closeSync(fd); } fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); stop(`cannot write ${file}: ${e.message}`); }
+  try { try { fs.writeFileSync(fd, written); } finally { fs.closeSync(fd); } fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); stop(`cannot write ${file}: ${e.message}`); }
   console.log(`exported doc ${id}: ${file}`);
+} else if (cmd === "published") {
+  // The seat records it once a target has taken the document: the PR merged, or the wiki page is live.
+  const dir = boardDir(arg), [id] = rest;
+  const opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] ?? "" : undefined; };
+  const where = opt("--where") || "", date = opt("--date") || new Date().toISOString().slice(0, 10);
+  if (!id || id.startsWith("--") || !where) die("usage: board.cjs published <board> <doc id> --where <url> [--date YYYY-MM-DD]");
+  if (!publishedRe.test(`${date} ${where}`)) die(`--where must be one http(s) URL and --date YYYY-MM-DD: ${date} ${where}`);
+  lockBoard(dir);
+  const data = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8"));
+  const listed = (data.docs || []).find(x => x && x.id === id), d = readDocs(data, dir).docs.find(x => x.id === id);
+  if (!listed || !d) die(`no document ${id} on this board`);
+  if (!["agreed", "published"].includes(d.status)) die(`doc ${id} is ${d.status}; only an agreed document is published`);
+  const src = path.resolve(dir, listed.src), text = fs.readFileSync(src, "utf8");
+  const m = /^(\uFEFF?---[ \t]*\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$))/.exec(text);
+  const lines = m[2].split(/\r?\n/).filter(l => !/^published:/.test(l)).map(l => (/^status:/.test(l) ? "status: published" : l));
+  const at = lines.findIndex(l => /^status:/.test(l));
+  lines.splice(at + 1, 0, `published: ${date} ${where}`);
+  const tmp = `${src}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${m[1]}${lines.join("\n")}${m[3]}${text.slice(m[0].length)}`);
+  fs.renameSync(tmp, src);
+  try { render(dir); } catch (e) { console.error(`board: ${e.message}`); }
+  console.log(`doc ${id} published ${date}: ${where}`);
 } else if (cmd === "render" && arg === "--all") {
   let failed = 0;
   const all = boards();
