@@ -1244,7 +1244,7 @@ const setStatus = (t, cls) => { const el = $("#fbstatus"); el.className = `statu
 function marks() {
   $$(".noted").forEach(e => e.classList.remove("noted"));
   for (const n of notes) {
-    const el = n.akey && byKey(n.akey); if (!el) continue;
+    const el = n.state !== "detached" && n.akey && byKey(n.akey); if (!el) continue; // its old key may name a copy or a twin now
     (el.matches(".mission > summary") ? el.parentElement : el).classList.add("noted");
   }
 }
