@@ -14,6 +14,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run frontmatter validator
         run: bash scripts/validate.sh
+      - name: Install pandoc (tracking-board documents)
+        run: command -v pandoc || (sudo apt-get update -qq && sudo apt-get install -y -qq pandoc)
       - name: Run hook test suites
         run: |
           python3 hooks/lib/test_paths.py

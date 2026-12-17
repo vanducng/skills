@@ -282,6 +282,17 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .sect table { border-collapse: collapse; width: 100%; } .sect th, .sect td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--tb-line); vertical-align: top; }
   .sect th { color: var(--tb-muted); font-size: var(--tb-fs-sm); font-weight: 650; }
   .tblwrap { overflow-x: auto; }
+  /* documents (doc-<id>.html): the Markdown, converted at render time, in one card of the same shell */
+  .doc h1 { font-size: var(--tb-fs-2xl); line-height: var(--tb-lh-tight); letter-spacing: -.01em; }
+  .doc h2 { font-size: var(--tb-fs-lg); line-height: var(--tb-lh-tight); margin-top: var(--tb-sp-3); }
+  .doc p, .doc li { overflow-wrap: anywhere; }
+  .doc blockquote { padding-left: var(--tb-sp-3); border-left: 3px solid var(--tb-line-strong); color: var(--tb-muted); }
+  .doc ul.task-list { list-style: none; padding-left: 0; }
+  .doc hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--tb-line); }
+  .doc .footnotes { display: grid; gap: var(--tb-sp-2); font-size: var(--tb-fs-sm); color: var(--tb-muted); }
+  .docnote { padding: var(--tb-sp-3) var(--tb-sp-4); background: var(--tb-decide-soft); color: var(--tb-decide); border-color: var(--tb-decide); }
+  .doccrumb a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tb-tap); font-weight: 600; }
+  .doccrumb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   @media (max-width: 699px) {
     .sect table.stk, .sect table.stk tbody, .sect table.stk tr, .sect table.stk td { display: block; width: 100%; }
     .sect table.stk tr.hdr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -651,6 +662,7 @@ const I = {
   ext: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
 };
 
 // ---- Long asks show three lines and a Show more button ----
@@ -697,7 +709,9 @@ const missions = Array.isArray(b.missions) ? b.missions : [], decisions = Array.
 const logRows = Array.isArray(b.log) ? b.log : [], facts = Array.isArray(b.facts) ? b.facts : [], links = Array.isArray(b.links) ? b.links : [];
 const sections = Array.isArray(b.sections) ? b.sections : [], needs = Array.isArray(b.needs) ? b.needs : [];
 const rendered = (b.rendered && b.rendered.diagrams) || {}, diagrams = b.diagrams || {};
-const used = new Set(["needs", "decisions", "missions", "toolbar", "done-log", "decision-log", "facts", "links", "page", "board", "menu", "rail", "sheet", "composer"]);
+// A document page (doc-<id>.html) carries `doc`; every page carries the document list for the index.
+const doc = b.doc && typeof b.doc === "object" ? b.doc : null, docList = b.rendered && Array.isArray(b.rendered.docs) ? b.rendered.docs : [];
+const used = new Set(["needs", "decisions", "missions", "toolbar", "done-log", "decision-log", "facts", "links", "page", "board", "menu", "rail", "sheet", "composer", "documents", "doc"]);
 const allSlices = missions.flatMap(m => (m.slices || []).map(s => ({ ...s, mission: m })));
 const count = st => allSlices.filter(s => s.status === st).length;
 const openDec = decisions.filter(d => d.status !== "accepted"), accDec = decisions.filter(d => d.status === "accepted");
@@ -816,13 +830,29 @@ const ordered = orderMissions(missions);
 const before = sections.filter(s => s.place !== "after" && s.place !== "bottom"), upper = sections.filter(s => s.place === "after"), lower = sections.filter(s => s.place === "bottom");
 const secNav = s => [secIds.get(s), s.nav || s.title, null, false, s.title];
 const navItems = [["needs", "Waiting on you", waitingN],
-  ...before.map(secNav),
+  ...before.map(secNav), ...(docList.length ? [["documents", "Documents", docList.length]] : []),
   ["missions", "Missions", missions.length], ...ordered.map(m => [mIds.get(m), `${m.id} ${m.name}`, null, true]),
   ...upper.map(secNav),
   ["done-log", "Done log", logRows.length], ["decision-log", "Decision log", accDec.length], ...lower.map(secNav),
   ["facts", "Facts", facts.length], ["links", "Links", links.length]];
 
+function docsHtml() {
+  return `<section class="card listcard" id="documents" aria-labelledby="documents-h"><h2 id="documents-h">Documents</h2><ul>${docList.map(d => `<li><a class="linkrow" href="${esc(safeHref(d.href))}"><span class="lt">${esc(d.title)}</span><span class="lu">${esc(d.id)}</span>${I.right}</a></li>`).join("")}</ul></section>`;
+}
+// A document page: back to the board, a search over the document's parts, the renderer notice, then the document.
+function buildDoc() {
+  const t = parseWhen(b.updated), rel = Number.isNaN(t) ? "" : relTime(nowMs() - t);
+  const why = doc.fallback === "missing" ? "Renderer missing: pandoc was not installed on the machine that rendered this page" : "Renderer failed: pandoc could not convert this document";
+  const body = /^\s*<h1[\s>]/.test(String(doc.html || "")) ? doc.html : `<h1>${esc(doc.title)}</h1>${doc.html || ""}`;
+  page.insertAdjacentHTML("beforeend", `<div class="crumb doccrumb"><a href="./">${I.back}${esc(b.title || "Tracking board")}</a><span>Document</span>${b.updated ? `<span title="Updated ${esc(b.updated)}">Updated ${esc(rel || b.updated)}</span>` : ""}</div>
+    <div class="toolbar" id="toolbar"><div class="search" role="search"><label class="sr" for="q">Search this document</label>${I.search}<input id="q" type="search" placeholder="Search this document" autocomplete="off" enterkeyhint="search"></div><p class="tcount" id="tcount" aria-live="polite"></p></div>
+    ${doc.fallback ? `<p class="card docnote" role="note"><b>${esc(why)}</b>, so its Markdown source is shown as plain text.</p>` : ""}
+    <article class="card sect doc" id="doc" data-akey="doc:${esc(doc.id)}" data-label="${esc(doc.title)}">${body}</article>`);
+}
+const docNav = () => [["doc", doc.title], ...$$("#doc h2[id], #doc h3[id]").map(h => [h.id, h.textContent.trim(), null, h.tagName === "H3"])];
+
 function build() {
+  if (doc) return buildDoc();
   const phase = b.phase ? `<span class="pill doing">${esc(b.phase)}</span>` : "";
   const org = [b.org, b.project].filter(Boolean).join(" / ");
   const t = parseWhen(b.updated), rel = Number.isNaN(t) ? "" : relTime(nowMs() - t);
@@ -847,15 +877,15 @@ function build() {
   const list = (id, title, body, empty, searchable = true, limit = 0) => `<section class="card listcard" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h">${title}</h2>${body ? `<ul${searchable ? " data-list" : ""}${limit ? ` data-limit="${limit}"` : ""}>${body}</ul>` : `<p class="meta" style="padding:var(--tb-sp-2) 0 var(--tb-sp-3)">${empty}</p>`}</section>`;
   const decLog = list("decision-log", `Decision log · accepted`, accDec.map(decRow).join(""), "No decisions accepted yet.", true, 8);
   const sect = list2 => list2.map(s => safeRun(s.title, () => sectionHtml(s))).join("");
-  page.insertAdjacentHTML("beforeend", lead + sect(before) + toolbar + missionsBlock + sect(upper) +
+  page.insertAdjacentHTML("beforeend", lead + sect(before) + (docList.length ? docsHtml() : "") + toolbar + missionsBlock + sect(upper) +
     `<div class="twocol">${list("done-log", "Done log", logHtml(), "Nothing done yet.", true, 12)}${decLog}</div>` + sect(lower) +
     `<div class="twocol">${list("facts", "Facts read, with source", factsHtml(), "No facts recorded.", true, 8)}${list("links", "Links", linksHtml(), "No links.", false, 10)}</div>`);
 }
 
 // ---- Nav: top-bar menu on phones, sticky rail from 1024 ----
 function buildNav() {
-  const html = navItems.map(([id, t, n, sub, full]) => `<a href="#${esc(id)}"${sub ? ' class="sub"' : ""} title="${esc(full || t)}"><span>${esc(t)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`).join("");
-  $("#menu").innerHTML = `<button class="ibtn menuclose" type="button">Close menu</button>${html}<button class="ibtn menuclose" type="button">Close menu</button>`; $("#rail").innerHTML = `<div class="railhead"><h2>On this board</h2><button class="ibtn railtog" type="button" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>${html}`; railTog();
+  const html = (doc ? docNav() : navItems).map(([id, t, n, sub, full]) => `<a href="#${esc(id)}"${sub ? ' class="sub"' : ""} title="${esc(full || t)}"><span>${esc(t)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`).join("");
+  $("#menu").innerHTML = `<button class="ibtn menuclose" type="button">Close menu</button>${html}<button class="ibtn menuclose" type="button">Close menu</button>`; $("#rail").innerHTML = `<div class="railhead"><h2>On this ${doc ? "page" : "board"}</h2><button class="ibtn railtog" type="button" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>${html}`; railTog();
   const secs = $$("#rail a").map(a => [a, document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)))]).filter(p => p[1]);
   let tick = false;
   const spy = () => { tick = false; let cur = secs[0]; for (const p of secs) if (p[1].getBoundingClientRect().top <= 140) cur = p; for (const p of secs) { if (p === cur) p[0].setAttribute("aria-current", "true"); else p[0].removeAttribute("aria-current"); } };
@@ -887,7 +917,7 @@ function fold(cls, label, nodes) {
   d.innerHTML = `<summary>${label}</summary>`; nodes[0].before(d); d.append(...nodes); return d;
 }
 function foldSections() {
-  for (const s of $$(".sect")) {
+  for (const s of $$(".sect:not(.doc)")) {
     const ps = [...s.children].filter(p => p.tagName === "P" && p.firstChild && p.firstChild === p.firstElementChild && p.firstElementChild.tagName === "B" && DATED.test(p.firstElementChild.textContent));
     if (ps.length >= 3) { const newest = ps.pop(); s.firstElementChild.after(newest); newest.after(fold("earlier", `Earlier updates (${ps.length})`, ps)); }
     const top = s.getBoundingClientRect().top, kids = [...s.children].slice(1);
@@ -948,8 +978,20 @@ $("#rail").addEventListener("click", e => {
 });
 
 // ---- Filter and search ----
-let status = "all", term = "", wasFiltering = false;
+let status = "all", term = "", wasFiltering = false, docParts = null;
+// A document's parts are its blocks from one h2 or h3 to the next; search shows the parts that match. The h1 stays.
+function applyDoc() {
+  if (!docParts) { docParts = []; for (const el of $("#doc").children) { if (!docParts.length || /^H[23]$/.test(el.tagName)) docParts.push([]); docParts[docParts.length - 1].push(el); } }
+  let shown = 0;
+  for (const part of docParts) {
+    const ok = !term || part.some(el => el.textContent.toLowerCase().includes(term));
+    for (const el of part) el.hidden = !ok && el.tagName !== "H1";
+    if (ok) shown++;
+  }
+  $("#tcount").textContent = term ? `${shown} of ${docParts.length} part${docParts.length === 1 ? "" : "s"} match` : "";
+}
 function apply() {
+  if (doc) return applyDoc();
   let shown = 0;
   const bySlice = status !== "all" && status !== "changed";
   $$(".srow").forEach(r => {
@@ -1378,8 +1420,9 @@ addEventListener("beforeprint", () => { themeBefore = root.getAttribute("data-th
 addEventListener("afterprint", () => { if (themeBefore) root.setAttribute("data-theme", themeBefore); else root.removeAttribute("data-theme"); $$("details").forEach(d => { d.open = d.dataset.was === "1"; }); $$("ul.limited").forEach(u => u.classList.toggle("all", u.dataset.was === "1")); });
 
 // ---- Start ----
-document.title = `${b.title || "Tracking board"} · Tracking board`;
-$("#bartitle").textContent = b.title || "Tracking board";
+document.title = doc ? `${doc.title} · ${b.title || "Tracking board"}` : `${b.title || "Tracking board"} · Tracking board`;
+$("#bartitle").textContent = doc ? doc.title : b.title || "Tracking board";
+if (doc) { $(".skip").href = "#doc"; $(".skip").textContent = "Skip to the document"; }
 apply(); paintNotes();
 const y = ss.get(`${store}:y`); if (y) { ss.del(`${store}:y`); setTimeout(() => scrollTo({ top: +y, behavior: "instant" }), 200); }
 restoreChat();

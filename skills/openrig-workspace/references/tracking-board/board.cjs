@@ -7,13 +7,16 @@
 //   board.cjs login <org>/<project>/<slug>                   print the one-time login URL (lets that browser send feedback)
 //   board.cjs list                                           list boards with their headline
 //   board.cjs check <org>/<project>/<slug>                   lint diagrams against the conventions; parse them with pele
-//                                                            when it is installed ($PELE_DIR, default ~/.cache/openrig-boards)
+//                                                            when it is installed ($PELE_DIR, default ~/.cache/openrig-boards);
+//                                                            check every document: id, source, pandoc present and converting
 //   board.cjs audit <org>/<project>/<slug> | --all [--json] check a board is kept: owner_seat set, no feedback stuck over
 //                                                            30 min, updated within 24h while its rig runs, section words
 //                                                            under the cap, open decisions equal to the project's open
 //                                                            operator rows. Exit 1 on a failure. render warns on the
 //                                                            local three (no rig call) and never blocks.
 // render draws each diagram with pele into the page (no CDN at view time); without pele the page shows the diagram source.
+// Each document in `docs` becomes doc-<id>.html in the same shell, its Markdown converted by pandoc (markdown.cjs);
+// without pandoc that page shows the source as plain text with a notice.
 // Root: $OPENRIG_BOARDS_ROOT (default ~/.share/openrig/boards). URL base: $OPENRIG_BOARDS_URL, else the
 // tailnet name from `tailscale status --json` plus /boards (see serve.sh).
 "use strict";
@@ -21,6 +24,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
+const { markdown, docTitle } = require("./markdown.cjs");
 
 const root = process.env.OPENRIG_BOARDS_ROOT || path.join(os.homedir(), ".share", "openrig", "boards");
 const template = path.join(__dirname, "template.html");
@@ -99,7 +103,7 @@ function prerender(data) {
 }
 
 // Plain-text summary for readers without JavaScript, filled into <noscript id="summary"> at render time.
-function summary(data) {
+function summary(data, docs = []) {
   const needs = (data.needs || []).map(n => (typeof n === "string" ? n : (n && n.text) || "")).filter(Boolean);
   const slices = (data.missions || []).flatMap(m => m.slices || []);
   const open = (data.decisions || []).filter(d => d.status !== "accepted");
@@ -109,10 +113,11 @@ function summary(data) {
     `<p>${escHtml([data.phase, data.updated && `updated ${data.updated}`].filter(Boolean).join(", "))}</p>`,
     `<h2>Needs you</h2>${needs.length ? `<ol>${needs.map(n => `<li>${escHtml(n)}</li>`).join("")}</ol>` : "<p>Nothing is waiting on you.</p>"}`,
     `<h2>Open decisions</h2>${open.length ? `<ul>${open.map(d => `<li>${escHtml(d.id)}: ${escHtml(d.q)} Recommended: ${escHtml(d.rec)}</li>`).join("")}</ul>` : "<p>None.</p>"}`,
+    docs.length ? `<h2>Documents</h2><ul>${docs.map(d => `<li><a href="${escHtml(d.href)}">${escHtml(d.title)}</a></li>`).join("")}</ul>` : "",
     `<h2>Missions</h2><ul>${(data.missions || []).map(m => `<li>${escHtml(m.id)} ${escHtml(m.name)}: ${escHtml(m.status)}, ${(m.slices || []).filter(s => s.status === "done").length}/${(m.slices || []).length} slices done</li>`).join("")}</ul>`,
     `<p>${slices.length} slices in all. JavaScript is needed for the full board; board.json beside this file has every row.</p>`,
   ];
-  return `<noscript id="summary"><div class="card plain">${lines.join("")}</div></noscript>`;
+  return `<div class="card plain">${lines.join("")}</div>`;
 }
 
 // ---- audit: is the board kept? -----------------------------------------------------------------------------------
@@ -192,6 +197,50 @@ function audit(list, json) {
 
 const slugOf = dir => path.relative(root, dir).split(path.sep).join("/");
 
+// The template filled with one page's data and its no-JavaScript text.
+function page(embedded, noscript) {
+  // \u003c keeps "</script>" and "<!--" inside the data from ending or confusing the script element.
+  const json = JSON.stringify(embedded, null, 2).replace(/</g, "\\u003c");
+  return fs.readFileSync(template, "utf8").replace("__BOARD_JSON__", () => json).replace(/<noscript id="summary">[\s\S]*?<\/noscript>/, () => `<noscript id="summary">${noscript}</noscript>`);
+}
+
+// The listed documents (`docs: [{id, src}]`, src relative to the board folder) that can be rendered, and the problems:
+// an id that is not a file-name word or is listed twice, a source that is not a file.
+const docIdRe = /^[a-z0-9][a-z0-9._-]*$/;
+function readDocs(data, dir) {
+  if (data.docs === undefined) return { docs: [], problems: [] };
+  if (!Array.isArray(data.docs)) return { docs: [], problems: ['"docs" is not a list of {id, src}'] };
+  const docs = [], problems = [], seen = new Set();
+  for (const d of data.docs) {
+    const id = String((d && d.id) ?? ""), src = d && typeof d.src === "string" ? path.resolve(dir, d.src) : "";
+    const problem = !docIdRe.test(id) ? `doc id "${id}" is not lowercase letters, digits, . _ -`
+      : seen.has(id) ? `doc ${id} is listed twice`
+      : !src ? `doc ${id} has no src`
+      : !fs.statSync(src, { throwIfNoEntry: false })?.isFile() ? `doc ${id}: source not found: ${d.src}` : "";
+    seen.add(id);
+    if (problem) problems.push(problem);
+    else { const text = fs.readFileSync(src, "utf8"); docs.push({ id, text, title: docTitle(text, id), href: `doc-${id}.html` }); }
+  }
+  return { docs, problems };
+}
+
+// Writes doc-<id>.html for each document that can be rendered, removes the ones no longer listed; returns the index.
+function renderDocs(data, dir) {
+  const { docs, problems } = readDocs(data, dir);
+  for (const p of problems) console.error(`board: ${p}; not rendered`);
+  const index = docs.map(({ id, title, href }) => ({ id, title, href }));
+  for (const d of docs) {
+    const out = markdown(d.text);
+    if (out.fallback) console.error(`board: doc ${d.id}: ${out.reason}; the page shows the Markdown source`);
+    const doc = { id: d.id, title: d.title, html: out.html, ...(out.fallback && { fallback: out.fallback }) };
+    const shell = { title: data.title, org: data.org, project: data.project, slug: data.slug, updated: data.updated, doc, rendered: { docs: index } };
+    const notice = out.fallback ? `<p><b>Renderer ${out.fallback}:</b> the Markdown source is shown as plain text.</p>` : "";
+    fs.writeFileSync(path.join(dir, d.href), page(shell, `<div class="card plain"><p><a href="./">${escHtml(data.title)}</a></p>${notice}${out.html}</div>`));
+  }
+  for (const f of fs.readdirSync(dir)) if (/^doc-.+\.html$/.test(f) && !index.some(d => d.href === f)) fs.rmSync(path.join(dir, f));
+  return index;
+}
+
 function render(dir) {
   const file = path.join(dir, "board.json");
   const data = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -199,11 +248,9 @@ function render(dir) {
   const drawn = prerender(data);
   if (drawn.missing) console.error(`board: pele not installed, diagrams show their source text (npm install --prefix ${process.env.PELE_DIR || path.join(os.homedir(), ".cache", "openrig-boards")} pele@1.13.0)`);
   for (const f of drawn.failed) console.error(`board: diagram not drawn, source shown: ${f}`);
-  const embedded = { ...data, rendered: { diagrams: drawn.out } };
-  // \u003c keeps "</script>" and "<!--" inside the data from ending or confusing the script element.
-  const json = JSON.stringify(embedded, null, 2).replace(/</g, "\\u003c");
-  const html = fs.readFileSync(template, "utf8").replace("__BOARD_JSON__", () => json).replace(/<noscript id="summary">[\s\S]*?<\/noscript>/, () => summary(data));
-  fs.writeFileSync(path.join(dir, "index.html"), html);
+  const docs = renderDocs(data, dir);
+  const embedded = { ...data, rendered: { diagrams: drawn.out, docs } };
+  fs.writeFileSync(path.join(dir, "index.html"), page(embedded, summary(data, docs)));
   try { for (const f of auditBoard(slugOf(dir), dir, false)) console.error(`board: audit: ${f.board}: ${f.check}: ${f.message}`); } catch { /* the audit never blocks a render */ }
   return path.join(dir, "index.html");
 }
@@ -238,7 +285,7 @@ if (cmd === "init") {
   fs.writeFileSync(path.join(dir, "board.json"), JSON.stringify({
     title: titleAt >= 0 ? rest[titleAt + 1] : `${org} ${project}: ${slug}`,
     org, project, slug, owner_seat: process.env.OPENRIG_SESSION_NAME || "", updated: now(), headline: "", phase: "Started",
-    needs: [], sections: [], diagrams: {}, missions: [], log: [], decisions: [], facts: [], links: [],
+    needs: [], sections: [], diagrams: {}, docs: [], missions: [], log: [], decisions: [], facts: [], links: [],
   }, null, 2) + "\n");
   try { console.log(render(dir)); } catch (e) { die(e.message); }
   console.log(`${base()}/${arg}/`);
@@ -288,6 +335,14 @@ if (cmd === "init") {
     problems += issues.length;
   }
   if (!pele) console.log(`check: pele not installed, parse skipped (npm install --prefix ${peleDir} pele@1.13.0)`);
+  const { docs, problems: docIssues } = readDocs(data, dir);
+  for (const d of docs) {
+    const out = markdown(d.text);
+    if (out.fallback) docIssues.push(`doc ${d.id}: ${out.reason}, so its page would show the Markdown source`);
+    if (out.fallback === "missing") break;
+  }
+  for (const p of docIssues) console.log(p);
+  problems += docIssues.length;
   console.log(problems ? `check: ${problems} problem(s)` : "check: ok");
   process.exit(problems ? 1 : 0);
 } else if (cmd === "audit") {
