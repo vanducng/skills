@@ -725,8 +725,16 @@ function reanchor(note, blocks) {
   const sticky = s => (s === "kept" && ["edited", "moved"].includes(note.state) ? note.state : s);
   const hit = (i, state) => ({ state: sticky(state), i, akey: blocks[i].key, label: blocks[i].label, at: { ...noteAnchor(blocks, i, at.whole ? "" : at.exact), exact: at.exact, whole: at.whole } });
   const twins = all.filter(i => blocks[i].sect === sect && sameText(i)).length;
-  const k = blocks.findIndex(b => b.key === key);
-  if (k >= 0 && (twins < 2 && (at.twins || 1) < 2 || twins === at.twins && inPlace(k))) return hit(k, "kept");
+  const k = blocks.findIndex(b => b.key === key), detached = { state: "detached", i: -1, akey: old, label: note.anchor, at };
+  if (k >= 0 && at.twins == null) {
+    // Saved before notes kept their twin count (a slice 2 note, or an older one): it cannot say whether its block had
+    // twins, so the key holds only with no twin now, no suffix, and its old place: the slice 2 ordinal (its block's
+    // count in the section), or else its neighbours or the words around its quote. Anything else detaches.
+    const ord = (/\/[a-z]+([1-9][0-9]*)#[0-9a-f]{8}$/.exec(old) || [])[1];
+    const place = ord ? all.filter(i => i <= k && blocks[i].sect === sect && blocks[i].type === type).length === +ord : inPlace(k) || quoteInPlace(k);
+    return twins === 1 && !/\.\d+$/.test(key) && place ? hit(k, "kept") : detached;
+  }
+  if (k >= 0 && (twins < 2 && at.twins < 2 || twins === at.twins && inPlace(k))) return hit(k, "kept");
   // Blocks that still hold the note's text: the same text for a whole-block note, the quote for a selection. Where
   // several do, or the text was not unique when the note was written, only its context can pick one; and where the
   // number of copies changed, nothing can.
@@ -740,7 +748,7 @@ function reanchor(note, blocks) {
   if (one >= 0) return hit(one, blocks[one].sect === sect && blocks[one].type === type && (inPlace(one) || quoteInPlace(one)) ? "kept" : "moved");
   const between = all.filter(i => blocks[i].sect === sect && blocks[i].type === type && !holds(i) && inPlace(i));
   if (between.length === 1) return hit(between[0], "edited");
-  return { state: "detached", i: -1, akey: old, label: note.anchor, at };
+  return detached;
 }
 /* tb:helpers:end */
 

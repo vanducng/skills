@@ -961,6 +961,26 @@ function audit(root, args, env = {}) {
 }
 const checks = r => JSON.parse(r.out).failures.map(f => f.check).sort();
 
+test("re-anchoring: a note saved without its twin count holds its key only with no twin, no suffix and its old place", () => {
+  const h = H.textHash, s2 = akey => ({ akey, anchor: "old label", quote: "", kind: "change", text: "t" });
+  const doc = ps => blocksOf(docItems(ps, []));
+  // A slice 2 note on the second of two twins (p3). After either twin is deleted the document reads the same, so the
+  // one left is not evidence: the ordinal no longer matches, and the note detaches.
+  const onTwin = s2(`doc:design/d-context/p3#${h("TBD")}`);
+  assert.equal(H.reanchor(onTwin, doc(["P", "TBD", "TBD", "Q"])).state, "detached", "two twins now");
+  assert.equal(H.reanchor(onTwin, doc(["P", "TBD", "Q"])).state, "detached", "one twin left");
+  assert.equal(H.reanchor(s2(`doc:design/d-context/p2#${h("Only")}`), doc(["P", "Only", "Q"])).state, "kept", "no twins, its old place");
+  assert.equal(H.reanchor(s2(`doc:design/d-context/p2#${h("Only")}`), doc(["New", "P", "Only", "Q"])).state, "detached", "its place moved: detached, never moved");
+  // A note saved before this fix: an anchor with no twin count. It is checked against its neighbours.
+  const v = doc(["Lead paragraph.", "TBD", "TBD", "Tail paragraph."]), i = v.findIndex(b => b.text === "TBD");
+  const { twins, ...at } = H.noteAnchor(v, i, ""), older = { akey: v[i].key, anchor: v[i].label, quote: "", at, state: "kept" };
+  assert.equal(twins, 2);
+  assert.equal(H.reanchor(older, doc(["Lead paragraph.", "TBD", "Tail paragraph."])).state, "detached", "its twin deleted: the one left has other neighbours");
+  assert.equal(H.reanchor({ ...older, akey: v[i + 1].key }, doc(["Lead paragraph.", "TBD", "Tail paragraph."])).state, "detached", "a suffixed key");
+  const u = doc(["Lead paragraph.", "Unique.", "Tail paragraph."]), j = u.findIndex(b => b.text === "Unique."), { twins: _, ...ua } = H.noteAnchor(u, j, "");
+  assert.equal(H.reanchor({ akey: u[j].key, anchor: u[j].label, quote: "", at: ua, state: "kept" }, u).state, "kept", "no twins, in place");
+});
+
 test("audit: a fresh, owned, small board that matches the queue passes", () => {
   const root = tmp(); put(root, "o/p/s", fresh);
   const r = audit(root, ["o/p/s"], { PATH: fakeRig(root, { rigs: [{ name: "prig", status: "running" }] }) });
