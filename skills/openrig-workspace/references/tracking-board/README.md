@@ -13,6 +13,7 @@ When a rig or mission starts with more than one slice, or work will span session
 | Board files | `$OPENRIG_BOARDS_ROOT/<org>/<project>/<slug>/board.json` and `index.html` (default root `~/.share/openrig/boards`) |
 | URL | `https://<machine>.<tailnet>.ts.net/boards/<org>/<project>/<slug>/` (tailnet only) |
 | Slug | the mission codes or a short name: `m8-m9-routing-sms`, `m12-intake-v2` |
+| Documents | `doc-<id>.html` beside `index.html`, one per `docs` entry, written by `render` |
 | Extra pages | other HTML in the same folder (a current-state report, a diagram page), linked from `links` |
 
 The boards root is a capture home (workspace `AGENTS.md`, File homes): it survives the rig but is not git. Decisions and outcomes still go to the mission `NOTES.md` and slice `PROGRESS.md`; the board mirrors them and links back.
@@ -27,7 +28,7 @@ node "$B/board.cjs" render --all                                          # re-r
 node "$B/board.cjs" url <org>/<project>/<slug>
 node "$B/board.cjs" login <org>/<project>/<slug>                         # one-time link that lets a browser send feedback
 node "$B/board.cjs" list
-node "$B/board.cjs" check <org>/<project>/<slug>                         # lint and parse every diagram before render
+node "$B/board.cjs" check <org>/<project>/<slug>                         # lint and parse every diagram, check every document, before render
 node "$B/board.cjs" audit <org>/<project>/<slug> | --all [--json]       # is the board kept? exit 1 on a failure
 bash "$B/serve.sh"                                                        # once per machine boot; idempotent
 bash "$B/status.sh" --rig <rig> --project-dir <project dir> --missions <m8-x,m9-y> \
@@ -57,6 +58,7 @@ When `rig` can't answer, the two checks that need it are skipped and the output 
 | `links` | `[[title, url]]` | consoles, PRs, tickets, docs |
 | `sections` | `[{id, title, nav?, place?, html}]` | hand-written HTML cards (intent, design, knowledge references). `nav` is the short label in the rail and menu (set it when the title is long). `place`: omitted puts the card between the headline block and the missions (as before); `"after"` puts it right after the missions; `"bottom"` puts it after the decision log (risks). Tables in `html` become stacked rows on a phone when their first row is `<th>` cells. A `<p class="sub">` is muted small text |
 | `diagrams` | `{id: "<Mermaid text>"}` | drawn by pele at render time into `<div data-diagram="id"></div>` placed in a section, or under a slice that names it; see Diagram conventions |
+| `docs` | `[{id, src}]` | Markdown documents, each drawn as its own page `doc-<id>.html` in the board's shell; see Documents. `id` is lowercase letters, digits, `.`, `_` and `-`; `src` is the Markdown file, absolute or relative to the board folder |
 
 ## Reading the board
 
@@ -71,6 +73,15 @@ The page is built for a phone first and scales up; it needs no network beyond it
 - **Theme and print.** Follows the system dark mode until the Theme button is used, then remembers the choice (`?theme=light|dark` overrides it for one load). Print opens every section on a light page. Without JavaScript the page shows a plain summary written at render time.
 - **Links are checked.** Only `http(s)`, `mailto`, same-page anchors and relative paths become links, in `needs`, `pr`, `log` evidence and `links`; anything else is shown as text.
 - **Errors.** Data that cannot be parsed shows an error card instead of a blank page; a section that fails to draw does not stop the rest.
+
+## Documents
+
+A plan, a design or a review that should read as a page, not a section card, is a Markdown file listed in `docs`. `render` converts each one with [pandoc](https://pandoc.org) and writes `doc-<id>.html` from the same `template.html`, so the page keeps the shell: theme, a section rail (a menu on phones) built from its `##` and `###` headings, a search over the document, the chat button and the Changes sheet. The index lists the documents in a **Documents** card after the headline block, with a rail entry.
+
+- **Converting.** `pandoc -f gfm-raw_html -t html5 --sandbox` with `markdown.lua`: GitHub Markdown (tables, task lists, footnotes, fenced code), no network and no file reads while converting. The gfm reader keeps raw HTML even with `-raw_html`, so the filter turns it into text; a link keeps its target only for `http(s)`, `mailto`, `#` anchors and relative paths; an image becomes a link to it, so the page fetches nothing when viewed. Output that still carries a script, an embed, an event handler or an image is refused. Heading ids get a `d-` prefix (`## Rollout` is `#d-rollout`, and a `[link](#rollout)` in the document follows it).
+- **Reading.** The title is the document's first `# ` heading, else its id. Search shows the parts (from one heading to the next) that match. On a phone a table whose first row is headings becomes stacked rows, and a code block scrolls inside itself. Without JavaScript the page shows the document as rendered.
+- **No pandoc.** `render` still writes the page, with the Markdown source as plain text under a "Renderer missing" notice, says so on stderr and exits 0. `check` exits 1, as it does for a missing source, an id listed twice, an id that is not a file-name word, or a document pandoc fails on. `render` skips a document with one of those problems and says why. Install pandoc 3 with the machine's package manager (`brew install pandoc`, `apt-get install pandoc`).
+- `doc-*.html` belongs to `render`: it removes one whose document is no longer listed (or no longer renders), so name a hand-written page anything else.
 
 ## Feedback from the board
 
@@ -133,8 +144,8 @@ node --test skills/openrig-workspace/references/tracking-board/tests/board.test.
 node skills/openrig-workspace/references/tracking-board/tests/rail.check.cjs         # resizable rail in headless Chrome (local)
 ```
 
-- `fixtures/board.json` is the synthetic board (a done mission, mixed statuses, open and accepted decisions, a long log, facts, links, a diagram, a slice with a statechart, a risks table); `fixtures/empty.json` is what `init` writes. Never put a real board in the repo. `fixtures/long.json` is a long synthetic board for the layout check.
-- Render a fixture into a scratch root and serve it to look at it: `OPENRIG_BOARDS_ROOT=<scratch> node board.cjs render --all`, then `OPENRIG_BOARDS_ROOT=<scratch> OPENRIG_BOARDS_PORT=<free port> node server.cjs`. Check 390, 768 and 1440 wide, light and dark, the Changes sheet, a note box, and one feedback round trip. For the phone note box run `node tests/mobile-composer.check.cjs <rendered index.html> [--shots --out <dir>]`: headless Chrome with the iOS keyboard simulated, asserting every frame while a note is typed. For the layout run `node tests/layout.check.cjs [--shots --out <dir>]`: it renders `fixtures/board.json` and `fixtures/long.json` (a long board: 9 open decisions, a section with 8 dated updates, long section titles) at 390, 768, 1024 and 1440 and checks the lead area, Waiting on you, decisions, section width and folds, the rail and the headline. For the chat run `node tests/mobile-chat.check.cjs [--shots --out <dir>]`: it starts its own server on a scratch root and checks the phone chat frame by frame while typing, plus the desktop sidebar sizes, Cmd/Ctrl+Enter and the unread count. `?now=<ISO time>` fixes the clock for captures.
+- `fixtures/board.json` is the synthetic board (a done mission, mixed statuses, open and accepted decisions, a long log, facts, links, a diagram, a slice with a statechart, a risks table, one document); `fixtures/design-notes.md` is that document (headings, a wide table, a long code block); `fixtures/empty.json` is what `init` writes. Never put a real board in the repo. `fixtures/long.json` is a long synthetic board for the layout check.
+- Render a fixture into a scratch root and serve it to look at it: `OPENRIG_BOARDS_ROOT=<scratch> node board.cjs render --all`, then `OPENRIG_BOARDS_ROOT=<scratch> OPENRIG_BOARDS_PORT=<free port> node server.cjs`. Check 390, 768 and 1440 wide, light and dark, the Changes sheet, a note box, and one feedback round trip. For the phone note box run `node tests/mobile-composer.check.cjs <rendered index.html> [--shots --out <dir>]`: headless Chrome with the iOS keyboard simulated, asserting every frame while a note is typed. For the layout run `node tests/layout.check.cjs [--shots --out <dir>]`: it renders `fixtures/board.json` and `fixtures/long.json` (a long board: 9 open decisions, a section with 8 dated updates, long section titles) at 390, 768, 1024 and 1440 and checks the lead area, Waiting on you, decisions, section width and folds, the rail, the headline and the Documents card; it also renders the fixture document with pandoc and without it and checks, at the same widths, that nothing is wider than the screen, the table stacks on a phone, the code block scrolls inside itself, the shell is there with a rail entry per heading, search works, and the page fetched nothing. For the chat run `node tests/mobile-chat.check.cjs [--shots --out <dir>]`: it starts its own server on a scratch root and checks the phone chat frame by frame while typing, plus the desktop sidebar sizes, Cmd/Ctrl+Enter and the unread count. `?now=<ISO time>` fixes the clock for captures.
 - The page's pure helpers sit between `tb:helpers:start` and `tb:helpers:end` in the script so the tests can load them without a DOM.
 
 ## Rules
