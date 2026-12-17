@@ -20,7 +20,9 @@
 //             inside itself;
 //   shell     the theme, annotate, chat and menu buttons, the search, a link back to the board, a rail or menu entry
 //             per h2 and h3; search hides the parts that do not match; the page fetched nothing;
-//   fallback  without pandoc the page says the renderer is missing and still fits.
+//   notes     every heading, paragraph, list item, table body row, code block and quote has its own key and label
+//             (the page as a whole is no target); with Annotate on, a tap on a table row opens the note box on it;
+//   fallback  without pandoc the page says the renderer is missing, still fits, and its source is one block.
 // Exit 0 when everything holds, 1 with the failures. --shots writes the first screen of each width to --out.
 // Chrome: $CHROME, else the macOS app path, else `google-chrome` on PATH. Needs Node 22 (global WebSocket).
 "use strict";
@@ -142,8 +144,22 @@ const DOC_PROBE = `(() => {
   if (!$('.doccrumb a[href="./"]')) bad.push("shell: no link back to the board");
   const fetched = performance.getEntriesByType("resource").map(e => e.name).filter(n => !n.startsWith("file:"));
   if (fetched.length) bad.push(\`shell: the page fetched \${fetched.join(", ")}\`);
+  const keys = $$("#doc [data-akey]").map(el => el.dataset.akey);
+  if (new Set(keys).size !== keys.length) bad.push("notes: two blocks share a key");
+  if ($("#doc").dataset.akey) bad.push("notes: the whole document is still one note target");
   const note = $(".docnote");
-  if (note) { if (!/Renderer missing/.test(note.textContent)) bad.push("fallback: the notice does not say the renderer is missing"); return bad; }
+  if (note) {
+    if (!/Renderer missing/.test(note.textContent)) bad.push("fallback: the notice does not say the renderer is missing");
+    if (!/^doc:design-notes\\/src1#[0-9a-f]{8}$/.test(keys.join(" "))) bad.push(\`notes: the source is not one block (\${keys.join(" ")})\`);
+    return bad;
+  }
+  const unkeyed = $$("#doc > :is(h1, h2, h3, p, pre, blockquote), #doc li, #doc tbody tr").filter(el => !el.dataset.akey || !el.dataset.label);
+  if (unkeyed.length) bad.push(\`notes: \${unkeyed.length} blocks have no key or label (first: \${unkeyed[0].tagName.toLowerCase()})\`);
+  const row = $$("#doc tbody tr")[1];
+  $('#seg button[data-v="on"]').click(); row.click();
+  const opened = $("#composer").classList.contains("on"), label = $("#cmp-anchor").textContent;
+  if (!opened || label !== row.dataset.label || !/ › table row 2$/.test(label)) bad.push(\`notes: tapping a table row with Annotate on gave "\${opened ? label : "no note box"}"\`);
+  $("#cmpcancel").click(); $('#seg button[data-v="off"]').click();
   const hs = $$("#doc h2[id], #doc h3[id]").map(h => "#" + h.id), nav = $$("#menu a").map(a => a.getAttribute("href"));
   if (!hs.length) bad.push("shell: the document has no headings with ids");
   for (const h of hs) if (!nav.includes(h)) bad.push(\`shell: no rail or menu entry for \${h}\`);
