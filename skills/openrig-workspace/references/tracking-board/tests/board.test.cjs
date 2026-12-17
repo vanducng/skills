@@ -1552,7 +1552,9 @@ test("export cannot run without its scanners, its names or a finished document: 
   const d = exportBoard(root, { ok: ["agreed", "# Fine\n"], asks: ["agreed", qs], noted: ["agreed", "# Noted\n"], rev: ["review", "# Review\n"], drafted: ["draft", "# Draft\n"] });
   fs.mkdirSync(path.join(d, "feedback", "inbox"), { recursive: true });
   fs.writeFileSync(path.join(d, "feedback", "inbox", "a.json"), JSON.stringify({ id: "a", notes: [{ id: "n", kind: "change", anchor: "A", text: "t", key: "doc:noted/p#0123abcd", state: "kept" }] }));
-  const only = tool => { const b = path.join(root, `only-${tool}`); fs.mkdirSync(b, { recursive: true }); fs.symlinkSync(spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim(), path.join(b, tool)); return b; };
+  // The real binary, not a mise shim: run() passes PATH only, and a shim without HOME finds no version.
+  const real = tool => spawnSync("sh", ["-c", `mise which ${tool} 2>/dev/null || command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+  const only = tool => { const b = path.join(root, `only-${tool}`); fs.mkdirSync(b, { recursive: true }); fs.symlinkSync(real(tool), path.join(b, tool)); return b; };
   const empty = path.join(root, "empty-projects"); fs.mkdirSync(empty);
   for (const [args, extra, msg] of [
     [["ok", "--root", p], { PATH: only("pandoc") }, /gitleaks is not installed/],
