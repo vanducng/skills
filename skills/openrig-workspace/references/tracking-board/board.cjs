@@ -208,7 +208,8 @@ function abortedNotes(slug, dir) {
     .map(d => `${slug}: doc ${d.id}: ${counted(counts[d.id].aborted, "note")} from an unfinished send never applied: send them again or drop them`);
 }
 
-// withRig false (render): only the local checks, no rig call, so a hung daemon never slows a render.
+// withRig false (render): only the quick local checks, with no rig call and no pandoc run, so a render stays fast and
+// quiet. doc_agreed is audit's alone.
 function auditBoard(slug, dir, withRig = true) {
   const data = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8"));
   const [org, project] = [data.org || slug.split("/")[0], data.project || slug.split("/")[1]];
@@ -229,8 +230,8 @@ function auditBoard(slug, dir, withRig = true) {
   if (n > cap) fail("section_words", `sections hold ${n} words, over the cap ${cap}`);
   // An agreed document may not have an open question or an open or detached sent note. Without a renderer its questions
   // cannot be read, so it fails closed.
-  const counts = docNoteCounts(dir);
-  for (const d of readDocs(data, dir).docs.filter(x => x.status === "agreed")) {
+  const counts = withRig ? docNoteCounts(dir) : {};
+  for (const d of withRig ? readDocs(data, dir).docs.filter(x => x.status === "agreed") : []) {
     const out = markdown(d.text), c = counts[d.id] || {}, q = out.fallback ? 0 : openQuestions(out.html).length;
     const parts = [q && counted(q, "open question"), c.open && counted(c.open, "open note"), c.detached && counted(c.detached, "detached note")].filter(Boolean);
     if (out.fallback) fail("doc_agreed", `doc ${d.id} is agreed, but its questions cannot be checked: ${out.reason}${parts.length ? `; it has ${parts.join(", ")}` : ""}`);
