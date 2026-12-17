@@ -1,3 +1,9 @@
+---
+id: questions
+type: decision-sheet
+status: review
+---
+
 # Sync worker: open questions
 
 The questions below decide how the sync worker spends its retries. Each one is a card on the board.

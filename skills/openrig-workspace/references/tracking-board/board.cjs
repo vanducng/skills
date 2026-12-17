@@ -24,7 +24,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
-const { markdown, docTitle } = require("./markdown.cjs");
+const { markdown, docTitle, docHeader } = require("./markdown.cjs");
 
 const root = process.env.OPENRIG_BOARDS_ROOT || path.join(os.homedir(), ".share", "openrig", "boards");
 const template = path.join(__dirname, "template.html");
@@ -113,7 +113,7 @@ function summary(data, docs = []) {
     `<p>${escHtml([data.phase, data.updated && `updated ${data.updated}`].filter(Boolean).join(", "))}</p>`,
     `<h2>Needs you</h2>${needs.length ? `<ol>${needs.map(n => `<li>${escHtml(n)}</li>`).join("")}</ol>` : "<p>Nothing is waiting on you.</p>"}`,
     `<h2>Open decisions</h2>${open.length ? `<ul>${open.map(d => `<li>${escHtml(d.id)}: ${escHtml(d.q)} Recommended: ${escHtml(d.rec)}</li>`).join("")}</ul>` : "<p>None.</p>"}`,
-    docs.length ? `<h2>Documents</h2><ul>${docs.map(d => `<li><a href="${escHtml(d.href)}">${escHtml(d.title)}</a>${d.questions ? ` (${d.questions.length} open question${d.questions.length === 1 ? "" : "s"})` : ""}</li>`).join("")}</ul>` : "",
+    docs.length ? `<h2>Documents</h2><ul>${docs.map(d => `<li><a href="${escHtml(d.href)}">${escHtml(d.title)}</a>${` (${[d.type, d.status, d.questions && `${d.questions.length} open question${d.questions.length === 1 ? "" : "s"}`].filter(Boolean).join(", ")})`}</li>`).join("")}</ul>` : "",
     `<h2>Missions</h2><ul>${(data.missions || []).map(m => `<li>${escHtml(m.id)} ${escHtml(m.name)}: ${escHtml(m.status)}, ${(m.slices || []).filter(s => s.status === "done").length}/${(m.slices || []).length} slices done</li>`).join("")}</ul>`,
     `<p>${slices.length} slices in all. JavaScript is needed for the full board; board.json beside this file has every row.</p>`,
   ];
@@ -175,6 +175,31 @@ function detachedNotes(slug, dir) {
   return Object.entries(per).map(([where, n]) => `${slug}: ${where}: ${n} note${n === 1 ? "" : "s"} detached in unfinished feedback (the state when sent)`);
 }
 
+// Sent notes per document (a note belongs to doc <id> by its key, doc:<id>/...): open and detached in unfinished batches,
+// and aborted in batches the seat did not finish (status aborted), whose notes were never applied. Notes not sent yet
+// live only in the browser, so nothing here counts them.
+function docNoteCounts(dir) {
+  const per = {}, add = (n, what) => {
+    const id = (/^doc:([^/]+)\//.exec((n && n.key) || "") || [])[1];
+    if (id) (per[id] = per[id] || { open: 0, detached: 0, aborted: 0 })[what]++;
+  };
+  const notesOf = item => (Array.isArray(item && item.notes) ? item.notes : []);
+  for (const { item } of unfinished(dir)) for (const n of notesOf(item)) add(n, n.state === "detached" ? "detached" : "open");
+  const proc = path.join(dir, "feedback", "processing");
+  for (const f of fs.existsSync(proc) ? fs.readdirSync(proc).filter(n => n.endsWith(".json")) : []) {
+    if ((readJson(path.join(dir, "feedback", "status", f)) || {}).state !== "aborted") continue;
+    for (const n of notesOf(readJson(path.join(proc, f)))) add(n, "aborted");
+  }
+  return per;
+}
+const counted = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+// Agreed documents with notes from an aborted send: a note line, never a failure, so they cannot sit unseen.
+function abortedNotes(slug, dir) {
+  const counts = docNoteCounts(dir), { docs } = readDocs(JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8")), dir);
+  return docs.filter(d => d.status === "agreed" && (counts[d.id] || {}).aborted)
+    .map(d => `${slug}: doc ${d.id}: ${counted(counts[d.id].aborted, "note")} from an unfinished send never applied: send them again or drop them`);
+}
+
 // withRig false (render): only the local checks, no rig call, so a hung daemon never slows a render.
 function auditBoard(slug, dir, withRig = true) {
   const data = JSON.parse(fs.readFileSync(path.join(dir, "board.json"), "utf8"));
@@ -194,6 +219,15 @@ function auditBoard(slug, dir, withRig = true) {
   const cap = Number((readJson(path.join(root, ".board-config.json")) || {}).section_words_max) || SECTION_WORDS_DEFAULT;
   const n = (data.sections || []).reduce((sum, s) => sum + words(s.html), 0);
   if (n > cap) fail("section_words", `sections hold ${n} words, over the cap ${cap}`);
+  // An agreed document may not have an open question or an open or detached sent note. Without a renderer its questions
+  // cannot be read, so it fails closed.
+  const counts = docNoteCounts(dir);
+  for (const d of readDocs(data, dir).docs.filter(x => x.status === "agreed")) {
+    const out = markdown(d.text), c = counts[d.id] || {}, q = out.fallback ? 0 : openQuestions(out.html).length;
+    const parts = [q && counted(q, "open question"), c.open && counted(c.open, "open note"), c.detached && counted(c.detached, "detached note")].filter(Boolean);
+    if (out.fallback) fail("doc_agreed", `doc ${d.id} is agreed, but its questions cannot be checked: ${out.reason}${parts.length ? `; it has ${parts.join(", ")}` : ""}`);
+    else if (parts.length) fail("doc_agreed", `doc ${d.id} is agreed with ${parts.join(", ")}`);
+  }
   if (facts.rows) {
     const prefix = new RegExp(`^(?:${escRe(org)}\\.)?${escRe(project)}(?![a-z0-9._-])`, "i");
     const mine = facts.rows.filter(q => (q.tags || []).includes(`project:${org}.${project}`) || prefix.test(q.summary || ""));
@@ -205,7 +239,7 @@ function auditBoard(slug, dir, withRig = true) {
 
 function audit(list, json) {
   const failures = list.flatMap(({ slug, dir }) => { try { return auditBoard(slug, dir); } catch (e) { return [{ board: slug, check: "read", message: e.message }]; } });
-  const notes = [...rigState().notes, ...list.flatMap(({ slug, dir }) => { try { return detachedNotes(slug, dir); } catch { return []; } })];
+  const notes = [...rigState().notes, ...list.flatMap(({ slug, dir }) => { try { return [...detachedNotes(slug, dir), ...abortedNotes(slug, dir)]; } catch { return []; } })];
   if (json) console.log(JSON.stringify({ boards: list.length, failures, notes }, null, 2));
   else {
     for (const f of failures) console.log(`FAIL ${f.board} ${f.check}: ${f.message}`);
@@ -224,8 +258,30 @@ function page(embedded, noscript) {
   return fs.readFileSync(template, "utf8").replace("__BOARD_JSON__", () => json).replace(/<noscript id="summary">[\s\S]*?<\/noscript>/, () => `<noscript id="summary">${noscript}</noscript>`);
 }
 
+// A document's header (README "Documents"): id, title, type, status, and optional stage and publish (kept for export).
+const DOC_TYPES = ["idea", "research", "design", "adr", "decision-sheet", "digest", "spec"];
+const DOC_STATUSES = ["draft", "review", "agreed", "published", "superseded"];
+const HEADER_KEYS = new Set(["id", "title", "type", "status", "stage", "publish"]);
+// The header's fields for the board, and what is wrong with it. A document with no valid status counts as a draft.
+function readHeader(id, text) {
+  const { header, body, problems } = docHeader(text), h = header || {}, issues = problems.map(p => `doc ${id}: ${p}`);
+  if (!header) issues.push(`doc ${id}: no header (a --- block with id, type and status)`);
+  else {
+    for (const k of Object.keys(h)) if (!HEADER_KEYS.has(k)) issues.push(`doc ${id}: unknown header key ${k}`);
+    for (const k of ["id", "type", "status"]) if (!(k in h)) issues.push(`doc ${id}: header has no ${k}`);
+    if ("id" in h && h.id !== id) issues.push(`doc ${id}: header id is ${h.id}, the docs entry says ${id}`);
+    if ("type" in h && !DOC_TYPES.includes(h.type)) issues.push(`doc ${id}: unknown type ${h.type} (${DOC_TYPES.join(", ")})`);
+    if ("status" in h && !DOC_STATUSES.includes(h.status)) issues.push(`doc ${id}: unknown status ${h.status} (${DOC_STATUSES.join(", ")})`);
+  }
+  return {
+    body, issues, title: h.title || docTitle(body, id), type: DOC_TYPES.includes(h.type) ? h.type : "",
+    status: DOC_STATUSES.includes(h.status) ? h.status : "draft", stage: h.stage || "", publish: h.publish || "",
+  };
+}
+
 // The listed documents (`docs: [{id, src}]`, src relative to the board folder) that can be rendered, and the problems:
-// an id that is not a file-name word or is listed twice, a source that is not a file.
+// an id that is not a file-name word or is listed twice, a source that is not a file. A bad header is not a problem
+// here: the document renders as a draft and its issues go to check and stderr.
 const docIdRe = /^[a-z0-9][a-z0-9._-]*$/;
 function readDocs(data, dir) {
   if (data.docs === undefined) return { docs: [], problems: [] };
@@ -239,7 +295,7 @@ function readDocs(data, dir) {
       : !fs.statSync(src, { throwIfNoEntry: false })?.isFile() ? `doc ${id}: source not found: ${d.src}` : "";
     seen.add(id);
     if (problem) problems.push(problem);
-    else { const text = fs.readFileSync(src, "utf8"); docs.push({ id, text, title: docTitle(text, id), href: `doc-${id}.html` }); }
+    else { const h = readHeader(id, fs.readFileSync(src, "utf8")); docs.push({ id, text: h.body, href: `doc-${id}.html`, ...h }); }
   }
   return { docs, problems };
 }
@@ -253,15 +309,16 @@ const openQuestions = html => [...html.matchAll(/<div id="([^"]+)" class="qcard"
 function renderDocs(data, dir) {
   const { docs, problems } = readDocs(data, dir);
   for (const p of problems) console.error(`board: ${p}; not rendered`);
+  for (const d of docs) for (const i of d.issues) console.error(`board: ${i}`);
   const outs = docs.map(d => markdown(d.text));
-  const index = docs.map(({ id, title, href }, i) => {
+  const index = docs.map(({ id, title, href, type, status, stage }, i) => {
     const questions = outs[i].fallback ? [] : openQuestions(outs[i].html);
-    return { id, title, href, ...(questions.length && { questions }) };
+    return { id, title, href, type, status, ...(stage && { stage }), ...(questions.length && { questions }) };
   });
   for (const [i, d] of docs.entries()) {
     const out = outs[i];
     if (out.fallback) console.error(`board: doc ${d.id}: ${out.reason}; the page shows the Markdown source`);
-    const doc = { id: d.id, title: d.title, html: out.html, ...(out.fallback && { fallback: out.fallback }) };
+    const doc = { id: d.id, title: d.title, type: d.type, status: d.status, ...(d.stage && { stage: d.stage }), html: out.html, ...(out.fallback && { fallback: out.fallback }) };
     const shell = { title: data.title, org: data.org, project: data.project, slug: data.slug, updated: data.updated, doc, rendered: { docs: index } };
     const notice = out.fallback ? `<p><b>Renderer ${out.fallback}:</b> the Markdown source is shown as plain text.</p>` : "";
     fs.writeFileSync(path.join(dir, d.href), page(shell, `<div class="card plain"><p><a href="./">${escHtml(data.title)}</a></p>${notice}${out.html}</div>`));
@@ -365,6 +422,7 @@ if (cmd === "init") {
   }
   if (!pele) console.log(`check: pele not installed, parse skipped (npm install --prefix ${peleDir} pele@1.13.0)`);
   const { docs, problems: docIssues } = readDocs(data, dir);
+  for (const d of docs) docIssues.push(...d.issues);
   for (const d of docs) {
     const out = markdown(d.text);
     if (out.fallback) docIssues.push(`doc ${d.id}: ${out.reason}, so its page would show the Markdown source`);

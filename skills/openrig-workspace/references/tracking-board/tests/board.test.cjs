@@ -33,7 +33,7 @@ test("render: question cards, the open ones listed per document; raw HTML in a c
     { id: "d-q-which-alerts-should-page-the-on-call-engineer", q: "Which alerts should page the on-call engineer?" },
     { id: "d-q-what-should-the-release-note-say-to-partners", q: "What should the release note say to partners?" },
   ], "the settled question is not listed");
-  assert.match(index, /<noscript id="summary">[\s\S]*Sync worker: open questions<\/a> \(3 open questions\)/);
+  assert.match(index, /<noscript id="summary">[\s\S]*Sync worker: open questions<\/a> \(decision-sheet, review, 3 open questions\)/);
   const html = embedded(docPage(d, "questions")).doc.html;
   assert.equal((html.match(/class="qcard"/g) || []).length, 4);
   assert.deepEqual([...html.matchAll(/class="qcard" data-kind="([a-z]+)" data-open="([01])"/g)].map(m => m.slice(1).join(":")), ["single:1", "multi:1", "text:1", "single:0"]);
@@ -150,7 +150,7 @@ test("render draws each document as doc-<id>.html in the board shell, and the in
   const r = run(["render", d], { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") });
   assert.equal(r.code, 0, r.err);
   assert.doesNotMatch(r.err, /doc /);
-  const entry = { id: "design-notes", title: "Retry budget: design notes", href: "doc-design-notes.html" };
+  const entry = { id: "design-notes", title: "Retry budget: design notes", href: "doc-design-notes.html", type: "design", status: "review" };
   assert.deepEqual(embedded(fs.readFileSync(path.join(d, "index.html"), "utf8")).rendered.docs, [entry]);
   assert.match(fs.readFileSync(path.join(d, "index.html"), "utf8"), /<noscript id="summary">[\s\S]*<h2>Documents<\/h2><ul><li><a href="doc-design-notes\.html">Retry budget: design notes<\/a>/);
   const html = docPage(d, "design-notes"), data = embedded(html);
@@ -201,7 +201,7 @@ test("without pandoc a document shows its source under a notice: render exits 0,
   assert.match(r.err, /doc design-notes: pandoc is not installed; the page shows the Markdown source/);
   const { doc } = embedded(docPage(d, "design-notes"));
   assert.equal(doc.fallback, "missing");
-  assert.equal(doc.html, `<pre class="dgsrc">${H.esc(fs.readFileSync(path.join(d, "design-notes.md"), "utf8"))}</pre>`);
+  assert.equal(doc.html, `<pre class="dgsrc">${H.esc(fs.readFileSync(path.join(d, "design-notes.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, ""))}</pre>`, "the source without its header, which the bar shows");
   assert.match(templateText, /Renderer missing: pandoc was not installed/);
   const c = run(["check", d], env);
   assert.equal(c.code, 1, c.out);
@@ -212,7 +212,7 @@ test("pandoc reads gfm with raw HTML off in its sandbox; a failure or refused ou
   const root = tmp(), bin = fakePandoc(root);
   const env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: bin };
   const d = put(root, "demo/audit/fake", { ...fixture, docs: [{ id: "ok", src: "ok.md" }, { id: "evil", src: "evil.md" }, { id: "fail", src: "fail.md" }] });
-  for (const n of ["ok", "evil", "fail"]) fs.writeFileSync(path.join(d, `${n}.md`), n.toUpperCase());
+  for (const n of ["ok", "evil", "fail"]) fs.writeFileSync(path.join(d, `${n}.md`), `---\nid: ${n}\ntype: idea\nstatus: draft\n---\n${n.toUpperCase()}`);
   const r = run(["render", d], env);
   assert.equal(r.code, 0, r.err);
   const args = JSON.parse(fs.readFileSync(path.join(root, "args.json"), "utf8"));
@@ -1151,6 +1151,64 @@ test("audit: notes sent as detached in unfinished feedback are counted per docum
   assert.equal(r.code, 0, r.err);
   assert.deepEqual(JSON.parse(r.out).notes, ["o/p/s: doc design: 3 notes detached in unfinished feedback (the state when sent)", "o/p/s: doc other: 1 note detached in unfinished feedback (the state when sent)",
     "o/p/s: index: 1 note detached in unfinished feedback (the state when sent)"], "a detached note with no document key is an index note; done batches are not counted");
+});
+
+test("check: a document header needs id, type and status from their lists; render still draws a bad one as a draft", () => {
+  const root = tmp(), bin = fakePandoc(root), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: bin };
+  const head = lines => `---\n${lines.join("\n")}\n---\n# Heading\n`;
+  const src = {
+    good: head(["id: good", 'title: "Good: a title"', "type: adr", "status: agreed", "stage: M2", "publish: wiki # kept for export"]),
+    none: "# No header\n", badtype: head(["id: badtype", "type: memo", "status: draft"]), badstatus: head(["id: badstatus", "type: idea", "status: final"]),
+    mismatch: head(["id: other", "type: idea", "status: draft"]), unknownkey: head(["id: unknownkey", "type: idea", "status: draft", "owner: x"]),
+    list: head(["id: list", "type: idea", "status: draft", "tags: [a, b]"]), missing: head(["id: missing"]), dup: head(["id: dup", "type: idea", "status: draft", "status: agreed"]),
+  };
+  const d = put(root, "demo/audit/heads", { ...fixture, docs: Object.keys(src).map(id => ({ id, src: `${id}.md` })) });
+  for (const [id, s] of Object.entries(src)) fs.writeFileSync(path.join(d, `${id}.md`), s);
+  const c = run(["check", d], env);
+  assert.equal(c.code, 1, c.out);
+  for (const m of ["doc none: no header (a --- block with id, type and status)", "doc badtype: unknown type memo", "doc badstatus: unknown status final",
+    "doc mismatch: header id is other, the docs entry says mismatch", "doc unknownkey: unknown header key owner", "doc list: header tags is not a single value",
+    "doc missing: header has no type", "doc missing: header has no status", "doc dup: header key status is given twice"]) assert.ok(c.out.includes(m), m);
+  assert.doesNotMatch(c.out, /doc good:/);
+  assert.match(c.out, /check: 9 problem\(s\)/);
+  const r = run(["render", d], env);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.err, /board: doc badtype: unknown type memo/);
+  const docs = Object.fromEntries(embedded(fs.readFileSync(path.join(d, "index.html"), "utf8")).rendered.docs.map(x => [x.id, x]));
+  assert.deepEqual(docs.good, { id: "good", title: "Good: a title", href: "doc-good.html", type: "adr", status: "agreed", stage: "M2" });
+  assert.deepEqual([docs.none.type, docs.none.status, docs.badstatus.status, docs.badtype.type], ["", "draft", "draft", ""], "a bad header renders as an untyped draft");
+  assert.equal(embedded(docPage(d, "good")).doc.status, "agreed");
+});
+
+test("audit: an agreed document fails with an open question or an open or detached sent note; other statuses never; no renderer fails closed", needsPandoc, () => {
+  const root = tmp(), head = (id, status) => `---\nid: ${id}\ntype: design\nstatus: ${status}\n---\n`;
+  const qs = fs.readFileSync(path.join(dir, "fixtures", "questions.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, ""), plain = "# Plain\n\nNothing open here.\n";
+  const all = { draft: ["draft", qs], review: ["review", qs], published: ["published", qs], superseded: ["superseded", qs],
+    clean: ["agreed", plain], asks: ["agreed", qs], noted: ["agreed", plain], lost: ["agreed", plain], gone: ["agreed", plain] };
+  const list = ids => ids.map(id => ({ id, src: `${id}.md` }));
+  const d = put(root, "o/p/s", { ...fresh, docs: list(Object.keys(all)) });
+  for (const [id, [st, body]] of Object.entries(all)) fs.writeFileSync(path.join(d, `${id}.md`), head(id, st) + body);
+  const fb = path.join(d, "feedback"), w = (sub, f, v) => fs.writeFileSync(path.join(fb, sub, f), JSON.stringify(v));
+  for (const sub of ["inbox", "processing", "status", "done"]) fs.mkdirSync(path.join(fb, sub), { recursive: true });
+  const n = (doc, state) => ({ id: "n", kind: "change", anchor: "A", quote: "", text: "t", key: `doc:${doc}/p#0123abcd`, state });
+  const batch = (id, notes) => ({ id, received_at: "2026-11-12T09:50:00", notes });
+  w("inbox", "a.json", batch("a", [n("noted", "kept"), n("draft", "kept"), n("review", "detached")]));
+  w("processing", "b.json", batch("b", [n("lost", "detached")]));
+  w("processing", "c.json", batch("c", [n("clean", "kept"), n("clean", "detached")])); w("done", "c.json", { id: "c", reply: "ok" });
+  w("processing", "e.json", batch("e", [n("gone", "kept"), n("gone", "edited"), n("review", "kept")])); w("status", "e.json", { id: "e", state: "aborted" }); w("done", "e.json", { id: "e", reply: "(aborted)" });
+  const withPandoc = { PATH: fakeRig(root, { rigs: [{ name: "prig", status: "running" }] }) }, rigOnly = { PATH: path.join(root, "bin") };
+  const r = audit(root, ["o/p/s"], withPandoc), out = JSON.parse(r.out);
+  assert.equal(r.code, 1, r.err);
+  assert.deepEqual(checks(r), ["doc_agreed", "doc_agreed", "doc_agreed"]);
+  assert.deepEqual(out.failures.map(f => f.message), ["doc asks is agreed with 3 open questions", "doc noted is agreed with 1 open note", "doc lost is agreed with 1 detached note"],
+    "draft, review, published and superseded never fail; a finished batch is not open; aborted notes are not open");
+  assert.deepEqual(out.notes, ["o/p/s: doc review: 1 note detached in unfinished feedback (the state when sent)", "o/p/s: doc lost: 1 note detached in unfinished feedback (the state when sent)",
+    "o/p/s: doc gone: 2 notes from an unfinished send never applied: send them again or drop them"], "aborted notes are named for agreed documents only, from aborted sends only");
+  put(root, "o/p/s", { ...fresh, docs: list(["draft", "review", "published", "superseded", "clean", "gone"]) });
+  assert.equal(audit(root, ["o/p/s"], withPandoc).code, 0, "the clean set passes");
+  const closed = audit(root, ["o/p/s"], rigOnly), msgs = JSON.parse(closed.out).failures.map(f => f.message);
+  assert.equal(closed.code, 1, closed.out + closed.err);
+  assert.deepEqual(msgs, ["doc clean is agreed, but its questions cannot be checked: pandoc is not installed", "doc gone is agreed, but its questions cannot be checked: pandoc is not installed"], "without a renderer an agreed document fails closed");
 });
 
 test("audit: updated over 24h fails only while the owner's rig is running", () => {
