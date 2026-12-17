@@ -1,3 +1,9 @@
+---
+id: questions-plannotator
+type: decision-sheet
+status: review
+---
+
 # Lists app: sync questions
 
 Written the way Plannotator's guide asks questions, so the same file reads as cards in both.
