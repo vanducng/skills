@@ -37,7 +37,7 @@ bash "$B/status.sh" --rig <rig> --project-dir <project dir> --missions <m8-x,m9-
   --repo <owner/repo> --search "<TICKET-1> OR <TICKET-2> in:title"       # data for a periodic brief
 ```
 
-`audit` fails a board on each of these. `render` warns on the first three only, so it never calls `rig`, and it still writes the page:
+`audit` fails a board on each of these. `render` warns on the first three only, so it never calls `rig` or runs pandoc for the audit, and it still writes the page:
 - no `owner_seat`;
 - feedback in `inbox`, or unfinished in `processing` (no `done` reply, status not done or aborted), for over 30 minutes;
 - section text over `section_words_max` words, set in `<root>/.board-config.json` (default 3000);

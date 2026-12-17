@@ -1299,6 +1299,32 @@ test("render warns on the local checks only and never calls rig", () => {
   assert.ok(fs.existsSync(path.join(d, "index.html")));
 });
 
+test("render never runs doc_agreed: no second pandoc run and no warning, with or without pandoc", () => {
+  const root = tmp(), qs = fs.readFileSync(path.join(dir, "fixtures", "questions.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
+  const d = put(root, "o/p/s", { ...fresh, docs: [{ id: "asks", src: "asks.md" }] });
+  fs.writeFileSync(path.join(d, "asks.md"), `---\nid: asks\ntype: design\nstatus: agreed\n---\n${qs}`);
+  const bin = fakeRig(root), env = { OPENRIG_BOARDS_ROOT: root, OPENRIG_BOARDS_NOW: NOW };
+  for (const PATH of [`${bin}:${process.env.PATH}`, bin]) {
+    const r = run(["render", "o/p/s"], { ...env, PATH });
+    assert.equal(r.code, 0, r.err);
+    assert.doesNotMatch(r.err, /doc_agreed/, PATH === bin ? "without pandoc" : "with pandoc");
+  }
+  if (hasPandoc) assert.match(audit(root, ["o/p/s"], { PATH: `${bin}:${process.env.PATH}` }).out, /doc asks is agreed with 3 open questions/, "audit still checks it");
+});
+
+test("a header key named like an Object method (constructor, toString, hasOwnProperty) is only an unknown key, never a repeat", () => {
+  const { docHeader } = require("../markdown.cjs");
+  const h = docHeader("---\nid: a\nconstructor: x\ntoString: y\nhasOwnProperty: w\n__proto__: z\n---\nBody\n");
+  assert.deepEqual(h.problems, ['header line is not "key: value": __proto__: z'], "a key starts with a letter, so __proto__ never reaches the map");
+  assert.deepEqual({ ...h.header }, { id: "a", constructor: "x", toString: "y", hasOwnProperty: "w" });
+  assert.equal(Object.getPrototypeOf(h.header), null);
+  const root = tmp(), d = put(root, "o/p/s", { ...fresh, docs: [{ id: "a", src: "a.md" }] });
+  fs.writeFileSync(path.join(d, "a.md"), "---\nid: a\ntype: adr\nstatus: draft\nconstructor: x\n---\n# A\n");
+  const r = run(["check", "o/p/s"], { OPENRIG_BOARDS_ROOT: root });
+  assert.match(r.err + r.out, /doc a: unknown header key constructor/);
+  assert.doesNotMatch(r.err + r.out, /given twice/);
+});
+
 test("audit: a feedback file gone between listing and reading is skipped, and the other checks still run", () => {
   const root = tmp(), d = put(root, "o/p/s", { ...fresh, owner_seat: "" }), inbox = path.join(d, "feedback", "inbox");
   fs.mkdirSync(inbox, { recursive: true });

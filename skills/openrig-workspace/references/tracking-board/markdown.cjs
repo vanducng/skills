@@ -33,7 +33,7 @@ function docHeader(text) {
   const s = String(text).replace(/^\uFEFF/, "");
   const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(s);
   if (!m) return { header: null, body: s, problems: [] };
-  const header = {}, problems = [];
+  const header = Object.create(null), problems = []; // a key named constructor or __proto__ is just a key
   for (const line of m[1].split(/\r?\n/)) {
     if (!line.trim() || /^\s*#/.test(line)) continue;
     const kv = /^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
