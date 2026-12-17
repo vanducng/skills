@@ -14,9 +14,44 @@ const dir = path.resolve(__dirname, "..");
 const board = path.join(dir, "board.cjs");
 const templateText = fs.readFileSync(path.join(dir, "template.html"), "utf8");
 const fixture = JSON.parse(fs.readFileSync(path.join(dir, "fixtures", "board.json"), "utf8"));
+const { markdown } = require(path.join(dir, "markdown.cjs"));
 const tmps = [];
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "tb-test-")); tmps.push(d); return d; };
 test.after(() => { for (const d of tmps) fs.rmSync(d, { recursive: true, force: true }); });
+const hasPandoc = spawnSync("pandoc", ["--version"]).status === 0;
+const needsPandoc = { skip: !hasPandoc && "pandoc is not installed" };
+
+test("render: question cards, the open ones listed per document; raw HTML in a card is text, an unknown block loses its attributes", needsPandoc, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tb-q-"));
+  const d = put(root, "demo/audit/questions", { ...fixture, docs: [{ id: "questions", src: "questions.md" }] });
+  fs.copyFileSync(path.join(dir, "fixtures", "questions.md"), path.join(d, "questions.md"));
+  const r = run(["render", d], { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") });
+  assert.equal(r.code, 0, r.err);
+  const index = fs.readFileSync(path.join(d, "index.html"), "utf8");
+  assert.deepEqual(embedded(index).rendered.docs[0].questions, [
+    { id: "d-q-which-retry-budget-should-the-sync-worker-use", q: "Which retry budget should the sync worker use?" },
+    { id: "d-q-which-alerts-should-page-the-on-call-engineer", q: "Which alerts should page the on-call engineer?" },
+    { id: "d-q-what-should-the-release-note-say-to-partners", q: "What should the release note say to partners?" },
+  ], "the settled question is not listed");
+  assert.match(index, /<noscript id="summary">[\s\S]*Sync worker: open questions<\/a> \(3 open questions\)/);
+  const html = embedded(docPage(d, "questions")).doc.html;
+  assert.equal((html.match(/class="qcard"/g) || []).length, 4);
+  assert.deepEqual([...html.matchAll(/class="qcard" data-kind="([a-z]+)" data-open="([01])"/g)].map(m => m.slice(1).join(":")), ["single:1", "multi:1", "text:1", "single:0"]);
+  assert.match(html, /A &lt;b&gt;shared&lt;\/b&gt; budget/, "raw HTML inside a card is text");
+  assert.match(html, /<span class="qchoice" data-rec="1" data-settled="1"><span class="qbox">\u2612<\/span> <span class="qlabel">Week 2<\/span>/);
+  assert.match(html, /<div class="qwho">\s*<p>Answered: reviewer@example\.com, 2026-12-16<\/p>/);
+  assert.match(html, /<p>This paragraph sat in an unknown block\.<\/p>/);
+  assert.doesNotMatch(html, /onclick|evil|data-x|id="d-plain"/, "an unknown block keeps its text, not its id, class or attributes");
+  for (const src of ["::: {onclick=x .evil}\nPlain content.\n:::\n", "::: evil\nPlain content.\n:::\n", '::: {#top style="color:red"}\nPlain content.\n:::\n'])
+    assert.equal(markdown(src).html, "<p>Plain content.</p>\n", src);
+  const dashes = markdown(":::question\nWhich?\n\n- [ ] A \u2014 em\n- [ ] B \u2013 en\n- [ ] C - hyphen\n- [ ] D-E\n:::\n").html;
+  assert.deepEqual([...dashes.matchAll(/<span class="qlabel">([^<]*)<\/span>(?:<span class="qdesc"> \u2014 ([^<]*)<\/span>)?/g)].map(m => [m[1], m[2] || ""]),
+    [["A", "em"], ["B", "en"], ["C", "hyphen"], ["D-E", ""]], "an em dash, an en dash or a spaced hyphen splits the label from the description");
+  const q = markdown(":::question\nPick <img src=x onerror=alert(1)> one\n\n- [ ] A\n- [ ] B\n:::\n");
+  assert.equal(q.fallback, undefined, "a card whose text quotes markup still renders: no text goes into an attribute");
+  assert.match(q.html, /<p>Pick &lt;img src=x onerror=alert\(1\)&gt; one<\/p>/);
+  fs.rmSync(root, { recursive: true, force: true });
+});
 
 function run(args, env = {}) {
   const r = spawnSync(process.execPath, [board, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
@@ -94,8 +129,6 @@ test("render without a fixture-like board still works (init output)", () => {
 
 // ---- documents -------------------------------------------------------------------------------------------------
 
-const hasPandoc = spawnSync("pandoc", ["--version"]).status === 0;
-const needsPandoc = { skip: !hasPandoc && "pandoc is not installed" };
 const docPage = (d, id) => fs.readFileSync(path.join(d, `doc-${id}.html`), "utf8");
 // A stand-in for pandoc on an otherwise empty PATH: records its arguments; input with EVIL gets markup a document may
 // not carry, FAIL makes it exit 3.
@@ -183,7 +216,7 @@ test("pandoc reads gfm with raw HTML off in its sandbox; a failure or refused ou
   const r = run(["render", d], env);
   assert.equal(r.code, 0, r.err);
   const args = JSON.parse(fs.readFileSync(path.join(root, "args.json"), "utf8"));
-  for (const [i, v] of [["-f", "gfm-raw_html"], ["--id-prefix=d-"], ["--lua-filter", path.join(dir, "markdown.lua")]]) assert.equal(args[args.indexOf(i) + (v ? 1 : 0)], v ?? i);
+  for (const [i, v] of [["-f", "gfm-raw_html+fenced_divs"], ["--id-prefix=d-"], ["--lua-filter", path.join(dir, "markdown.lua")]]) assert.equal(args[args.indexOf(i) + (v ? 1 : 0)], v ?? i);
   assert.ok(args.includes("--sandbox"));
   assert.match(embedded(docPage(d, "ok")).doc.html, /^<h2 id="d-x">X<\/h2><pre><code>a onclick=&quot;b&quot;/, "escaped text that reads like an attribute is not refused");
   assert.equal(embedded(docPage(d, "evil")).doc.fallback, "failed");
@@ -388,7 +421,7 @@ test("render draws a statechart in the role palette: no inline colors reach pele
 // ---- the page's pure helpers --------------------------------------------------------------------------------------
 
 const helperSrc = /\/\* tb:helpers:start[^\n]*\n([\s\S]*?)\/\* tb:helpers:end \*\//.exec(templateText)[1];
-const H = new Function(`${helperSrc}\nreturn { esc, md, safeHref, parseWhen, relTime, prLabel, signoffHtml, pillClass, sliceSig, decSig, diffBoard, snapshot, idOf, orderMissions, STATUSES, blockKeys, textHash, noteAnchor, reanchor, migrateKey };`)();
+const H = new Function(`${helperSrc}\nreturn { esc, md, safeHref, parseWhen, relTime, prLabel, signoffHtml, pillClass, sliceSig, decSig, diffBoard, snapshot, idOf, orderMissions, STATUSES, blockKeys, textHash, noteAnchor, reanchor, migrateKey, textKeys, reindexNote };`)();
 
 test("esc escapes the five HTML characters", () => {
   assert.equal(H.esc(`<a href="x" onclick='y'>&</a>`), "&lt;a href=&quot;x&quot; onclick=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
@@ -450,8 +483,8 @@ test("status pills: known statuses keep their class, unknown ones are shown as p
 
 test("changed-since: new or different slices and decisions and new log rows are found", () => {
   const before = H.snapshot(fixture);
-  assert.deepEqual(H.diffBoard(before, H.snapshot(fixture)), { slices: [], decisions: [], log: [] });
-  assert.deepEqual(H.diffBoard(null, H.snapshot(fixture)), { slices: [], decisions: [], log: [] }, "first visit marks nothing");
+  assert.deepEqual(H.diffBoard(before, H.snapshot(fixture)), { slices: [], decisions: [], log: [], facts: [] });
+  assert.deepEqual(H.diffBoard(null, H.snapshot(fixture)), { slices: [], decisions: [], log: [], facts: [] }, "first visit marks nothing");
   const next = JSON.parse(JSON.stringify(fixture));
   next.missions[1].slices[2].progress = 80;
   next.missions[1].slices.push({ id: "M1.9", name: "New", owner: "x", status: "planned", progress: 0, note: "" });
@@ -461,6 +494,67 @@ test("changed-since: new or different slices and decisions and new log rows are 
   assert.deepEqual(diff.slices.sort(), ["M1.3", "M1.9"]);
   assert.deepEqual(diff.decisions, ["Q1"]);
   assert.equal(diff.log.length, 1);
+  next.facts.unshift(["A new fact", "src"]); next.facts[1] = [`${next.facts[1][0]}, edited`, next.facts[1][1]];
+  assert.deepEqual(H.diffBoard(before, H.snapshot(next)).facts, ["A new fact", `${fixture.facts[0][0]}, edited`], "a new or edited fact is changed");
+  const old = { ...before }; delete old.facts;
+  assert.deepEqual(H.diffBoard(old, H.snapshot(next)).facts, [], "a snapshot from before facts were kept marks no fact");
+});
+
+test("index keys: a log row or fact is keyed by its text, so a row added on top moves no key; twins get .2, .3", () => {
+  const keys = H.textKeys("l", ["a|x", "b|y", "a|x", "a|x"]);
+  assert.match(keys[0], /^l:[0-9a-f]{8}$/);
+  assert.deepEqual(keys.slice(2), [`${keys[0]}.2`, `${keys[0]}.3`]);
+  assert.notEqual(keys[0], keys[1]);
+  assert.deepEqual(H.textKeys("l", ["new|z", "a|x", "b|y"]).slice(1), keys.slice(0, 2), "adding a row on top keeps the others' keys");
+  assert.equal(H.textKeys("f", ["a|x"])[0].replace(/^f/, "l"), keys[0], "facts hash the same way under f:");
+});
+
+test("index keys: a note on a twin row detaches when the number of rows with its text changes, never moves", () => {
+  const rows = texts => ({ l: H.textKeys("l", texts).map((key, i) => ({ key, label: `Done log › ${i}`, text: texts[i] })), f: [] });
+  const two = rows(["a|x", "b|y", "a|x"]), [k1, , k2] = two.l.map(r => r.key);
+  assert.equal(k2, `${k1}.2`);
+  const onSecond = { id: "n", kind: "change", akey: k2, anchor: "Done log › 2", quote: "", text: "t", twins: 2 };
+  assert.equal(H.reindexNote(onSecond, two).state, undefined, "same rows: kept");
+  assert.equal(H.reindexNote(onSecond, rows(["c|z", "a|x", "b|y", "a|x"])).state, undefined, "another row added above: kept");
+  for (const [what, texts] of [["an identical row added above", ["a|x", "a|x", "b|y", "a|x"]], ["the identical row above deleted", ["b|y", "a|x"]],
+    ["an identical row added below", ["a|x", "b|y", "a|x", "a|x"]]]) {
+    const r = H.reindexNote(onSecond, rows(texts));
+    assert.equal(r.state, "detached", `${what}: detached`);
+    assert.equal(r.akey, k2, `${what}: the key is not moved`);
+  }
+  const onFirst = { ...onSecond, akey: k1 };
+  assert.equal(H.reindexNote(onFirst, rows(["b|y", "a|x"])).state, "detached", "the first twin, its twin deleted: detached (nothing says which one went)");
+  assert.equal(H.reindexNote({ ...onSecond, state: "detached" }, two).state, undefined, "the count is back: kept again");
+  assert.equal(H.reindexNote({ ...onSecond, twins: undefined }, two).state, "detached", "a note that does not know its count holds only without twins");
+  assert.equal(H.reindexNote({ ...onFirst, twins: 1 }, rows(["a|x"])).state, undefined);
+});
+
+test("index keys: old position notes move to the one row that fits; edited or removed rows detach and come back", () => {
+  const row = (k, label, text) => ({ key: k, label, text });
+  const rows = { l: [row("l:aaaaaaaa", "Done log › 2026-11-09 09:00", "2026-11-09 09:00 New on top e"), row("l:bbbbbbbb", "Done log › 2026-11-08 09:58", "2026-11-08 09:58 Merged the filters e")],
+    f: [row("f:cccccccc", "Facts › Intake volume", "Intake volume 41/s src"), row("f:dddddddd", "Facts › Intake volume", "Intake volume 190 peak src")] };
+  const n = (akey, anchor, quote = "", extra = {}) => ({ id: "n", kind: "change", akey, anchor, quote, text: "t", ...extra });
+  assert.equal(H.reindexNote(n("l:0", "Done log › 2026-11-08 09:58"), rows).akey, "l:bbbbbbbb", "old l:0 follows its row's label, not its position");
+  assert.equal(H.reindexNote(n("l:0", "Done log › 2026-11-08 09:58"), rows).state, undefined);
+  assert.equal(H.reindexNote(n("l:0", "Done log › 2026-11-08 09:58"), rows).twins, 1, "a migrated note stores how many rows have its text");
+  assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume", "190 peak"), rows).akey, "f:dddddddd", "the quote picks between two rows with one label");
+  assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume"), rows).state, "detached", "two rows fit: detached, never guessed");
+  assert.equal(H.reindexNote(n("f:1", "Facts › Intake volume"), rows).akey, "f:1");
+  assert.equal(H.reindexNote(n("l:4", "Done log › 2026-01-01 00:00"), rows).state, "detached", "no row fits");
+  const gone = H.reindexNote(n("l:4", "Done log › 2026-11-08 09:58", "", { state: "detached" }), rows);
+  assert.equal(gone.akey, "l:4", "an old note detached once stays detached");
+  assert.equal(H.reindexNote(n("l:eeeeeeee", "Done log › x"), rows).state, "detached", "a text key no row has: detached");
+  const back = H.reindexNote(n("l:bbbbbbbb", "Done log › 2026-11-08 09:58", "", { state: "detached" }), rows);
+  assert.equal(back.state, undefined, "the row's text is back: kept again");
+  assert.equal(back.akey, "l:bbbbbbbb");
+  const twin = { l: [row("l:12345678", "Done log › a", "a"), row("l:12345678.2", "Done log › a", "a")] };
+  assert.equal(H.reindexNote(n("l:12345678", "Done log › b", "", { twins: 2 }), twin).akey, "l:12345678", "an all-digit hash is a text key, not a position");
+  assert.equal(H.reindexNote(n("l:12345678", "Done log › b", "", { twins: 2 }), twin).state, undefined);
+  assert.equal(H.reindexNote(n("l:12345678.2", "Done log › a", "", { twins: 2 }), twin).akey, "l:12345678.2");
+  for (const other of ["doc:x/p#0123abcd", "s:M1.1", "", undefined]) {
+    const k = n(other, "A", "", { state: "edited" });
+    assert.equal(H.reindexNote(k, rows), k, `${other} is left as it is`);
+  }
 });
 
 test("orderMissions lists open missions first and finished ones after, keeping board order in each group", () => {
@@ -815,6 +909,37 @@ test("feedback: a note keeps a well-formed document block key and state; anythin
   } finally { s.stop(); }
 });
 
+test("feedback: an answer keeps its choices, Other and recommended in shape; who comes from the sign-in, never the body", async () => {
+  const s = await server("owner@example.com\n");
+  try {
+    const key = "doc:questions/d-retry-budget/q#0123abcd";
+    const notes = [
+      { id: "a1", kind: "answer", anchor: "Q", key, quote: "Which?", text: "", choices: ["Shared per partner"], other: "", recommended: true, who: "someone else", extra: 1 },
+      { id: "a2", kind: "answer", anchor: "Q", key, text: "a note", choices: Array.from({ length: 25 }, (_, i) => `c${i}`).concat(["x".repeat(300), 7, "", null]), other: "o".repeat(2500), recommended: "yes" },
+      { id: "a3", kind: "answer", anchor: "Q", key, text: "", choices: "Shared", other: "Something else" },
+      { id: "a4", kind: "answer", anchor: "Q", key, text: " ", choices: [], other: " " },
+      { id: "c1", kind: "change", anchor: "A", text: "t", choices: ["dropped"], recommended: true },
+    ];
+    const r = await fetch(`${s.base}/feedback`, { method: "POST", headers: { "content-type": "application/json", "tailscale-user-login": "owner@example.com", "tailscale-user-name": "Sample Owner" }, body: JSON.stringify({ notes, who: "Mallory" }) });
+    assert.equal(r.status, 202);
+    const inbox = path.join(s.root, "demo/audit/sample/feedback/inbox");
+    const [item] = fs.readdirSync(inbox).map(f => JSON.parse(fs.readFileSync(path.join(inbox, f), "utf8")));
+    assert.equal(item.who, "Sample Owner", "who is the signed-in name");
+    assert.deepEqual(item.notes.map(n => n.id), ["a1", "a2", "a3", "c1"], "an answer with no choice, no Other and no note is dropped");
+    assert.deepEqual(item.notes[0], { id: "a1", kind: "answer", anchor: "Q", quote: "Which?", text: "", key, choices: ["Shared per partner"], other: "", recommended: true });
+    assert.equal(item.notes[1].choices.length, 20);
+    assert.ok(item.notes[1].choices.every(c => typeof c === "string" && c.length <= 200));
+    assert.equal(item.notes[1].other.length, 2000);
+    assert.equal(item.notes[1].recommended, false, "recommended is true only as the boolean");
+    assert.deepEqual([item.notes[2].choices, item.notes[2].other], [[], "Something else"]);
+    assert.equal("choices" in item.notes[3] || "recommended" in item.notes[3], false, "only an answer carries answer fields");
+    const c = await fetch(`${s.base}/feedback`, { method: "POST", headers: { "content-type": "application/json", cookie: `board_k=${s.token}` }, body: JSON.stringify({ notes: [notes[0]], who: "Mallory" }) });
+    assert.equal(c.status, 202);
+    const files = fs.readdirSync(inbox).sort(), last = JSON.parse(fs.readFileSync(path.join(inbox, files[files.length - 1]), "utf8"));
+    assert.equal("who" in last, false, "the login link names nobody, and the body cannot");
+  } finally { s.stop(); }
+});
+
 const chatOf = (s, headers, body) => fetch(`${s.base}/chat`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 const threadOf = (s, headers, q = "") => fetch(`${s.base}/thread${q}`, { headers });
 
@@ -1013,18 +1138,19 @@ test("audit: feedback left in inbox or unfinished in processing over 30 minutes 
   assert.doesNotMatch(msgs, /b-new|d-done|e-aborted/);
 });
 
-test("audit: notes sent as detached in unfinished feedback are counted per document, as their state at Send, without failing", () => {
+test("audit: notes sent as detached in unfinished feedback are counted per document and for the index, as their state at Send, without failing", () => {
   const root = tmp(), d = put(root, "o/p/s", fresh), fb = path.join(d, "feedback");
   for (const sub of ["inbox", "processing", "done"]) fs.mkdirSync(path.join(fb, sub), { recursive: true });
   const n = (state, key) => ({ id: "n", kind: "change", anchor: "A", quote: "", text: "t", key, state });
   const item = (sub, id, notes) => fs.writeFileSync(path.join(fb, sub, `${id}.json`), JSON.stringify({ id, received_at: "2026-11-12T09:50:00", notes }));
   item("inbox", "a", [n("detached", "doc:design/d-x/p#0123abcd"), n("detached", "doc:design/p#0123abce"), n("moved", "doc:design/p#0123abcf"), n("detached", "doc:other/p#0123abcd")]);
-  item("processing", "b", [n("detached", "doc:design/p#0123abcd")]);
-  item("processing", "c", [n("detached", "doc:design/p#0123abcd")]);
+  item("processing", "b", [n("detached", "doc:design/p#0123abcd"), n("detached")]);
+  item("processing", "c", [n("detached", "doc:design/p#0123abcd"), n("detached"), n("kept")]);
   fs.writeFileSync(path.join(fb, "done", "c.json"), JSON.stringify({ id: "c", reply: "ok" }));
   const r = audit(root, ["o/p/s"], { PATH: fakeRig(root, { rigs: [{ name: "prig", status: "running" }] }) });
   assert.equal(r.code, 0, r.err);
-  assert.deepEqual(JSON.parse(r.out).notes, ["o/p/s: doc design: 3 notes detached in unfinished feedback (the state when sent)", "o/p/s: doc other: 1 note detached in unfinished feedback (the state when sent)"]);
+  assert.deepEqual(JSON.parse(r.out).notes, ["o/p/s: doc design: 3 notes detached in unfinished feedback (the state when sent)", "o/p/s: doc other: 1 note detached in unfinished feedback (the state when sent)",
+    "o/p/s: index: 1 note detached in unfinished feedback (the state when sent)"], "a detached note with no document key is an index note; done batches are not counted");
 });
 
 test("audit: updated over 24h fails only while the owner's rig is running", () => {
