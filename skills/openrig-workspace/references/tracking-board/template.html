@@ -744,7 +744,29 @@ const allSlices = missions.flatMap(m => (m.slices || []).map(s => ({ ...s, missi
 const count = st => allSlices.filter(s => s.status === st).length;
 const openDec = decisions.filter(d => d.status !== "accepted"), accDec = decisions.filter(d => d.status === "accepted");
 const doneN = count("done"), total = allSlices.length;
-const store = `board-notes:${location.pathname}`;
+// One board, one batch: the index and its document pages keep their notes, the chat draft and the chat's unread mark
+// under the board directory, so Changes lists every page's notes and Send sends them together. A half-written note and
+// the reload state stay with their page.
+const dirOf = p => p.replace(/[^/]*\.html$/, "").replace(/\/?$/, "/");
+const boardDir = dirOf(location.pathname), store = `board-notes:${boardDir}`, pageStore = `board-notes:${location.pathname}`;
+const pageOf = p => p.slice(dirOf(p).length).replace(/^index\.html$/, ""), pageHere = pageOf(location.pathname);
+// Keys from when each page kept its own: fold them into the board's without losing a note.
+(function foldPageKeys() {
+  let keys = []; try { keys = Object.keys(localStorage); } catch { return; }
+  for (const k of keys) {
+    const m = /^(board-notes|board-seen):(.*?)(:[a-z]+)?$/.exec(k);
+    if (!m || m[2] === boardDir || dirOf(m[2]) !== boardDir || m[3] === ":draft") continue;
+    const [, kind, from, suffix = ""] = m, to = `${kind}:${boardDir}${suffix}`, v = ls.get(k), cur = ls.get(to);
+    if (kind === "board-notes" && !suffix) {
+      let have, add; try { have = JSON.parse(cur || "[]"); add = JSON.parse(v || "[]"); } catch { continue; }
+      if (!Array.isArray(have) || !Array.isArray(add)) continue;
+      const ids = new Set(have.map(n => n && n.id));
+      ls.set(to, JSON.stringify([...have, ...add.filter(n => n && !ids.has(n.id)).map(n => ({ page: pageOf(from), ...n }))]));
+    } else if (suffix === ":seen") { if (!cur || String(v) > cur) ls.set(to, v); }
+    else if (cur == null && (kind === "board-notes" || !pageOf(from))) ls.set(to, v);
+    ls.del(k);
+  }
+})();
 const label = s => STATUSES[s] || String(s || "Unknown");
 const pill = s => `<span class="pill ${pillClass(s)}">${esc(label(s))}</span>`;
 const safeRun = (name, fn) => { try { return fn(); } catch (e) { return `<section class="card emptycard" role="alert"><b>${esc(name)} could not be drawn</b><p class="meta mono">${esc(e.message || e)}</p></section>`; } };
@@ -758,15 +780,15 @@ const mIds = new Map(missions.map(m => [m, idOf(`m-${m.id}`, used)]));
 const secIds = new Map(sections.map(s => [s, idOf(s.id, used)]));
 
 // ---- Visits: what changed since the last time this browser opened the board ----
-const seenKey = `board-seen:${location.pathname}`;
+const seenKey = `board-seen:${boardDir}`;
 const snap = snapshot(b), thisUpdated = String(b.updated ?? "");
 let seen = null; try { seen = JSON.parse(ls.get(seenKey) || "null"); } catch { seen = null; }
 const sameVisit = ss.get(`${seenKey}:visit`) === "1";
 let baseline = null, baselineAt = null;
 if (seen && seen.base && sameVisit) { baseline = seen.base; baselineAt = seen.baseAt; }
 else if (seen && seen.snap) { baseline = seen.snap; baselineAt = seen.at; }
-ss.set(`${seenKey}:visit`, "1");
-ls.set(seenKey, JSON.stringify({ snap, at: nowMs(), updated: thisUpdated, base: baseline, baseAt: baselineAt }));
+// Only the index records a visit: a document page carries none of the slices, decisions or log it compares.
+if (!doc) { ss.set(`${seenKey}:visit`, "1"); ls.set(seenKey, JSON.stringify({ snap, at: nowMs(), updated: thisUpdated, base: baseline, baseAt: baselineAt })); }
 const changes = diffBoard(baseline, snap);
 const changedSlice = new Set(changes.slices), changedDec = new Set(changes.decisions), changedLog = new Set(changes.log);
 const changedN = changes.slices.length + changes.decisions.length + changes.log.length;
@@ -1113,6 +1135,10 @@ const byKey = k => $$("[data-akey]").find(x => x.dataset.akey === k);
 let targetEl = null, cmpFocus = null;
 const markTarget = el => { if (targetEl) targetEl.classList.remove("target"); targetEl = el || null; if (targetEl) targetEl.classList.add("target"); };
 const saveNotes = () => { ls.set(store, JSON.stringify(notes)); paintNotes(); };
+// A note made on another page of this board: its row names that page and links to it.
+const elsewhere = n => typeof n.page === "string" && n.page !== pageHere && /^(?:[\w.-]+\.html)?$/.test(n.page);
+// Another tab of this board changed the notes: show them, so a save here does not drop that tab's notes.
+addEventListener("storage", e => { if (e.key !== store) return; try { const v = JSON.parse(e.newValue || "[]"); if (Array.isArray(v)) { notes = v; paintNotes(); } } catch { /* keep ours */ } });
 const setStatus = (t, cls) => { const el = $("#fbstatus"); el.className = `status${cls ? ` ${cls}` : ""}`; $("span", el).textContent = t; if (cls === "err") el.setAttribute("role", "alert"); else el.setAttribute("role", "status"); };
 function marks() {
   $$(".noted").forEach(e => e.classList.remove("noted"));
@@ -1125,7 +1151,7 @@ function paintNotes() {
   const n = notes.length, bd = $("#annotbadge");
   bd.textContent = n; bd.classList.toggle("on", n > 0); annotBtn.setAttribute("aria-label", n ? `Annotate and changes, ${n} note${n === 1 ? "" : "s"}` : "Annotate and changes");
   $("#sheet-h").textContent = n ? `Changes · ${n}` : "Changes";
-  $("#notelist").innerHTML = notes.map((x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${esc(x.anchor)}</span><button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${x.quote ? `<blockquote>${esc(x.quote)}</blockquote>` : ""}<p>${esc(x.text)}</p></div>`).join("") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
+  $("#notelist").innerHTML = notes.map((x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</span><button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${x.quote ? `<blockquote>${esc(x.quote)}</blockquote>` : ""}<p>${esc(x.text)}</p></div>`).join("") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
   const send = $("#send"); send.textContent = n ? `Send feedback (${n})` : "Send feedback"; send.disabled = !n || !authed || !!pending;
   $("#annonotes").textContent = n ? `Notes (${n})` : "Notes";
   marks();
@@ -1190,7 +1216,7 @@ function fit() {
   else if (r.top < top0 + bar) scrollBy({ top: r.top - top0 - bar, behavior: "instant" });
 }
 if (window.visualViewport) { visualViewport.addEventListener("resize", onViewport); visualViewport.addEventListener("scroll", onViewport); }
-function persistDraft() { if (draft) ls.set(`${store}:draft`, JSON.stringify({ ...draft, text: cmpText.value })); else ls.del(`${store}:draft`); }
+function persistDraft() { if (draft) ls.set(`${pageStore}:draft`, JSON.stringify({ ...draft, text: cmpText.value })); else ls.del(`${pageStore}:draft`); }
 function setKind(k) {
   draft.kind = k; $$("#cmp-kind button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.k === k)));
   $("#cmpsave").textContent = k === "chat" ? "To chat" : "Add note";
@@ -1224,7 +1250,7 @@ composer.addEventListener("submit", e => {
   e.preventDefault(); const text = cmpText.value.trim(); if (!text || !draft) return;
   // Chat: the row goes along as context and the message waits in the chat composer for Send.
   if (draft.kind === "chat") { const ctx = { anchor: draft.label, quote: draft.quote }; closeComposer(); toChat(text, ctx); return; }
-  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text });
+  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board" });
   closeComposer(); saveNotes();
   if (panelMode()) openSheet(true);
 });
@@ -1351,7 +1377,7 @@ function chatAuth() {
   chatBtn.hidden = !authed; $('#cmp-kind [data-k="chat"]').hidden = !authed;
   if (!authed) { thread = []; if (chat.classList.contains("on")) openChat(false); return; }
   loadThread();
-  if (ss.get(`${store}:chat`)) { ss.del(`${store}:chat`); openChat(true, true); }
+  if (ss.get(`${pageStore}:chat`)) { ss.del(`${pageStore}:chat`); openChat(true, true); }
 }
 const setChatStatus = (t, cls) => { const el = $("#chatstatus"); el.hidden = !t; el.className = `status${cls ? ` ${cls}` : ""}`; $("span", el).textContent = t || ""; el.setAttribute("role", cls === "err" ? "alert" : "status"); };
 // The textarea grows with its text up to about 6 lines, then scrolls. It is measured on an off-screen copy, so the
@@ -1447,8 +1473,8 @@ if ("EventSource" in window && location.protocol.startsWith("http")) {
     if (pending && d.id === pending) { pending = null; paintNotes(); if (!composer.classList.contains("on")) openChat(true); }
   });
   es.addEventListener("reload", () => {
-    ss.set(`${store}:y`, String(scrollY)); ss.set(`${store}:chat`, chat.classList.contains("on") ? "1" : ""); persistChat();
-    ss.set(`${store}:open`, sheet.classList.contains("on") ? "1" : ""); ss.set(`${store}:focus`, composer.classList.contains("on") ? "1" : ""); persistDraft(); location.reload();
+    ss.set(`${pageStore}:y`, String(scrollY)); ss.set(`${pageStore}:chat`, chat.classList.contains("on") ? "1" : ""); persistChat();
+    ss.set(`${pageStore}:open`, sheet.classList.contains("on") ? "1" : ""); ss.set(`${pageStore}:focus`, composer.classList.contains("on") ? "1" : ""); persistDraft(); location.reload();
   });
   es.onerror = () => { if (!online) setStatus("Feedback server offline: notes stay in this browser.", "err"); };
 } else setStatus("Feedback needs the board server: notes stay in this browser.");
@@ -1479,11 +1505,11 @@ if (doc) {
   $("#sheet .hint").textContent = "With Annotate on, click or tap a heading, paragraph, list item, table row, code block or quote to add a note, or select text in it first to quote it. On a touch screen, pressing and holding a block does the same.";
 }
 apply(); paintNotes();
-const y = ss.get(`${store}:y`); if (y) { ss.del(`${store}:y`); setTimeout(() => scrollTo({ top: +y, behavior: "instant" }), 200); }
+const y = ss.get(`${pageStore}:y`); if (y) { ss.del(`${pageStore}:y`); setTimeout(() => scrollTo({ top: +y, behavior: "instant" }), 200); }
 restoreChat();
-if (ss.get(`${store}:open`)) { ss.del(`${store}:open`); openSheet(true); }
-let savedDraft = null; try { savedDraft = JSON.parse(ls.get(`${store}:draft`) || "null"); } catch { savedDraft = null; }
-if (savedDraft && savedDraft.akey) { const refocus = ss.get(`${store}:focus`) === "1"; ss.del(`${store}:focus`); openComposer(savedDraft, refocus); }
+if (ss.get(`${pageStore}:open`)) { ss.del(`${pageStore}:open`); openSheet(true); }
+let savedDraft = null; try { savedDraft = JSON.parse(ls.get(`${pageStore}:draft`) || "null"); } catch { savedDraft = null; }
+if (savedDraft && savedDraft.akey) { const refocus = ss.get(`${pageStore}:focus`) === "1"; ss.del(`${pageStore}:focus`); openComposer(savedDraft, refocus); }
 if (query.get("annotate")) setAnno(true);
 if (panelMode() && notes.length && !sheet.classList.contains("on")) openSheet(true, true);
 if (location.hash) setTimeout(() => openHash(true), 0);
