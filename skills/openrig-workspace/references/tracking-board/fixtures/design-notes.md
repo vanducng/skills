@@ -1,3 +1,9 @@
+---
+id: design-notes
+type: design
+status: review
+---
+
 # Retry budget: design notes
 
 A synthetic document for the board tests: headings for the rail, a wide table and a long code block for the phone layout, and the usual Markdown inline forms (**bold**, *italic*, `code`, [a link](https://docs.example.test/retry-budget)).
