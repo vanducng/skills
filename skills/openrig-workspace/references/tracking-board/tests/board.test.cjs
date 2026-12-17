@@ -18,8 +18,10 @@ const { markdown } = require(path.join(dir, "markdown.cjs"));
 const tmps = [];
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "tb-test-")); tmps.push(d); return d; };
 test.after(() => { for (const d of tmps) fs.rmSync(d, { recursive: true, force: true }); });
+const hasPandoc = spawnSync("pandoc", ["--version"]).status === 0;
+const needsPandoc = { skip: !hasPandoc && "pandoc is not installed" };
 
-test("render: question cards, the open ones listed per document; raw HTML in a card is text, an unknown block loses its attributes", () => {
+test("render: question cards, the open ones listed per document; raw HTML in a card is text, an unknown block loses its attributes", needsPandoc, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tb-q-"));
   const d = put(root, "demo/audit/questions", { ...fixture, docs: [{ id: "questions", src: "questions.md" }] });
   fs.copyFileSync(path.join(dir, "fixtures", "questions.md"), path.join(d, "questions.md"));
@@ -127,8 +129,6 @@ test("render without a fixture-like board still works (init output)", () => {
 
 // ---- documents -------------------------------------------------------------------------------------------------
 
-const hasPandoc = spawnSync("pandoc", ["--version"]).status === 0;
-const needsPandoc = { skip: !hasPandoc && "pandoc is not installed" };
 const docPage = (d, id) => fs.readFileSync(path.join(d, `doc-${id}.html`), "utf8");
 // A stand-in for pandoc on an otherwise empty PATH: records its arguments; input with EVIL gets markup a document may
 // not carry, FAIL makes it exit 3.
