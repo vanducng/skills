@@ -1546,15 +1546,29 @@ test("export: a secret, another org, a person, an email, a private path or host 
     ["export-c.html: secret in the export's own text (gitleaks github-pat)", 'export-c.html: org "Zenith Labs" in the export\'s own text'], "what only the render adds is checked too");
 });
 
-test("export cannot run without its scanners, its names or a finished document: exit 2 and nothing written", needsExport, () => {
+// The real binary of a tool, never a mise shim: run() passes PATH only (no HOME), where a shim finds no version. The first
+// one on PATH whose real path is not the mise binary, else the real path of `mise which`; null when neither exists.
+function realBinary(tool) {
+  const isShim = f => path.basename(fs.realpathSync(f)) === "mise";
+  for (const d of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    const f = path.join(d, tool);
+    try { fs.accessSync(f, fs.constants.X_OK); if (fs.statSync(f).isFile() && !isShim(f)) return fs.realpathSync(f); } catch { /* not here */ }
+  }
+  const w = spawnSync("mise", ["which", tool], { encoding: "utf8" });
+  const f = w.status === 0 ? w.stdout.trim() : "";
+  try { return f && !isShim(f) ? fs.realpathSync(f) : null; } catch { return null; }
+}
+
+test("export cannot run without its scanners, its names or a finished document: exit 2 and nothing written", needsExport, t => {
+  const bins = { pandoc: realBinary("pandoc"), gitleaks: realBinary("gitleaks") };
+  const missing = Object.keys(bins).filter(k => !bins[k]);
+  if (missing.length) return t.skip(`no real ${missing.join(" or ")} binary outside the mise shims`);
   const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root);
   const qs = fs.readFileSync(path.join(dir, "fixtures", "questions.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
   const d = exportBoard(root, { ok: ["agreed", "# Fine\n"], asks: ["agreed", qs], noted: ["agreed", "# Noted\n"], rev: ["review", "# Review\n"], drafted: ["draft", "# Draft\n"] });
   fs.mkdirSync(path.join(d, "feedback", "inbox"), { recursive: true });
   fs.writeFileSync(path.join(d, "feedback", "inbox", "a.json"), JSON.stringify({ id: "a", notes: [{ id: "n", kind: "change", anchor: "A", text: "t", key: "doc:noted/p#0123abcd", state: "kept" }] }));
-  // The real binary, not a mise shim: run() passes PATH only, and a shim without HOME finds no version.
-  const real = tool => spawnSync("sh", ["-c", `mise which ${tool} 2>/dev/null || command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
-  const only = tool => { const b = path.join(root, `only-${tool}`); fs.mkdirSync(b, { recursive: true }); fs.symlinkSync(real(tool), path.join(b, tool)); return b; };
+  const only = tool => { const b = path.join(root, `only-${tool}`); fs.mkdirSync(b, { recursive: true }); fs.symlinkSync(bins[tool], path.join(b, tool)); return b; };
   const empty = path.join(root, "empty-projects"); fs.mkdirSync(empty);
   for (const [args, extra, msg] of [
     [["ok", "--root", p], { PATH: only("pandoc") }, /gitleaks is not installed/],
