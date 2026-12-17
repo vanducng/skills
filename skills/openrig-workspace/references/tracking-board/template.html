@@ -1212,10 +1212,11 @@ addEventListener("hashchange", openHash);
 
 // ---- Annotate and send feedback ----
 let notes = []; try { notes = JSON.parse(ls.get(store) || "[]"); if (!Array.isArray(notes)) notes = []; } catch { notes = []; }
-// A document may have changed since its notes were written: each note is kept, edited, moved or detached (reanchor).
+// A document may have changed since its notes were written: each of its notes is kept, edited, moved or detached
+// (reanchor). Notes on the index or another document of the board are left as they are.
 if (doc) {
-  const before = JSON.stringify(notes);
-  notes = notes.map(n => { if (!/^doc:/.test(n.akey || "")) return n; const r = reanchor(n, docBlocks); return { ...n, akey: r.akey, anchor: r.label, at: r.at, state: r.state }; });
+  const before = JSON.stringify(notes), mine = `doc:${doc.id}/`;
+  notes = notes.map(n => { if (!String(n.akey || "").startsWith(mine)) return n; const r = reanchor(n, docBlocks); return { ...n, akey: r.akey, anchor: r.label, at: r.at, state: r.state }; });
   if (JSON.stringify(notes) !== before) ls.set(store, JSON.stringify(notes));
 }
 // The quote the seat and the sheet show: an edited or detached note shows the text it was written on.
