@@ -1211,6 +1211,24 @@ test("audit: an agreed document fails with an open question or an open or detach
   assert.deepEqual(msgs, ["doc clean is agreed, but its questions cannot be checked: pandoc is not installed", "doc gone is agreed, but its questions cannot be checked: pandoc is not installed"], "without a renderer an agreed document fails closed");
 });
 
+test("audit: a note key naming __proto__ or constructor counts like any other id", needsPandoc, () => {
+  const root = tmp(), plain = "# Plain\n\nNothing open here.\n";
+  const d = put(root, "o/p/s", { ...fresh, docs: ["constructor", "clean"].map(id => ({ id, src: `${id}.md` })) });
+  for (const id of ["constructor", "clean"]) fs.writeFileSync(path.join(d, `${id}.md`), `---\nid: ${id}\ntype: design\nstatus: agreed\n---\n${plain}`);
+  const fb = path.join(d, "feedback");
+  for (const sub of ["inbox", "processing", "status"]) fs.mkdirSync(path.join(fb, sub), { recursive: true });
+  const n = (key, state) => ({ id: "n", kind: "change", anchor: "A", quote: "", text: "t", key, state });
+  fs.writeFileSync(path.join(fb, "inbox", "a.json"), JSON.stringify({ id: "a", received_at: "2026-11-12T09:50:00",
+    notes: [n("doc:__proto__/p#00000000", "kept"), n("doc:__proto__/p#00000001", "detached"), n("doc:constructor/p#00000000", "kept"), n("doc:toString/p#00000000", "detached")] }));
+  fs.writeFileSync(path.join(fb, "processing", "b.json"), JSON.stringify({ id: "b", received_at: "2026-11-12T09:50:00", notes: [n("doc:__proto__/p#00000002", "kept"), n("doc:constructor/p#00000001", "kept")] }));
+  fs.writeFileSync(path.join(fb, "status", "b.json"), JSON.stringify({ id: "b", state: "aborted" }));
+  const r = audit(root, ["o/p/s"], { PATH: fakeRig(root, { rigs: [{ name: "prig", status: "running" }] }) }), out = JSON.parse(r.out);
+  assert.equal(r.code, 1, r.err);
+  assert.deepEqual(out.failures.map(f => f.message), ["doc constructor is agreed with 1 open note"], "the constructor document's own note fails it; the clean one passes");
+  assert.deepEqual(out.notes, ["o/p/s: doc __proto__: 1 note detached in unfinished feedback (the state when sent)", "o/p/s: doc toString: 1 note detached in unfinished feedback (the state when sent)",
+    "o/p/s: doc constructor: 1 note from an unfinished send never applied: send them again or drop them"]);
+});
+
 test("audit: updated over 24h fails only while the owner's rig is running", () => {
   const root = tmp(); put(root, "o/p/s", { ...fresh, updated: "2026-11-10 09:00" });
   assert.deepEqual(checks(audit(root, ["o/p/s"], { PATH: fakeRig(root, { rigs: [{ name: "prig", status: "running" }] }) })), ["stale"]);

@@ -164,7 +164,7 @@ function* unfinished(dir) {
 // Notes sent as detached (their block or row gone) in unfinished batches, per document and for the index (a note sent
 // with no document key). The state is the page's when the note was sent, not a fresh match against the board now.
 function detachedNotes(slug, dir) {
-  const per = {};
+  const per = Object.create(null);
   for (const { item } of unfinished(dir)) {
     for (const n of Array.isArray(item.notes) ? item.notes : []) {
       if (n.state !== "detached") continue;
@@ -179,7 +179,7 @@ function detachedNotes(slug, dir) {
 // and aborted in batches the seat did not finish (status aborted), whose notes were never applied. Notes not sent yet
 // live only in the browser, so nothing here counts them.
 function docNoteCounts(dir) {
-  const per = {}, add = (n, what) => {
+  const per = Object.create(null), add = (n, what) => {
     const id = (/^doc:([^/]+)\//.exec((n && n.key) || "") || [])[1];
     if (id) (per[id] = per[id] || { open: 0, detached: 0, aborted: 0 })[what]++;
   };
