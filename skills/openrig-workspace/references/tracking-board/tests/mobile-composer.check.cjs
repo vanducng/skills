@@ -3,9 +3,9 @@
 //
 //   node tests/mobile-composer.check.cjs <rendered index.html or doc-<id>.html> [--out <dir>] [--shots]
 //
-// For 390x844 and 375x667 it long-presses a slice row (on a document page, a paragraph, and the box names that block), opens the keyboard (visualViewport shrinks and, as on iOS,
-// scrolls down inside the layout viewport), then types three lines while iOS-style visualViewport scroll events
-// fire on every key. Each animation frame asserts:
+// For 390x844 and 375x667 it long-presses a slice row (on a document page, a paragraph, and the box names that
+// block), opens the keyboard (visualViewport shrinks and, as on iOS, scrolls down inside the layout viewport), then
+// types three lines while iOS-style visualViewport scroll events fire on every key. Each animation frame asserts:
 //   the note box sits exactly on the visual viewport above the keyboard (top = offsetTop, height = height);
 //   the textarea is focused, fully inside the box and the visual viewport, and its height never changes.
 // Exit 0 when every frame holds, 1 with the first failures. --shots writes keyboard-open PNGs to --out.
