@@ -2,6 +2,16 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.111.0](https://github.com/vanducng/skills/compare/v1.110.0...v1.111.0) (2026-12-17)
+
+
+### Features
+
+* **openrig-workspace:** notes on document blocks with stable keys ([#745](https://github.com/vanducng/skills/issues/745)) ([8e0fd26](https://github.com/vanducng/skills/commit/8e0fd2609361aa4a7ff1d3d52586f7ff49f6efb0))
+* **openrig-workspace:** question cards in board documents ([#748](https://github.com/vanducng/skills/issues/748)) ([8955d48](https://github.com/vanducng/skills/commit/8955d483f1bcbafddcb0a60fbc7609b75fe778dd))
+* **openrig-workspace:** render board documents in the board shell with pandoc ([#744](https://github.com/vanducng/skills/issues/744)) ([647c044](https://github.com/vanducng/skills/commit/647c044a98a0d45ec524ea57e67eae48cda407ff))
+* **openrig-workspace:** text keys with kept, edited, moved and detached notes ([#746](https://github.com/vanducng/skills/issues/746)) ([dc339b5](https://github.com/vanducng/skills/commit/dc339b5ec4d3c60b482e8272feb3a16245e25d3c))
+
 ## [1.110.0](https://github.com/vanducng/skills/compare/v1.109.0...v1.110.0) (2026-12-16)
 
 
