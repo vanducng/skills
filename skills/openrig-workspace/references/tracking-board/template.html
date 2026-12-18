@@ -129,6 +129,17 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .menu a:active, .rail a:hover { background: var(--tb-surface-2); }
   .menu a .n, .rail a .n { color: var(--tb-muted); font-size: var(--tb-fs-sm); font-variant-numeric: tabular-nums; }
   .menu a.sub, .rail a.sub { padding-left: var(--tb-sp-6); color: var(--tb-muted); }
+  /* A document page's rail is the board's book: every document by group, the open one with its headings. */
+  .menu .bookgroup, .rail .bookgroup { margin: var(--tb-sp-3) 0 2px; padding: 0 var(--tb-sp-3); font-size: var(--tb-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--tb-muted); }
+  .menu a.book[aria-current="page"], .rail a.book[aria-current="page"] { font-weight: 700; color: var(--tb-accent); background: var(--tb-accent-soft); }
+  .menu a.toc, .rail a.toc { min-height: 34px; padding-left: var(--tb-sp-5); font-size: var(--tb-fs-sm); color: var(--tb-muted); }
+  .menu a.toc.sub, .rail a.toc.sub { padding-left: var(--tb-sp-7); }
+  /* A document reads like a book page: one readable column, left-aligned beside the rail. */
+  .page:has(> #doc) { grid-template-columns: minmax(0, 960px); }
+  .docpager { display: grid; grid-template-columns: 1fr 1fr; gap: var(--tb-sp-3); margin-top: var(--tb-sp-4); }
+  .docpager a { display: grid; gap: 2px; padding: var(--tb-sp-3) var(--tb-sp-4); border: 1px solid var(--tb-line); border-radius: var(--tb-r-md); color: var(--tb-text); text-decoration: none; background: var(--tb-surface); min-width: 0; }
+  .docpager a:hover { border-color: var(--tb-accent); } .docpager .next { grid-column: 2; text-align: right; }
+  .docpager small { color: var(--tb-muted); font-size: var(--tb-fs-xs); } .docpager b { overflow-wrap: anywhere; }
   .menu a > span:first-child, .rail a > span:first-child { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
   .rail, .railgrip { display: none; }
   .menu .menuclose { width: 100%; justify-content: center; margin-bottom: var(--tb-sp-1); } .menu .menuclose:last-child { margin: var(--tb-sp-1) 0 0; }
@@ -154,7 +165,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
     html.rail-drag, html.rail-drag * { cursor: col-resize !important; -webkit-user-select: none; user-select: none; }
     html.rail-off body { --tb-rail-w: 54px; }
     html.rail-off .rail { padding: var(--tb-sp-2) 4px; overflow: hidden; }
-    html.rail-off .rail > a, html.rail-off .railhead h2, html.rail-off .railgrip { display: none; }
+    html.rail-off .rail > a, html.rail-off .rail > .bookgroup, html.rail-off .railhead h2, html.rail-off .railgrip { display: none; }
     html.rail-off .railtog svg { transform: scaleX(-1); }
     html.rail-off .menubtn { display: inline-flex; }
     .page { padding: var(--tb-sp-5) var(--tb-sp-6) var(--tb-sp-7); gap: var(--tb-sp-5); }
@@ -1058,11 +1069,37 @@ const DOC_PILL = { draft: "planned", review: "decide", agreed: "accepted", publi
 const docPill = d => `<span class="pill ${DOC_PILL[d.status] || "planned"}">${esc(DOC_PILL[d.status] ? d.status : "draft")}</span>`;
 // Documents grouped by stage when any has one, else by type; superseded ones last in their group.
 function docsHtml() {
+  const { byStage, groups } = docGroups();
+  const row = d => `<li><a class="linkrow docrow${d.status === "superseded" ? " old" : ""}" href="${esc(safeHref(d.href))}"><span class="lt">${esc(d.title)}</span><span class="lu">${esc([byStage && d.type, d.id].filter(Boolean).join(" · "))}${d.fresh > 0 ? ` · <b class="fresh">${esc(d.fresh)} new</b>` : ""}</span>${docPill(d)}${I.right}</a></li>`;
+  const rows = ds => ds.map(row).join("");
+  return `<section class="card listcard" id="documents" aria-labelledby="documents-h"><h2 id="documents-h">Documents</h2>${[...groups].map(([g, ds]) => `<h3 class="docgroup">${esc(g)}</h3><ul>${rows(ds)}</ul>`).join("")}</section>`;
+}
+// The documents in reading order, by group: the Documents card, a document page's book rail and its pager share it.
+function docGroups() {
   const byStage = docList.some(d => d.stage), groups = new Map();
   for (const d of docList) { const g = (byStage ? d.stage : d.type) || (byStage ? "No stage" : "Other"); groups.set(g, [...(groups.get(g) || []), d]); }
-  const row = d => `<li><a class="linkrow docrow${d.status === "superseded" ? " old" : ""}" href="${esc(safeHref(d.href))}"><span class="lt">${esc(d.title)}</span><span class="lu">${esc([byStage && d.type, d.id].filter(Boolean).join(" · "))}${d.fresh > 0 ? ` · <b class="fresh">${esc(d.fresh)} new</b>` : ""}</span>${docPill(d)}${I.right}</a></li>`;
-  const rows = ds => [...ds.filter(d => d.status !== "superseded"), ...ds.filter(d => d.status === "superseded")].map(row).join("");
-  return `<section class="card listcard" id="documents" aria-labelledby="documents-h"><h2 id="documents-h">Documents</h2>${[...groups].map(([g, ds]) => `<h3 class="docgroup">${esc(g)}</h3><ul>${rows(ds)}</ul>`).join("")}</section>`;
+  for (const [g, ds] of groups) groups.set(g, [...ds.filter(d => d.status !== "superseded"), ...ds.filter(d => d.status === "superseded")]);
+  return { byStage, groups };
+}
+// A rail label is the header's `nav`, else the title without a "Prefix: " that every title in its group shares.
+function docLabels(ds) {
+  const pre = t => { const i = t.indexOf(": "); return i > 0 ? t.slice(0, i + 2) : ""; }, p = pre(ds[0].title);
+  const cut = ds.length > 1 && p && ds.every(d => d.title.startsWith(p) && d.title.length > p.length) ? p.length : 0;
+  return new Map(ds.map(d => { const t = d.nav || d.title.slice(cut); return [d.id, t.charAt(0).toUpperCase() + t.slice(1)]; }));
+}
+function bookNav(headings) {
+  const { groups } = docGroups(), one = groups.size === 1, labels = new Map([...groups.values()].flatMap(ds => [...docLabels(ds)]));
+  const item = d => d.id === doc.id
+    ? `<a class="book" href="#doc" aria-current="page" title="${esc(d.title)}"><span>${esc(labels.get(d.id))}</span></a>${headings}`
+    : `<a class="book" href="${esc(safeHref(d.href))}" title="${esc(d.title)}"><span>${esc(labels.get(d.id))}</span></a>`;
+  return `<a class="book" href="./" title="${esc(b.title || "Tracking board")}"><span>Board overview</span></a>` +
+    [...groups].map(([g, ds]) => `${one ? "" : `<p class="bookgroup">${esc(g)}</p>`}${ds.map(item).join("")}`).join("");
+}
+function docPager() {
+  const order = [...docGroups().groups.values()].flat(), i = order.findIndex(d => d.id === doc.id);
+  if (order.length < 2 || i < 0) return "";
+  const go = (d, cls, label) => d ? `<a class="${cls}" href="${esc(safeHref(d.href))}"><small>${label}</small><b>${esc(d.title)}</b></a>` : "";
+  return `<nav class="docpager" aria-label="Documents">${go(order[i - 1], "prev", "Previous")}${go(order[i + 1], "next", "Next")}</nav>`;
 }
 // A document page: back to the board, a search over the document's parts, the renderer notice, then the document.
 function buildDoc() {
@@ -1075,7 +1112,7 @@ function buildDoc() {
     <div class="toolbar" id="toolbar"><div class="search" role="search"><label class="sr" for="q">Search this document</label>${I.search}<input id="q" type="search" placeholder="Search this document" autocomplete="off" enterkeyhint="search"></div><p class="tcount" id="tcount" aria-live="polite"></p></div>
     ${doc.fallback ? `<p class="card docnote" role="note"><b>${esc(why)}</b>, so its Markdown source is shown as plain text.</p>` : ""}
     ${doc.status === "agreed" ? '<p class="card docnote" role="note" id="docopen" hidden></p>' : ""}
-    <article class="card sect doc" id="doc">${body}</article>`);
+    <article class="card sect doc" id="doc">${body}</article>${docPager()}`);
 }
 // Every block of the document becomes a note target with its key and label (blockKeys).
 let docBlocks = [];
@@ -1216,11 +1253,13 @@ function build() {
 
 // ---- Nav: top-bar menu on phones, sticky rail from 1024 ----
 function buildNav() {
-  const html = (doc ? docNav() : navItems).map(([id, t, n, sub, full]) => `<a href="#${esc(id)}"${sub ? ' class="sub"' : ""} title="${esc(full || t)}"><span>${esc(t)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`).join("");
-  $("#menu").innerHTML = `<button class="ibtn menuclose" type="button">Close menu</button>${html}<button class="ibtn menuclose" type="button">Close menu</button>`; $("#rail").innerHTML = `<div class="railhead"><h2>On this ${doc ? "page" : "board"}</h2><button class="ibtn railtog" type="button" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>${html}`; railTog();
-  const secs = $$("#rail a").map(a => [a, document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)))]).filter(p => p[1]);
+  const link = (cls = "") => ([id, t, n, sub, full]) => `<a href="#${esc(id)}"${sub || cls ? ` class="${[cls, sub && "sub"].filter(Boolean).join(" ")}"` : ""} title="${esc(full || t)}"><span>${esc(t)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
+  const book = doc && docList.length > 1;
+  const html = book ? bookNav(docNav().slice(1).map(link("toc")).join("")) : (doc ? docNav() : navItems).map(link()).join("");
+  $("#menu").innerHTML = `<button class="ibtn menuclose" type="button">Close menu</button>${html}<button class="ibtn menuclose" type="button">Close menu</button>`; $("#rail").innerHTML = `<div class="railhead"><h2>${book ? "Documents" : `On this ${doc ? "page" : "board"}`}</h2><button class="ibtn railtog" type="button" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>${html}`; railTog();
+  const secs = $$(book ? "#rail a.toc" : "#rail a").map(a => [a, document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)))]).filter(p => p[1]);
   let tick = false;
-  const spy = () => { tick = false; let cur = secs[0]; for (const p of secs) if (p[1].getBoundingClientRect().top <= 140) cur = p; for (const p of secs) { if (p === cur) p[0].setAttribute("aria-current", "true"); else p[0].removeAttribute("aria-current"); } };
+  const spy = () => { tick = false; let cur = book ? null : secs[0]; for (const p of secs) if (p[1].getBoundingClientRect().top <= 140) cur = p; for (const p of secs) { if (p === cur) p[0].setAttribute("aria-current", "true"); else p[0].removeAttribute("aria-current"); } };
   addEventListener("scroll", () => { if (!tick) { tick = true; requestAnimationFrame(spy); } }, { passive: true }); spy();
 }
 
