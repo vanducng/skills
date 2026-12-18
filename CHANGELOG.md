@@ -2,6 +2,13 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.112.0](https://github.com/vanducng/skills/compare/v1.111.0...v1.112.0) (2026-12-17)
+
+
+### Features
+
+* **openrig-workspace:** document headers, statuses and the agreed audit ([#750](https://github.com/vanducng/skills/issues/750)) ([2fb420b](https://github.com/vanducng/skills/commit/2fb420bdc01af250efd8d6cc9c4c910b34a248b5))
+
 ## [1.111.0](https://github.com/vanducng/skills/compare/v1.110.0...v1.111.0) (2026-12-17)
 
 
