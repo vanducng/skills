@@ -1,6 +1,7 @@
 -- Pandoc filter for board documents. The gfm reader keeps raw HTML even with -raw_html, so raw HTML becomes text here;
 -- a link with any scheme but http(s) or mailto keeps only its text; an image becomes a link, so viewing loads nothing.
--- Code blocks lose their language class: no highlighting markup, on every pandoc version.
+-- Code blocks lose their language class: no highlighting markup, on every pandoc version. Written as Markdown (export
+-- --md) a block keeps its language when it is one plain word, so a repo still draws a mermaid block.
 -- A fenced div (markdown.cjs turns fenced_divs on) is a question card when its class is question, question-multi or
 -- question-text (the syntax Plannotator reads); any other div is unwrapped, so no id, class or attribute of the author's
 -- reaches the page.
@@ -23,7 +24,9 @@ function RawBlock(el)
 end
 
 function CodeBlock(el)
+  local lang = el.classes[1]
   el.classes = {}
+  if FORMAT:match("^gfm") and lang and lang:match("^[%w_+-]+$") then el.classes = { lang } end
   return el
 end
 
