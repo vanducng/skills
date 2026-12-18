@@ -11,10 +11,12 @@ const UNSAFE = /^<\/?(?:script|style|iframe|frame|object|embed|link|meta|base|fo
 
 const escHtml = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-// {html} from pandoc, or {html, fallback: "missing" | "failed", reason} with the source as plain text.
-function markdown(text) {
+// {html} from pandoc, or {html, fallback: "missing" | "failed", reason} with the source as plain text. `exporting` adds
+// export.lua: settled cards as a decisions table, links only to http(s) and # anchors.
+function markdown(text, { exporting = false } = {}) {
   const plain = (fallback, reason) => ({ html: `<pre class="dgsrc">${escHtml(text)}</pre>`, fallback, reason });
-  const r = spawnSync("pandoc", ARGS, { input: text, encoding: "utf8", timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
+  const args = exporting ? [...ARGS, "--lua-filter", path.join(__dirname, "export.lua")] : ARGS;
+  const r = spawnSync("pandoc", args, { input: text, encoding: "utf8", timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
   if (r.error && r.error.code === "ENOENT") return plain("missing", "pandoc is not installed");
   if (r.error || r.status !== 0) return plain("failed", `pandoc: ${String((r.error && r.error.message) || r.stderr || `exit ${r.status}`).trim().split("\n")[0]}`);
   if ((r.stdout.match(/<[^>]*>/g) || []).some(t => UNSAFE.test(t))) return plain("failed", "pandoc output had markup a document may not carry");
@@ -49,4 +51,4 @@ function docHeader(text) {
   return { header, body: s.slice(m[0].length), problems };
 }
 
-module.exports = { markdown, docTitle, docHeader };
+module.exports = { markdown, docTitle, docHeader, escHtml };

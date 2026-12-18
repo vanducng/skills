@@ -16,6 +16,13 @@ jobs:
         run: bash scripts/validate.sh
       - name: Install pandoc (tracking-board documents)
         run: command -v pandoc || (sudo apt-get update -qq && sudo apt-get install -y -qq pandoc)
+      - name: Install gitleaks (tracking-board export guard)
+        run: |
+          v=8.30.1; f=gitleaks_${v}_linux_x64.tar.gz
+          curl -sSLo "$RUNNER_TEMP/$f" "https://github.com/gitleaks/gitleaks/releases/download/v$v/$f"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks && sudo install "$RUNNER_TEMP/gitleaks" /usr/local/bin/gitleaks
+          gitleaks version
       - name: Run hook test suites
         run: |
           python3 hooks/lib/test_paths.py
