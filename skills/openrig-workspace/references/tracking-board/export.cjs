@@ -31,10 +31,12 @@ table.decisions td:last-child, table.decisions th:last-child { white-space: nowr
 @media print { main { max-width: none; padding: 0; } .wide { overflow: visible; } a { color: inherit; } pre { white-space: pre-wrap; } h1, h2, h3 { break-after: avoid; } tr, pre, blockquote { break-inside: avoid; } }
 @page { margin: 18mm; }`;
 
-// The standalone page. The document's own `# ` heading is its title; without one, the title is added.
+// The standalone page. A document with a top-level heading anywhere keeps its own, as render draws it; only a document
+// with none gets the title added. The meta line follows a heading that opens the page, else it comes first.
 function page({ title, type, status, updated, html }) {
   const meta = `<p class="meta">${escHtml([type, status, updated && `updated ${updated}`].filter(Boolean).join(" · "))}</p>`;
-  const body = /^\s*<h1[\s>]/.test(html) ? html.replace("</h1>", `</h1>\n${meta}`) : `<h1>${escHtml(title)}</h1>\n${meta}\n${html}`;
+  const body = /^\s*<h1[\s>]/.test(html) ? html.replace("</h1>", `</h1>\n${meta}`)
+    : /<h1[\s>]/.test(html) ? `${meta}\n${html}` : `<h1>${escHtml(title)}</h1>\n${meta}\n${html}`;
   return `<!doctype html>
 <html lang="en">
 <head>

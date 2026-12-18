@@ -1524,10 +1524,23 @@ test("export: an agreed or published document becomes one standalone file: no sc
   const rows = [...html.matchAll(/<tr>\n<td>([\s\S]*?)<\/td>\n<td>([\s\S]*?)<\/td>\n<td>([\s\S]*?)<\/td>\n<\/tr>/g)].map(m => m.slice(1));
   assert.deepEqual(rows, [["Do we take this decision?", "Yes, as written", "2026-12-17"], ["What should the note say?", "We pause retries per partner.", "2026-12-16"]]);
   assert.doesNotMatch(html, /Jane|jane@|qcard|Answered/, "who answered is left out, and so are the cards");
+  const tables = html.match(/<table\b[^>]*>/g) || [];
+  assert.deepEqual(tables, ['<table class="decisions">']);
+  assert.equal((html.match(/<div class="wide">\n<table class="decisions">/g) || []).length, tables.length, "every decisions table sits in div.wide");
   const out = path.join(root, "elsewhere", "pub.html"); fs.mkdirSync(path.dirname(out));
   assert.equal(run(["export", "demo/audit/sample", "pub", "--html", "--out", out, "--root", p], env).code, 0, "published exports, --out puts it elsewhere");
   assert.match(fs.readFileSync(out, "utf8"), /<title>pub<\/title>[\s\S]*<main>\n<h1>pub<\/h1>\n<p class="meta">adr · published · updated [^<]+<\/p>\n<p>Shipped\.<\/p>/, "no heading of its own: the title is added");
   assert.deepEqual(fs.readdirSync(d).filter(f => /tmp$/.test(f)), []);
+});
+
+test("export: the title shows once: a document's own heading is kept wherever it is, and only a document without one gets it", needsExport, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root);
+  const d = exportBoard(root, { first: ["agreed", "# First\n\nBody.\n"], later: ["agreed", "Some prose first.\n\n# Later heading\n\nBody.\n"], none: ["agreed", "Only prose.\n"] });
+  const main = id => { assert.equal(run(["export", "demo/audit/sample", id, "--html", "--root", p], env).code, 0); return fs.readFileSync(path.join(d, `export-${id}.html`), "utf8").match(/<main>\n([\s\S]*?)\n*<\/main>/)[1] + "\n"; };
+  const meta = () => `<p class="meta">adr · agreed · updated ${fixture.updated}</p>`;
+  assert.equal(main("first"), `<h1 id="d-first">First</h1>\n${meta()}\n<p>Body.</p>\n`);
+  assert.equal(main("later"), `${meta()}\n<p>Some prose first.</p>\n<h1 id="d-later-heading">Later heading</h1>\n<p>Body.</p>\n`);
+  assert.equal(main("none"), `<h1>none</h1>\n${meta()}\n<p>Only prose.</p>\n`);
 });
 
 test("export: a secret, another org, a person, an email, a private path or host refuses it, line by line, never printing the secret", needsExport, () => {
