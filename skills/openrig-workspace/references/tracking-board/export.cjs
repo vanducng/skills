@@ -1,13 +1,14 @@
-// A document's standalone HTML export, and the guard that runs before it is written (board.cjs export).
-// The page is one file: inline CSS, no script, a Content-Security-Policy that loads nothing, printable.
-// The guard fails closed. It scans the source (with who answered a card left out, as the export leaves it out), the page
-// as written and the page as read, for secrets (gitleaks, redacted) and for private names, hosts, paths and emails
+// A document's export, as one standalone HTML page or as a Markdown file for a repo, and the guard that runs before
+// either is written (board.cjs export). The page is one file: inline CSS, no script, a Content-Security-Policy that loads
+// nothing, printable. The Markdown file is GitHub Markdown with no HTML in it, under a header of title, type and status.
+// The guard fails closed. It scans the source (with who answered a card left out, as the export leaves it out), the file
+// as written and the file as read, for secrets (gitleaks, redacted) and for private names, hosts, paths and emails
 // (private-terms.cjs, whose terms come from the caller's projects root at run time). A hit is a problem; a scanner that
 // cannot run is a stop.
 "use strict";
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { escHtml } = require("./markdown.cjs");
+const { escHtml, docHeader } = require("./markdown.cjs");
 
 const CSS = `:root { color-scheme: light; --text: #131820; --muted: #465163; --line: #d5dbe3; --soft: #f3f5f8; --accent: #0b5cc7; }
 * { box-sizing: border-box; }
@@ -56,16 +57,35 @@ ${body}
 `;
 }
 
+// The Markdown file: a header a repo can read, then the document. Without its own `# ` heading, the title is added.
+function mdFile({ title, type, status, md }) {
+  const q = v => `"${String(v).replace(/[\\"]/g, c => `\\${c}`)}"`;
+  const body = /^# /.test(md) ? md : `# ${title}\n\n${md}`;
+  return `---\ntitle: ${q(title)}\ntype: ${type}\nstatus: ${status}\n---\n\n${body.replace(/\n*$/, "\n")}`;
+}
+
 // The source as the export carries it: `Answered: <who>, <date>` keeps only its date. Line for line, so a hit's line
 // number is the source file's.
 const withoutWho = text => text.replace(/^(\s*Answered\s*:\s*).*?(\d{4}-\d{2}-\d{2})?\s*$/gim, (_, lead, date) => `${lead}${date || ""}`);
-// The page as a reader or a browser takes it: the body's text plus the title and every href, src, title and alt value,
-// with each named and numeric entity read (pandoc's HTML reader knows them all).
-function textOf(html) {
-  const values = [...html.matchAll(/<title>([^<]*)<\/title>|\s(?:href|src|title|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map(m => m[1] ?? m[2] ?? m[3]);
-  const page = html.replace(/<head>[\s\S]*?<\/head>/i, "") + values.map(v => `<p>${v.replace(/</g, "&lt;")}</p>`).join("\n");
-  const r = spawnSync("pandoc", ["-f", "html", "-t", "plain", "--wrap=none"], { input: page, encoding: "utf8", timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
-  if (r.error || r.status !== 0) return { cannot: r.error && r.error.code === "ENOENT" ? "pandoc is not installed" : "pandoc could not read the page back" };
+// The file as a reader or a browser takes it. A page: the body's text plus the title and every href, src, title and alt
+// value, with each named and numeric entity read (pandoc's HTML reader knows them all). Markdown: its text with escapes
+// and entities read, and each front matter value, taken as the board takes it (docHeader), as its own paragraph: the gfm
+// reader drops the block and a docs site shows it. A file opening with --- whose header the board cannot read is refused,
+// never scanned around. The raw file is scanned too, so link targets are seen.
+function textOf(file, format) {
+  let input = file, from = "gfm";
+  if (format === "md") {
+    const { header, body, problems } = docHeader(file);
+    if (/^\uFEFF?---[ \t]*(?:\r?\n|$)/.test(file) && (!header || problems.length))
+      return { refused: "front matter the board cannot read (a ... closer, no closing ---, or a line that is not key: value)" };
+    input = [body, ...Object.values(header || {})].join("\n\n");
+  } else if (format === "html") {
+    const values = [...file.matchAll(/<title>([^<]*)<\/title>|\s(?:href|src|title|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map(m => m[1] ?? m[2] ?? m[3]);
+    input = file.replace(/<head>[\s\S]*?<\/head>/i, "") + values.map(v => `<p>${v.replace(/</g, "&lt;")}</p>`).join("\n");
+    from = "html";
+  }
+  const r = spawnSync("pandoc", ["-f", from, "-t", "plain", "--wrap=none"], { input, encoding: "utf8", timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error || r.status !== 0) return { cannot: r.error && r.error.code === "ENOENT" ? "pandoc is not installed" : "pandoc could not read the export back" };
   return { text: r.stdout };
 }
 
@@ -83,14 +103,15 @@ function gitleaks(text) {
 }
 
 // {cannot: why} when a scanner cannot run, else {problems: [line]} (empty: clean). Lines never hold a secret's text.
-function guard({ source, html, src, out, org, root }) {
+function guard({ source, file, format = "html", src, out, org, root }) {
   if (!root) return { cannot: "no projects root to read names from (--root or $PROJECTS_ROOT)" };
   let pt, terms;
   try { pt = require(path.join(__dirname, "..", "..", "scripts", "private-terms.cjs")); terms = pt.load(root, { own: org || "" }); }
   catch (e) { return { cannot: `private-terms: ${String(e.message).split("\n")[0]}` }; }
-  const read = textOf(html);
+  const read = textOf(file, format);
   if (read.cannot) return { cannot: read.cannot };
-  const text = withoutWho(source), pages = [html, read.text], problems = [];
+  if (read.refused) return { problems: [`${out}: ${read.refused}`] };
+  const text = withoutWho(source), pages = [file, read.text], problems = [];
   const leaks = gitleaks(text), leaksOut = pages.map(gitleaks), stopped = [leaks, ...leaksOut].find(l => l.cannot);
   if (stopped) return { cannot: stopped.cannot };
   for (const h of leaks.hits) problems.push(h.line ? `${src}:${h.line}:${h.col}: secret (gitleaks ${h.rule})` : `${src}: secret (gitleaks ${h.rule})`);
@@ -103,4 +124,4 @@ function guard({ source, html, src, out, org, root }) {
   return { problems };
 }
 
-module.exports = { page, guard };
+module.exports = { page, mdFile, guard };

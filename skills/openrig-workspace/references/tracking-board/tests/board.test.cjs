@@ -1161,7 +1161,7 @@ test("check: a document header needs id, type and status from their lists; rende
   const root = tmp(), bin = fakePandoc(root), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: bin };
   const head = lines => `---\n${lines.join("\n")}\n---\n# Heading\n`;
   const src = {
-    good: head(["id: good", 'title: "Good: a title"', "type: adr", "status: agreed", "stage: M2", "publish: wiki # kept for export"]),
+    good: head(["id: good", 'title: "Good: a title"', "type: adr", "status: agreed", "stage: M2", "publish: wiki team-wiki page 123 # kept for export"]),
     none: "# No header\n", badtype: head(["id: badtype", "type: memo", "status: draft"]), badstatus: head(["id: badstatus", "type: idea", "status: final"]),
     mismatch: head(["id: other", "type: idea", "status: draft"]), unknownkey: head(["id: unknownkey", "type: idea", "status: draft", "owner: x"]),
     list: head(["id: list", "type: idea", "status: draft", "tags: [a, b]"]), missing: head(["id: missing"]), dup: head(["id: dup", "type: idea", "status: draft", "status: agreed"]),
@@ -1185,7 +1185,7 @@ test("check: a document header needs id, type and status from their lists; rende
 });
 
 test("audit: an agreed document fails with an open question or an open or detached sent note; other statuses never; no renderer fails closed", needsPandoc, () => {
-  const root = tmp(), head = (id, status) => `---\nid: ${id}\ntype: design\nstatus: ${status}\n---\n`;
+  const root = tmp(), head = (id, status) => `---\nid: ${id}\ntype: design\nstatus: ${status}\n${status === "published" ? "published: 2026-12-17 https://example.com/pull/1\n" : ""}---\n`;
   const qs = fs.readFileSync(path.join(dir, "fixtures", "questions.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, ""), plain = "# Plain\n\nNothing open here.\n";
   const all = { draft: ["draft", qs], review: ["review", qs], published: ["published", qs], superseded: ["superseded", qs],
     clean: ["agreed", plain], asks: ["agreed", qs], noted: ["agreed", plain], lost: ["agreed", plain], gone: ["agreed", plain] };
@@ -1555,17 +1555,33 @@ test("export: a secret, another org, a person, an email, a private path or host 
   for (let i = 0; i + 8 <= token.length; i++) assert.ok(!(r.out + r.err).includes(token.slice(i, i + 8)), "no part of the secret is printed");
   assert.deepEqual(fs.readdirSync(d).filter(f => /export|tmp$/.test(f)), [], "nothing written, no temp file");
   const { guard } = require("../export.cjs");
-  assert.deepEqual(guard({ source: "# Clean\n", html: `<h1>Clean</h1><p>Zenith Labs</p><p>${token}</p>`, src: "c.md", out: "export-c.html", org: "demo", root: p }).problems,
+  assert.deepEqual(guard({ source: "# Clean\n", file: `<h1>Clean</h1><p>Zenith Labs</p><p>${token}</p>`, src: "c.md", out: "export-c.html", org: "demo", root: p }).problems,
     ["export-c.html: secret in the export's own text (gitleaks github-pat)", 'export-c.html: org "Zenith Labs" in the export\'s own text'], "what only the render adds is checked too");
 });
 
-test("export cannot run without its scanners, its names or a finished document: exit 2 and nothing written", needsExport, () => {
+// The real binary of a tool, never a mise shim: run() passes PATH only (no HOME), where a shim finds no version. The first
+// one on PATH whose real path is not the mise binary, else the real path of `mise which`; null when neither exists.
+function realBinary(tool) {
+  const isShim = f => path.basename(fs.realpathSync(f)) === "mise";
+  for (const d of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    const f = path.join(d, tool);
+    try { fs.accessSync(f, fs.constants.X_OK); if (fs.statSync(f).isFile() && !isShim(f)) return fs.realpathSync(f); } catch { /* not here */ }
+  }
+  const w = spawnSync("mise", ["which", tool], { encoding: "utf8" });
+  const f = w.status === 0 ? w.stdout.trim() : "";
+  try { return f && !isShim(f) ? fs.realpathSync(f) : null; } catch { return null; }
+}
+
+test("export cannot run without its scanners, its names or a finished document: exit 2 and nothing written", needsExport, t => {
+  const bins = { pandoc: realBinary("pandoc"), gitleaks: realBinary("gitleaks") };
+  const missing = Object.keys(bins).filter(k => !bins[k]);
+  if (missing.length) return t.skip(`no real ${missing.join(" or ")} binary outside the mise shims`);
   const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root);
   const qs = fs.readFileSync(path.join(dir, "fixtures", "questions.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n/, "");
   const d = exportBoard(root, { ok: ["agreed", "# Fine\n"], asks: ["agreed", qs], noted: ["agreed", "# Noted\n"], rev: ["review", "# Review\n"], drafted: ["draft", "# Draft\n"] });
   fs.mkdirSync(path.join(d, "feedback", "inbox"), { recursive: true });
   fs.writeFileSync(path.join(d, "feedback", "inbox", "a.json"), JSON.stringify({ id: "a", notes: [{ id: "n", kind: "change", anchor: "A", text: "t", key: "doc:noted/p#0123abcd", state: "kept" }] }));
-  const only = tool => { const b = path.join(root, `only-${tool}`); fs.mkdirSync(b, { recursive: true }); fs.symlinkSync(spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim(), path.join(b, tool)); return b; };
+  const only = tool => { const b = path.join(root, `only-${tool}`); fs.mkdirSync(b, { recursive: true }); fs.symlinkSync(bins[tool], path.join(b, tool)); return b; };
   const empty = path.join(root, "empty-projects"); fs.mkdirSync(empty);
   for (const [args, extra, msg] of [
     [["ok", "--root", p], { PATH: only("pandoc") }, /gitleaks is not installed/],
@@ -1613,14 +1629,14 @@ test("export guard: the page is scanned as written and as read, entities decoded
   assert.equal(r.err, 'export refused: export-adr.html: org "zenith" in the export\'s own text\nexport refused: 1 problem(s); nothing written\n', "a term only in an href");
   assert.deepEqual(fs.readdirSync(d).filter(f => /export|tmp$/.test(f)), []);
   const { guard } = require("../export.cjs");
-  const check = html => guard({ source: "# Clean\n", html, src: "c.md", out: "e.html", org: "demo", root: p }).problems;
+  const check = html => guard({ source: "# Clean\n", file: html, src: "c.md", out: "e.html", org: "demo", root: p }).problems;
   assert.deepEqual(check("<p>Zen&#x69;th&nbsp;Labs</p>"), ['e.html: org "Zenith Labs" in the export\'s own text'], "numeric and named entities are read");
   assert.deepEqual(check(`<p>&#${token.charCodeAt(0)};${token.slice(1)}</p>`), ["e.html: secret in the export's own text (gitleaks github-pat)"]);
   assert.deepEqual(check('<p><img src="x.png" alt="J&#97;ne Roe"></p>'), ['e.html: person "Roe" in the export\'s own text', 'e.html: person "Jane Roe" in the export\'s own text'], "an alt value, as written and read");
   assert.deepEqual(check("<html><head><title>Zen&#105;th Labs</title></head><body><p>Fine</p></body></html>"), ['e.html: org "Zenith Labs" in the export\'s own text'], "the title, read");
   const keep = process.env.PATH, only = path.join(root, "only-gitleaks"); fs.mkdirSync(only);
   fs.symlinkSync(spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8" }).stdout.trim(), path.join(only, "gitleaks"));
-  try { process.env.PATH = only; assert.deepEqual(guard({ source: "# C\n", html: "<p>C</p>", src: "c.md", out: "e.html", org: "demo", root: p }), { cannot: "pandoc is not installed" }, "the page must be read back"); }
+  try { process.env.PATH = only; assert.deepEqual(guard({ source: "# C\n", file: "<p>C</p>", src: "c.md", out: "e.html", org: "demo", root: p }), { cannot: "pandoc is not installed" }, "the page must be read back"); }
   finally { process.env.PATH = keep; }
   assert.deepEqual(check("<!-- zenith --><p>Fine</p>"), ['e.html: org "zenith" in the export\'s own text'], "the page as written, comments too");
   assert.deepEqual(check('<p title="clean">Fine &amp; plain</p>'), []);
@@ -1646,4 +1662,127 @@ test("export writes only inside the board unless --out is absolute, and never fo
   fs.unlinkSync(path.join(d, "export-ok.html.tmp"));
   assert.equal(run(["export", "demo/audit/sample", "ok", "--html", "--out", "sub-ok.html", "--root", p], env).code, 0, "a relative --out inside the board");
   assert.ok(fs.existsSync(path.join(d, "sub-ok.html")));
+});
+
+// Slice 9 (publish targets): the Markdown export for a repo, the publish field's shape, and the published record.
+const withCode = `${settled}
+\`\`\`mermaid
+flowchart LR
+  a --> b
+\`\`\`
+
+\`\`\`{.weird attr=x}
+x
+\`\`\`
+
+Done. <b onclick="x">raw</b>
+`;
+
+test("export --md: GitHub Markdown under a title, type and status header; decisions without who; safe links; code keeps a plain language; no HTML", needsExport, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root);
+  const d = exportBoard(root, { adr: ["agreed", withCode], pub: ["published", "Shipped.\n"] });
+  const r = run(["export", "demo/audit/sample", "adr", "--md", "--root", p], env);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /exported doc adr: .*export-adr\.md/);
+  const md = fs.readFileSync(path.join(d, "export-adr.md"), "utf8");
+  assert.match(md, /^---\ntitle: "Retry budget ADR"\ntype: adr\nstatus: agreed\n---\n\n# Retry budget ADR\n/);
+  assert.match(md, /Read \[the guide\]\(https:\/\/example\.com\/guide\), the notes, write, \[Rollout\]\(#rollout\) and Image: a chart\./);
+  assert.match(md, /\| Do we take this decision\? +\| Yes, as written +\| 2026-12-17 \|/);
+  assert.match(md, /\| What should the note say\? +\| We pause retries per partner\. +\| 2026-12-16 \|/);
+  assert.match(md, /``` ?mermaid\nflowchart LR\n  a --> b\n```/, "a plain language word is kept (pandoc writes ``` mermaid, which CommonMark reads the same)");
+  assert.doesNotMatch(md, /weird|attr=/, "anything else on a fence is dropped");
+  assert.match(md, /Done\. \\<b onclick="x"\\>raw\\<\/b\\>/, "raw HTML stays text");
+  assert.doesNotMatch(md, /Jane|jane@|Answered|qcard|:::|(?<!\\)<[a-z]/i, "no who, no card markup, no tag (an escaped \\< is text)");
+  assert.equal(run(["export", "demo/audit/sample", "pub", "--md", "--root", p], env).code, 0);
+  assert.equal(fs.readFileSync(path.join(d, "export-pub.md"), "utf8"), '---\ntitle: "pub"\ntype: adr\nstatus: published\n---\n\n# pub\n\nShipped.\n', "no heading of its own: the title is added");
+  for (const [type, why] of [["", /^export cannot run: notype\.md: the header has no type line \(idea, /], ["type: memo", /^export cannot run: notype\.md:4: type: memo is not one of idea, /]]) {
+    fs.writeFileSync(path.join(d, "notype.md"), `---\nid: notype\nstatus: agreed\n${type}\n---\n# N\n`);
+    const data = JSON.parse(fs.readFileSync(path.join(d, "board.json"), "utf8"));
+    if (!data.docs.some(x => x.id === "notype")) fs.writeFileSync(path.join(d, "board.json"), JSON.stringify({ ...data, docs: [...data.docs, { id: "notype", src: "notype.md" }] }));
+    const r = run(["export", "demo/audit/sample", "notype", "--md", "--root", p], env);
+    assert.equal(r.code, 2, r.err);
+    assert.match(r.err, why, "the source's type line is named, not the export");
+    assert.ok(!fs.existsSync(path.join(d, "export-notype.md")));
+  }
+  for (const args of [["adr"], ["adr", "--html", "--md"]]) assert.equal(run(["export", "demo/audit/sample", ...args, "--root", p], env).code, 2, `usage: ${args.join(" ")}`);
+});
+
+test("export --md: the same guard on what leaves: a secret, another org or an email refuses it and writes nothing", needsExport, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") }, p = projectsRoot(root), token = fakeToken();
+  const d = exportBoard(root, { adr: ["agreed", `# ADR\n\nZenith Labs runs it.\nMail ops@example.org.\nkey = "${token}"\n`] });
+  const r = run(["export", "demo/audit/sample", "adr", "--md", "--root", p], env);
+  assert.equal(r.code, 1, r.err);
+  assert.match(r.err, /export refused: adr\.md:\d+:\d+: secret \(gitleaks [a-z-]+\)/);
+  assert.match(r.err, /export refused: adr\.md:\d+: org "Zenith Labs"/);
+  assert.match(r.err, /export refused: adr\.md:\d+: email/);
+  assert.match(r.err, /export refused: \d+ problem\(s\); nothing written\n$/);
+  for (let i = 0; i + 8 <= token.length; i++) assert.ok(!(r.out + r.err).includes(token.slice(i, i + 8)), "no part of the secret is printed");
+  assert.deepEqual(fs.readdirSync(d).filter(f => /export|tmp$/.test(f)), []);
+  const { guard } = require("../export.cjs");
+  assert.deepEqual(guard({ source: "# Clean\n", file: `# Clean\n\n[x](https://box.example.ts.net/a) Zenith&#32;Labs\n`, format: "md", src: "c.md", out: "e.md", org: "demo", root: p }).problems,
+    ['e.md: org "zenith" in the export\'s own text', "e.md: tailnet host in the export's own text", 'e.md: org "Zenith Labs" in the export\'s own text'],
+    "the file is scanned as written (link targets, the org id) and as read (entities: the org name)");
+  const header = title => guard({ source: "# Clean\n", file: `---\ntitle: "${title}"\ntype: adr\nstatus: agreed\n---\n\n# Clean\n`, format: "md", src: "c.md", out: "e.md", org: "demo", root: p }).problems;
+  for (const title of ["&#90;enith Labs", "Zenith&nbsp;Labs", "&#x5A;enith Labs"])
+    assert.ok(header(title).includes('e.md: org "Zenith Labs" in the export\'s own text'), `an entity-encoded org in the front matter title is refused: ${title}`);
+  assert.deepEqual(header("Retry budget"), [], "a clean header passes");
+  const raw = file => guard({ source: "# Clean\n", file, format: "md", src: "c.md", out: "e.md", org: "demo", root: p }).problems;
+  const unreadable = ["e.md: front matter the board cannot read (a ... closer, no closing ---, or a line that is not key: value)"];
+  assert.deepEqual(raw('---\ntitle: "&#90;enith Labs"\n...\n\n# Clean\n'), unreadable, "a ... closer is refused, not scanned around");
+  assert.deepEqual(raw('---\ntitle: "&#90;enith Labs"\n'), unreadable, "no closing --- is refused");
+  assert.deepEqual(raw("---\n- &#90;enith Labs\n---\n# Clean\n"), unreadable, "a line that is not key: value is refused");
+  assert.ok(raw('---\ntitle: "&#90;enith Labs"\n---').includes('e.md: org "Zenith Labs" in the export\'s own text'), "--- at EOF is read and scanned");
+});
+
+test("check: the publish field is none, html, repo-docs <repo> <path.md> or wiki <wiki> page|new ...; published is a date and a URL", () => {
+  const root = tmp(), bin = fakePandoc(root), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none"), PATH: bin };
+  const good = ["none", "html", "repo-docs projects docs/decisions/0042-retry.md", "wiki confluence page 123456", "wiki team-wiki new SPACE", "wiki team-wiki new SPACE 987"];
+  const bad = {
+    "wiki": "publish wiki needs", "wiki confluence page": "publish wiki needs", "wiki confluence edit 1": "publish wiki needs", "wiki confluence new S 1 2": "publish wiki needs",
+    "repo-docs projects": "publish repo-docs needs a repo id and a path", "repo-docs projects ../x.md": "is not a relative .md path", "repo-docs projects /etc/x.md": "is not a relative .md path",
+    "repo-docs projects docs/x.html": "is not a relative .md path", "repo-docs a/b docs/x.md": "publish repo-docs needs", "html x": "publish html takes nothing after it", "email": "unknown publish target email",
+  };
+  const docs = {};
+  good.forEach((v, i) => { docs[`g${i}`] = `publish: ${v}`; });
+  Object.keys(bad).forEach((v, i) => { docs[`b${i}`] = `publish: ${v}`; });
+  docs.p0 = "published: 2026-12-17 https://example.com/pr/1";
+  docs.p1 = "published: yesterday https://example.com/pr/1";
+  docs.p2 = "published: 2026-12-17 file:///tmp/x";
+  const d = put(root, "demo/audit/pub", { ...fixture, docs: Object.keys(docs).map(id => ({ id, src: `${id}.md` })) });
+  for (const [id, line] of Object.entries(docs)) fs.writeFileSync(path.join(d, `${id}.md`), `---\nid: ${id}\ntype: adr\nstatus: agreed\n${line}\n---\n# H\n`);
+  const c = run(["check", d], env);
+  assert.equal(c.code, 1, c.out);
+  assert.doesNotMatch(c.out, /doc (g\d|p0):/, "the good forms pass");
+  Object.values(bad).forEach((m, i) => assert.ok(c.out.split("\n").some(l => l.includes(`doc b${i}: `) && l.includes(m)), `b${i}: ${m}\n${c.out}`));
+  for (const id of ["p1", "p2"]) assert.match(c.out, new RegExp(`doc ${id}: published is not "<YYYY-MM-DD> <http\\(s\\) URL>"`));
+});
+
+test("published: status published and one published line, replaced on a second run; only an agreed document; audit flags one without the line", needsPandoc, () => {
+  const root = tmp(), env = { OPENRIG_BOARDS_ROOT: root, PELE_DIR: path.join(root, "none") };
+  const d = exportBoard(root, { adr: ["agreed", "# ADR\n\nBody.\n"], draft: ["draft", "# D\n"], old: ["published", "# Old\n"] });
+  fs.writeFileSync(path.join(d, "adr.md"), "---\nid: adr\ntype: adr\nstatus: agreed\npublish: repo-docs projects docs/adr.md\n---\n# ADR\n\nBody.\n");
+  let r = run(["published", "demo/audit/sample", "adr", "--where", "https://example.com/pull/7", "--date", "2026-12-17"], env);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out.trim().split("\n").at(-1), "doc adr published 2026-12-17: https://example.com/pull/7");
+  assert.equal(fs.readFileSync(path.join(d, "adr.md"), "utf8"), "---\nid: adr\ntype: adr\nstatus: published\npublished: 2026-12-17 https://example.com/pull/7\npublish: repo-docs projects docs/adr.md\n---\n# ADR\n\nBody.\n");
+  r = run(["published", "demo/audit/sample", "adr", "--where", "https://example.com/pull/8", "--date", "2026-12-18"], env);
+  assert.equal(r.code, 0, r.err);
+  assert.equal((fs.readFileSync(path.join(d, "adr.md"), "utf8").match(/^published: .*$/gm) || []).join(), "published: 2026-12-18 https://example.com/pull/8", "one line, the latest");
+  for (const [args, why] of [[["draft", "--where", "https://example.com/x"], /only an agreed document/], [["adr", "--where", "not a url"], /must be one http\(s\) URL/],
+    [["adr", "--where", "https://example.com/x", "--date", "17-12-2026"], /YYYY-MM-DD/], [["adr", "--where", "https://example.com/x", "--date", "2026-02-31"], /YYYY-MM-DD/],
+    [["adr", "--where", "https://example.com/x", "--date", "2026-13-01"], /YYYY-MM-DD/], [["nope", "--where", "https://example.com/x"], /no document nope/], [["adr"], /usage/]]) {
+    const x = run(["published", "demo/audit/sample", ...args], env);
+    assert.equal(x.code, 2, args.join(" "));
+    assert.match(x.err, why);
+  }
+  assert.deepEqual(fs.readdirSync(d).filter(f => /tmp$|lock/.test(f)), [], "no temp or lock left");
+  const board = JSON.parse(fs.readFileSync(path.join(d, "board.json"), "utf8"));
+  fs.writeFileSync(path.join(d, "board.json"), JSON.stringify({ ...board, missions: undefined, decisions: undefined }));
+  const broken = run(["published", "demo/audit/sample", "adr", "--where", "https://example.com/pull/9", "--date", "2026-12-19"], env);
+  assert.equal(broken.code, 2, "a render failure is not a success");
+  assert.match(broken.err, /doc adr is published, but the board did not render: /);
+  fs.writeFileSync(path.join(d, "board.json"), JSON.stringify(board));
+  const a = audit(root, ["demo/audit/sample"], { PATH: fakeRig(root, { rigs: [] }) });
+  assert.deepEqual(JSON.parse(a.out).failures.filter(f => f.check === "doc_published").map(f => f.message),
+    ["doc old is published but says nothing of where or when: board.cjs published <board> old --where <url>"]);
 });
