@@ -171,7 +171,8 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
     .page { padding: var(--tb-sp-5) var(--tb-sp-6) var(--tb-sp-7); gap: var(--tb-sp-5); }
     .menubtn { display: none; }
   }
-  @media (min-width: 1500px) { .page { max-width: 1320px; } }
+  /* The cap is on the content column, so the room kept for an open sheet or chat (padding-right) never eats into it. */
+  @media (min-width: 1500px) { .page { grid-template-columns: minmax(0, 1272px); } }
 
   .card { background: var(--tb-surface); border: 1px solid var(--tb-line); border-radius: var(--tb-r-lg); box-shadow: var(--tb-shadow); min-width: 0; }
   .card > h2 { font-size: var(--tb-fs-lg); line-height: var(--tb-lh-tight); font-weight: 700; }

@@ -110,6 +110,9 @@ const md = (id, title, stage, extra, body) => `---\nid: ${id}\ntype: research\ns
     await both("doc-u-b.html");
     const wd = await c.ev(`({ side: document.body.classList.contains("has-side"), w: Math.round(document.getElementById("doc").getBoundingClientRect().width) })`);
     ok(wd.side && wd.w >= 900, `wide: with the sheet${wd.side ? "" : " (not open)"} and chat open the document is ${wd.w}px wide, want about 960`);
+    await both("index.html");
+    const wi = await c.ev(`({ side: document.body.classList.contains("has-side"), w: Math.round(Math.max(...[...document.querySelectorAll("#page > .card")].map(e => e.getBoundingClientRect().width))) })`);
+    ok(wi.side && wi.w >= 1100, `wide: with the sheet and chat open the board's cards are ${wi.w}px wide, want about 1272`);
     // phone
     await size(390, 844); await open(d, "doc-u-b.html");
     const phone = await rail("#menu");
