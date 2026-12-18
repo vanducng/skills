@@ -36,11 +36,12 @@ end
 
 local function wide(t) return pandoc.Div({ t }, pandoc.Attr("", { "wide" })) end
 
+-- Table runs before Blocks, so the decisions tables Blocks builds are wrapped where they are built.
 function Table(el) return wide(el) end
 
 function Blocks(blocks)
   local out, rows = pandoc.Blocks({}), {}
-  local function flush() if #rows > 0 then out:insert(decisions(rows)); rows = {} end end
+  local function flush() if #rows > 0 then out:insert(wide(decisions(rows))); rows = {} end end
   for _, b in ipairs(blocks) do
     if b.t == "Div" and has(b, "qcard") and b.attributes["data-open"] == "0" then rows[#rows + 1] = row(b)
     else flush(); out:insert(b) end

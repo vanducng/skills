@@ -105,7 +105,8 @@ async function cdp(port) {
       await c.send("Page.navigate", { url: `file://${file}` }); await sleep(800);
       const asked = c.events.filter(e => e.method === "Network.requestWillBeSent").map(e => e.params.request.url).filter(u => u !== `file://${file}`);
       if (asked.length) bad.push(`${w}: the page asked for ${asked.join(", ")}`);
-      const page = await c.ev(`({ scripts: document.scripts.length, wide: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, rows: document.querySelectorAll("table.decisions tbody tr").length, title: document.title })`);
+      const page = await c.ev(`({ scripts: document.scripts.length, wide: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, rows: document.querySelectorAll("table.decisions tbody tr").length, bare: [...document.querySelectorAll("table")].filter(t => !t.parentElement.matches("div.wide")).length, title: document.title })`);
+      if (page.bare) bad.push(`${w}: ${page.bare} table(s) outside div.wide`);
       if (page.scripts) bad.push(`${w}: ${page.scripts} script(s) on the page`);
       if (page.wide) bad.push(`${w}: the page scrolls sideways`);
       if (page.rows !== 2 || page.title !== "Retry budget: per partner") bad.push(`${w}: the page is ${JSON.stringify(page)}`);
