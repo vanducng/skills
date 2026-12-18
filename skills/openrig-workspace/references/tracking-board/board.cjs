@@ -276,7 +276,7 @@ function page(embedded, noscript) {
 // published (where and when it went).
 const DOC_TYPES = ["idea", "research", "design", "adr", "decision-sheet", "digest", "spec"];
 const DOC_STATUSES = ["draft", "review", "agreed", "published", "superseded"];
-const HEADER_KEYS = new Set(["id", "title", "type", "status", "stage", "publish", "published"]);
+const HEADER_KEYS = new Set(["id", "title", "nav", "type", "status", "stage", "publish", "published"]);
 // publish: none | html | repo-docs <repo id> <path.md> | wiki <wiki id> page <page id> | wiki <wiki id> new <space id>
 // [<parent id>]. Only the shape is checked here; whether the repo or wiki is the board org's own is the publisher's check.
 const plainId = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -322,7 +322,7 @@ function readHeader(id, text) {
   }
   return {
     body, bodyLine: String(text).slice(0, String(text).length - body.length).split("\n").length - 1, issues, title: h.title || docTitle(body, id), type: DOC_TYPES.includes(h.type) ? h.type : "",
-    status: DOC_STATUSES.includes(h.status) ? h.status : "draft", stage: h.stage || "", publish: h.publish || "", published: h.published || "",
+    status: DOC_STATUSES.includes(h.status) ? h.status : "draft", stage: h.stage || "", nav: h.nav || "", publish: h.publish || "", published: h.published || "",
   };
 }
 
@@ -358,10 +358,10 @@ function renderDocs(data, dir) {
   for (const p of problems) console.error(`board: ${p}; not rendered`);
   for (const d of docs) for (const i of d.issues) console.error(`board: ${i}`);
   const outs = docs.map(d => markdown(d.text));
-  const index = docs.map(({ id, title, href, type, status, stage }, i) => {
+  const index = docs.map(({ id, title, nav, href, type, status, stage }, i) => {
     const questions = outs[i].fallback ? [] : openQuestions(outs[i].html);
     const fresh = id === IDEAS_ID ? parseIdeas(docs[i].text).items.filter(it => it.status === "new").length : 0;
-    return { id, title, href, type, status, ...(stage && { stage }), ...(questions.length && { questions }), ...(fresh && { fresh }) };
+    return { id, title, ...(nav && { nav }), href, type, status, ...(stage && { stage }), ...(questions.length && { questions }), ...(fresh && { fresh }) };
   });
   for (const [i, d] of docs.entries()) {
     const out = outs[i];
@@ -636,6 +636,16 @@ if (cmd === "init") {
     if (out.fallback) docIssues.push(`doc ${d.id}: ${out.reason}, so its page would show the Markdown source`);
     if (out.fallback === "missing") break;
   }
+  // Reading material goes in `docs` from its Markdown, so it gets the board's shell and book rail. Any other HTML in the
+  // board folder (a hand-run pandoc page, say) is a page on its own, outside the board.
+  const made = new Set(["index.html", ...docs.map(d => d.href)]), stray = [];
+  const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) { if (e.name !== "feedback" && !e.name.startsWith(".")) walk(path.join(d, e.name), r); }
+    else if (/\.html?$/i.test(e.name) && !made.has(r) && !/^export-[^/]+\.html$/.test(r)) stray.push(r);
+  } };
+  walk(dir, "");
+  if (stray.length) docIssues.push(`${stray.length} HTML file${stray.length === 1 ? "" : "s"} in the board folder that render did not write (${stray.slice(0, 5).join(", ")}${stray.length > 5 ? ", ..." : ""}): list each document's Markdown in "docs" instead, so it reads in the board's book`);
   for (const p of docIssues) console.log(p);
   problems += docIssues.length;
   console.log(problems ? `check: ${problems} problem(s)` : "check: ok");
