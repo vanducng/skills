@@ -36,7 +36,7 @@ const token = fs.readFileSync(tokenFile, "utf8").trim();
 const types = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8" };
 const seg = "([a-z0-9][a-z0-9._-]*)";
 const boardRoute = new RegExp(`^/${seg}/${seg}/${seg}/(feedback|chat|thread|events)$`);
-const kinds = ["comment", "change", "question", "answer"];
+const kinds = ["comment", "change", "question", "idea", "answer"];
 const clients = new Map();
 const watched = new Set();
 

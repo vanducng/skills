@@ -295,7 +295,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   /* Document status: draft muted, review asks for you, agreed done, published shipped, superseded out of the way. */
   .pill.superseded { background: transparent; color: var(--tb-muted); box-shadow: inset 0 0 0 1px var(--tb-line-strong); } .pill.superseded::before { display: none; }
   .docrow { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "t p i" "u p i"; } .docrow .pill { grid-area: p; height: 22px; padding: 0 var(--tb-sp-2); }
-  .docrow.old .lt { color: var(--tb-muted); font-weight: 500; }
+  .docrow.old .lt { color: var(--tb-muted); font-weight: 500; } .docrow .fresh { color: var(--tb-text); font-weight: 650; }
   .docgroup { margin: var(--tb-sp-3) 0 0; font-size: var(--tb-fs-meta); color: var(--tb-muted); font-weight: 650; text-transform: capitalize; }
   /* Question cards: markdown.lua writes them, the page makes the open ones answerable. */
   .doc .qcard { margin: var(--tb-sp-4) 0; padding: var(--tb-sp-4); display: grid; gap: var(--tb-sp-3); border: 1px solid var(--tb-line-strong); border-left: 4px solid var(--tb-decide); border-radius: var(--tb-r-md); background: var(--tb-surface); }
@@ -538,7 +538,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   <div class="body">
     <p class="hint">On <b id="cmp-anchor"></b></p>
     <blockquote class="quote" id="cmp-quote" hidden></blockquote>
-    <div class="seg" id="cmp-kind" role="group" aria-label="Kind of note"><button type="button" data-k="change" aria-pressed="true">Change</button><button type="button" data-k="comment" aria-pressed="false">Comment</button><button type="button" data-k="question" aria-pressed="false">Question</button><button type="button" data-k="chat" aria-pressed="false" hidden>Chat</button></div>
+    <div class="seg" id="cmp-kind" role="group" aria-label="Kind of note"><button type="button" data-k="change" aria-pressed="true">Change</button><button type="button" data-k="comment" aria-pressed="false">Comment</button><button type="button" data-k="question" aria-pressed="false">Question</button><button type="button" data-k="idea" aria-pressed="false">Idea</button><button type="button" data-k="chat" aria-pressed="false" hidden>Chat</button></div>
     <label class="sr" for="cmp-text">Your note</label>
     <textarea id="cmp-text" rows="3" autocomplete="off" placeholder="What should change, or what do you want to know?"></textarea>
   </div>
@@ -1050,7 +1050,7 @@ const docPill = d => `<span class="pill ${DOC_PILL[d.status] || "planned"}">${es
 function docsHtml() {
   const byStage = docList.some(d => d.stage), groups = new Map();
   for (const d of docList) { const g = (byStage ? d.stage : d.type) || (byStage ? "No stage" : "Other"); groups.set(g, [...(groups.get(g) || []), d]); }
-  const row = d => `<li><a class="linkrow docrow${d.status === "superseded" ? " old" : ""}" href="${esc(safeHref(d.href))}"><span class="lt">${esc(d.title)}</span><span class="lu">${esc([byStage && d.type, d.id].filter(Boolean).join(" · "))}</span>${docPill(d)}${I.right}</a></li>`;
+  const row = d => `<li><a class="linkrow docrow${d.status === "superseded" ? " old" : ""}" href="${esc(safeHref(d.href))}"><span class="lt">${esc(d.title)}</span><span class="lu">${esc([byStage && d.type, d.id].filter(Boolean).join(" · "))}${d.fresh > 0 ? ` · <b class="fresh">${esc(d.fresh)} new</b>` : ""}</span>${docPill(d)}${I.right}</a></li>`;
   const rows = ds => [...ds.filter(d => d.status !== "superseded"), ...ds.filter(d => d.status === "superseded")].map(row).join("");
   return `<section class="card listcard" id="documents" aria-labelledby="documents-h"><h2 id="documents-h">Documents</h2>${[...groups].map(([g, ds]) => `<h3 class="docgroup">${esc(g)}</h3><ul>${rows(ds)}</ul>`).join("")}</section>`;
 }
@@ -1504,6 +1504,7 @@ function persistDraft() { if (draft) ls.set(`${pageStore}:draft`, JSON.stringify
 function setKind(k) {
   draft.kind = k; $$("#cmp-kind button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.k === k)));
   $("#cmpsave").textContent = k === "chat" ? "To chat" : "Add note";
+  cmpText.placeholder = k === "idea" ? "The idea, in your words: the seat adds it to the board's ideas" : "What should change, or what do you want to know?";
 }
 function openComposer(d, focus) {
   draft = { akey: d.akey, label: d.label, quote: d.quote || "", kind: d.kind || "change" };
