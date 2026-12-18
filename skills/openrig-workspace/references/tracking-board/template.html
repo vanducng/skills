@@ -386,6 +386,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .status.ok i { background: var(--tb-ok-bar); } .status.err { color: var(--tb-blocked); } .status.err i { background: var(--tb-blocked); }
   .composer textarea { width: 100%; min-height: 96px; padding: var(--tb-sp-3); border: 1px solid var(--tb-line-strong); border-radius: var(--tb-r-md); background: var(--tb-surface); color: var(--tb-text); font-size: 16px; line-height: 1.4; resize: vertical; }
   .composer .btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--tb-sp-2); }
+  .cmpgrip { display: none; }
   .annobar { position: fixed; left: var(--tb-sp-3); right: var(--tb-sp-3); bottom: calc(var(--tb-sp-3) + env(safe-area-inset-bottom)); z-index: 45; display: none; align-items: center; gap: var(--tb-sp-2); background: var(--tb-text); color: var(--tb-bg); border-radius: var(--tb-r-md); padding: 6px 6px 6px var(--tb-sp-4); box-shadow: var(--tb-shadow-up); }
   body.annotating:not(.composing) .annobar { display: flex; } body.annotating .page { padding-bottom: calc(var(--tb-sp-7) + 80px); } .annobar span { flex: 1; font-weight: 600; font-size: var(--tb-fs-sm); line-height: 1.3; } .annobar button { min-height: var(--tb-tap); padding: 0 var(--tb-sp-3); border: 0; border-radius: 9px; font-weight: 700; background: var(--tb-bg); color: var(--tb-text); cursor: pointer; }
   body.annotating .srow, body.annotating .drow, body.annotating .lrow, body.annotating .mission > summary, body.annotating .frow { cursor: copy; }
@@ -410,12 +411,20 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   }
   @media (min-width: 1024px) {
     .sheet, .composer { left: var(--tb-rail-w); right: 0; max-width: 680px; margin: 0 auto; }
+    /* The note box resizes both ways from its top-left grip; the textarea fills what the box gives it. */
+    .composer { width: var(--tb-comp-w, auto); max-width: var(--tb-comp-w, 680px); height: var(--tb-comp-h, auto); max-height: var(--tb-comp-h, 60vh); }
+    .composer .body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+    .composer textarea { flex: 1 1 auto; resize: none; }
+    .cmpgrip { display: block; position: absolute; z-index: 1; top: 0; left: 0; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; border-radius: var(--tb-r-lg) 0 0 0; }
+    .cmpgrip::before { content: ""; position: absolute; top: 7px; left: 7px; width: 8px; height: 8px; border-top: 2px solid var(--tb-line-strong); border-left: 2px solid var(--tb-line-strong); }
+    .cmpgrip:hover::before, .cmpgrip:focus-visible::before { border-color: var(--tb-accent); }
+    html.note-drag, html.note-drag * { cursor: nwse-resize !important; -webkit-user-select: none; user-select: none; }
     .annobar { left: calc(var(--tb-rail-w) + var(--tb-sp-5)); right: auto; width: min(480px, calc(100vw - var(--tb-rail-w) - 48px)); }
   }
   @media (min-width: 1280px) {
     .sheet { left: auto; right: var(--tb-sp-4); top: calc(var(--tb-bar-h) + var(--tb-sp-3)); bottom: auto; width: var(--tb-sheet-w); max-width: none; margin: 0; max-height: calc(100vh - var(--tb-bar-h) - var(--tb-sp-5) - var(--tb-sp-3)); border-radius: var(--tb-r-lg); border: 1px solid var(--tb-line); transform: none; z-index: 30; box-shadow: var(--tb-shadow); }
     body.composing .sheet:not(.composer) .hint, body.composing .sheet:not(.composer) .seg, body.composing .sheet:not(.composer) footer { display: none; }
-    .composer { top: var(--tb-comp-top, auto); bottom: var(--tb-comp-bottom, var(--tb-sp-4)); max-height: 400px; z-index: 31; border: 1px solid var(--tb-line-strong); }
+    .composer { top: var(--tb-comp-top, auto); bottom: var(--tb-comp-bottom, var(--tb-sp-4)); width: var(--tb-comp-w, var(--tb-sheet-w)); max-width: none; max-height: var(--tb-comp-h, 400px); z-index: 31; border: 1px solid var(--tb-line-strong); }
     .grab, .scrim { display: none; }
     body.has-side .page { padding-right: calc(var(--tb-sheet-w) + var(--tb-sp-4) + var(--tb-sp-3)); }
   }
@@ -534,6 +543,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
 </aside>
 <form class="sheet composer" id="composer" role="dialog" aria-labelledby="cmp-h" tabindex="-1" novalidate autocomplete="off">
   <div class="grab"></div>
+  <div class="cmpgrip" id="cmpgrip" role="separator" aria-label="Resize the note box (arrow keys; Enter resets)" tabindex="0"></div>
   <header><h2 id="cmp-h">Add a note</h2></header>
   <div class="body">
     <p class="hint">On <b id="cmp-anchor"></b></p>
@@ -1477,6 +1487,43 @@ function openSheet(o, quiet) {
   if (o && !quiet) $("#sheetclose").focus(); else if (!o && lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus();
   paintNotes();
 }
+// ---- Note box size (1024px and wider): drag the top-left grip, or arrow keys on it; Enter or a double-click resets ----
+// The box is anchored right (from 1280) or centred (1024 to 1279) and bottom, so the grip's corner follows the pointer.
+const NOTE_MIN_W = 300, NOTE_MIN_H = 220, cmpGrip = $("#cmpgrip");
+let notePref = { w: Number.parseInt(ls.get("tb-note-w"), 10) || 0, h: Number.parseInt(ls.get("tb-note-h"), 10) || 0 };
+const noteMax = () => ({ w: Math.max(NOTE_MIN_W, Math.min(960, innerWidth - railW() - 48)), h: Math.max(NOTE_MIN_H, innerHeight - $(".bar").offsetHeight - 32) });
+function setNote(w, h, save) {
+  const m = noteMax(), clamp = (v, lo, hi) => v ? Math.round(Math.min(Math.max(v, lo), hi)) : 0;
+  const cw = clamp(w, NOTE_MIN_W, m.w), ch = clamp(h, NOTE_MIN_H, m.h);
+  if (cw) docEl.style.setProperty("--tb-comp-w", `${cw}px`); else docEl.style.removeProperty("--tb-comp-w");
+  if (ch) docEl.style.setProperty("--tb-comp-h", `${ch}px`); else docEl.style.removeProperty("--tb-comp-h");
+  if (save) { notePref = { w: cw, h: ch }; if (cw) ls.set("tb-note-w", String(cw)); if (ch) ls.set("tb-note-h", String(ch)); }
+  layoutPanel();
+}
+function resetNote() { notePref = { w: 0, h: 0 }; ls.del("tb-note-w"); ls.del("tb-note-h"); setNote(0, 0, false); }
+setNote(notePref.w, notePref.h, false);
+addEventListener("resize", () => setNote(notePref.w, notePref.h, false));
+let noteDrag = null;
+cmpGrip.addEventListener("pointerdown", e => {
+  if (e.button) return; e.preventDefault(); cmpGrip.setPointerCapture(e.pointerId); docEl.classList.add("note-drag");
+  const r = composer.getBoundingClientRect(), centred = !panelMode() && innerWidth < 1280;
+  noteDrag = { x: e.clientX, y: e.clientY, w: r.width, h: r.height, k: centred ? 2 : 1 };
+});
+cmpGrip.addEventListener("pointermove", e => {
+  if (!noteDrag || !cmpGrip.hasPointerCapture(e.pointerId)) return;
+  setNote(noteDrag.w + noteDrag.k * (noteDrag.x - e.clientX), noteDrag.h + (noteDrag.y - e.clientY), false);
+});
+cmpGrip.addEventListener("lostpointercapture", () => {
+  docEl.classList.remove("note-drag"); if (!noteDrag) return; noteDrag = null;
+  const r = composer.getBoundingClientRect(); setNote(r.width, r.height, true);
+});
+cmpGrip.addEventListener("dblclick", resetNote);
+cmpGrip.addEventListener("keydown", e => {
+  const r = composer.getBoundingClientRect(), step = e.shiftKey ? 64 : 16;
+  const to = { ArrowLeft: [r.width + step, r.height], ArrowRight: [r.width - step, r.height], ArrowUp: [r.width, r.height + step], ArrowDown: [r.width, r.height - step] }[e.key];
+  if (e.key === "Enter") resetNote(); else if (to) setNote(to[0], to[1], true); else return;
+  e.preventDefault();
+});
 // Below 1024 the note box covers the visual viewport above the keyboard; from 1024 to 1279 it sits on the keyboard and
 // the annotated row is scrolled above it. iOS sends visualViewport scroll events on every caret move while typing:
 // those change neither height nor offsetTop, so they are ignored, and real changes are applied once per frame.
