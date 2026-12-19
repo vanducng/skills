@@ -69,7 +69,9 @@ const md = (id, title, stage, extra, body) => `---\nid: ${id}\ntype: research\ns
     await c.send("Page.enable"); await c.send("Runtime.enable");
     const size = (w, h) => c.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 700 });
     const open = async (b, file) => { await c.send("Page.navigate", { url: `file://${path.join(b, file)}?theme=light` }); await sleep(900); };
-    const rail = sel => c.ev(`[...document.querySelectorAll(${JSON.stringify(sel)} + " > a, " + ${JSON.stringify(sel)} + " > .bookgroup")].map(e => (e.classList.contains("bookgroup") ? "# " : "") + [e.classList.contains("bookgroup") ? "" : e.className, e.getAttribute("aria-current") || "", e.getAttribute("href"), e.textContent.trim()].filter(Boolean).join("|"))`);
+    const rail = sel => c.ev(`[...document.querySelectorAll(["a", ".bookgroup", ".glabel"].map(x => ${JSON.stringify(sel)} + " " + x).join(", "))].filter(e => !e.closest(".railhead")).map(e => e.matches(".bookgroup, .glabel") ? "# " + e.textContent.trim() : [e.className, e.getAttribute("aria-current") || "", e.getAttribute("href"), e.textContent.trim()].filter(Boolean).join("|"))`);
+    const twists = sel => c.ev(`[...document.querySelectorAll(${JSON.stringify(sel)} + " .twist")].map(b => b.dataset.key + "=" + b.getAttribute("aria-expanded") + (document.getElementById(b.getAttribute("aria-controls")).hidden ? ":hidden" : ":shown"))`);
+    const click = sel => c.ev(`(() => { document.querySelector(${JSON.stringify(sel)}).click(); return true; })()`);
 
     // rail and labels at 1440, on the second document
     await size(1440, 900); await open(d, "doc-u-b.html");
@@ -87,6 +89,11 @@ const md = (id, title, stage, extra, body) => `---\nid: ${id}\ntype: research\ns
     const got = await rail("#rail");
     ok(JSON.stringify(got) === JSON.stringify(want), `rail: got\n    ${got.join("\n    ")}\n  want\n    ${want.join("\n    ")}`);
     ok(await c.ev(`document.querySelector('#rail a[aria-current="page"]').title`) === "Event agent: code map", "labels: the open document's tooltip is not its full title");
+    // folding stage groups on a document page: open by default, kept per board
+    ok(JSON.stringify(await twists("#rail")) === JSON.stringify(["g:Understanding=true:shown", "g:Plan=true:shown"]), `fold: book groups start ${JSON.stringify(await twists("#rail"))}`);
+    await click('#rail .twist[data-key="g:Plan"]'); await open(d, "doc-u-b.html");
+    ok(JSON.stringify(await twists("#rail")) === JSON.stringify(["g:Understanding=true:shown", "g:Plan=false:hidden"]), `fold: a folded group is not kept after a reload: ${JSON.stringify(await twists("#rail"))}`);
+    await click('#rail .twist[data-key="g:Plan"]');
     // headings nest, h3 deeper, on the first document
     await open(d, "doc-u-a.html");
     const toc = await c.ev(`[...document.querySelectorAll("#rail a.toc")].map(a => a.className + "|" + a.textContent.trim())`);
@@ -113,6 +120,27 @@ const md = (id, title, stage, extra, body) => `---\nid: ${id}\ntype: research\ns
     await both("index.html");
     const wi = await c.ev(`({ side: document.body.classList.contains("has-side"), w: Math.round(Math.max(...[...document.querySelectorAll("#page > .card")].map(e => e.getBoundingClientRect().width))) })`);
     ok(wi.side && wi.w >= 1100, `wide: with the sheet and chat open the board's cards are ${wi.w}px wide, want about 1272`);
+    // index tree: Documents folds open to its groups and pages, Missions to missions and slices
+    await open(d, "index.html");
+    ok(await c.ev(`new Set([...document.querySelectorAll("[id]")].map(e => e.id)).size === document.querySelectorAll("[id]").length`), "tree: an id is used twice");
+    const t0 = await twists("#rail");
+    ok(t0[0] === "documents=false:hidden" && t0[1] === "missions=true:shown" && t0.slice(2).every(x => /^m:.*=false:hidden$/.test(x)), `tree: starts ${JSON.stringify(t0)}`);
+    await click('#rail .twist[data-key="documents"]');
+    const kids = await c.ev(`[...document.querySelector('#rail .twist[data-key="documents"]').closest(".tnode").nextElementSibling.querySelectorAll("a, .bookgroup")].map(e => e.matches(".bookgroup") ? "# " + e.textContent.trim() : e.getAttribute("href") + "|" + e.textContent.trim())`);
+    ok(JSON.stringify(kids) === JSON.stringify(["# Understanding", "doc-u-a.html|Intent and flow", "doc-u-b.html|Code map", "doc-u-c.html|Gaps and risks", "# Plan", "doc-p-a.html|The plan"]), `tree: Documents opens to ${JSON.stringify(kids)}`);
+    const mk = (await twists("#rail"))[2].split("=")[0];
+    await click(`#rail .twist[data-key="${mk}"]`);
+    const leaf = await c.ev(`document.querySelector('#rail .twist[data-key="${mk}"]').closest(".tnode").nextElementSibling.querySelector("a.leaf").getAttribute("href")`);
+    await c.ev(`document.querySelector('#rail a.leaf[href="${leaf}"]').click(); true`); await sleep(400);
+    ok(await c.ev(`(() => { const el = document.getElementById(${JSON.stringify(leaf.slice(1))}); return !!el && !!el.offsetParent && el.closest("details.mission").open; })()`), `tree: the slice link ${leaf} does not open its mission and show the slice`);
+    ok(await c.ev(`!document.querySelector("#rail a.leaf[aria-current]")`), "tree: a page link is marked current by the scroll spy");
+    await open(d, "index.html");
+    const t1 = await twists("#rail");
+    ok(t1[0] === "documents=true:shown" && t1[2] === `${mk}=true:shown`, `tree: open branches not kept after a reload: ${JSON.stringify(t1)}`);
+    await c.ev(`document.querySelector('#rail .twist[data-key="documents"]').focus(); true`);
+    for (const type of ["rawKeyDown", "char", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "char" ? { text: "\r" } : {}) });
+    await sleep(100);
+    ok((await twists("#rail"))[0] === "documents=false:hidden", "tree: Enter on a fold control does not fold it");
     // phone
     await size(390, 844); await open(d, "doc-u-b.html");
     const phone = await rail("#menu");

@@ -136,6 +136,21 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .menu a.toc.sub, .rail a.toc.sub { padding-left: var(--tb-sp-7); }
   /* A document reads like a book page: one readable column, left-aligned beside the rail. */
   .page:has(> #doc) { grid-template-columns: minmax(0, 960px); }
+  /* Rail tree: a section folds open to its pages, like a docs sidebar. */
+  .menu .tnode, .rail .tnode { display: flex; align-items: center; gap: 2px; }
+  .tnode > a, .tnode > .glabel { flex: 1; min-width: 0; }
+  .tnode > .glabel { margin: 0; padding: 0 var(--tb-sp-3); font-size: var(--tb-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--tb-muted); }
+  .twist { flex: none; position: relative; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--tb-r-sm); background: none; color: var(--tb-muted); cursor: pointer; }
+  .twist:hover { background: var(--tb-surface-2); color: var(--tb-text); }
+  .twist svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-90deg); }
+  .twist[aria-expanded="true"] svg { transform: none; }
+  @media (prefers-reduced-motion: no-preference) { .twist svg { transition: transform .16s cubic-bezier(.2, .8, .2, 1); } }
+  @media (pointer: coarse) { .twist::after { content: ""; position: absolute; inset: -6px; } }
+  .kids { margin-left: var(--tb-sp-3); }
+  .kids[hidden] { display: none; }
+  .menu a.leaf, .rail a.leaf { min-height: 34px; font-size: var(--tb-fs-sm); color: var(--tb-muted); }
+  .menu a.leaf:hover, .rail a.leaf:hover { color: var(--tb-text); }
+  .kids .bookgroup { margin-top: var(--tb-sp-2); }
   .docpager { display: grid; grid-template-columns: 1fr 1fr; gap: var(--tb-sp-3); margin-top: var(--tb-sp-4); }
   .docpager a { display: grid; gap: 2px; padding: var(--tb-sp-3) var(--tb-sp-4); border: 1px solid var(--tb-line); border-radius: var(--tb-r-md); color: var(--tb-text); text-decoration: none; background: var(--tb-surface); min-width: 0; }
   .docpager a:hover { border-color: var(--tb-accent); } .docpager .next { grid-column: 2; text-align: right; }
@@ -165,7 +180,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
     html.rail-drag, html.rail-drag * { cursor: col-resize !important; -webkit-user-select: none; user-select: none; }
     html.rail-off body { --tb-rail-w: 54px; }
     html.rail-off .rail { padding: var(--tb-sp-2) 4px; overflow: hidden; }
-    html.rail-off .rail > a, html.rail-off .rail > .bookgroup, html.rail-off .railhead h2, html.rail-off .railgrip { display: none; }
+    html.rail-off .rail > a, html.rail-off .rail > .bookgroup, html.rail-off .rail > .tnode, html.rail-off .rail > .kids, html.rail-off .railhead h2, html.rail-off .railgrip { display: none; }
     html.rail-off .railtog svg { transform: scaleX(-1); }
     html.rail-off .menubtn { display: inline-flex; }
     .page { padding: var(--tb-sp-5) var(--tb-sp-6) var(--tb-sp-7); gap: var(--tb-sp-5); }
@@ -1088,13 +1103,44 @@ function docLabels(ds) {
   const cut = ds.length > 1 && p && ds.every(d => d.title.startsWith(p) && d.title.length > p.length) ? p.length : 0;
   return new Map(ds.map(d => { const t = d.nav || d.title.slice(cut); return [d.id, t.charAt(0).toUpperCase() + t.slice(1)]; }));
 }
+// The rail's open branches, per board in this browser; a branch never toggled keeps its default.
+const NAV_KEY = `tb-nav:${location.pathname.replace(/[^/]*$/, "")}`;
+let navState = {}; try { const v = JSON.parse(ls.get(NAV_KEY) || "{}"); if (v && typeof v === "object" && !Array.isArray(v)) navState = v; } catch { /* nothing kept */ }
+const navOpen = (key, def) => (typeof navState[key] === "boolean" ? navState[key] : def);
+let twigN = 0;
+function twig(key, head, name, kids, def) {
+  const id = `tw${++twigN}`, on = navOpen(key, def);
+  return `<div class="tnode">${head}<button class="twist" type="button" data-key="${esc(key)}" aria-expanded="${on}" aria-controls="${id}" aria-label="${esc(name)}: pages">${I.chev}</button></div><div class="kids" id="${id}"${on ? "" : " hidden"}>${kids}</div>`;
+}
+function onTwist(e) {
+  const b = e.target.closest(".twist"); if (!b) return;
+  const on = b.getAttribute("aria-expanded") !== "true", key = b.dataset.key;
+  b.setAttribute("aria-expanded", String(on)); document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
+  navState[key] = on; ls.set(NAV_KEY, JSON.stringify(navState));
+}
+// The index rail: sections in board order; Documents folds open to its groups and pages, Missions to its missions and their slices.
+function boardTree(link) {
+  const leafDoc = (labels) => d => `<a class="leaf" href="${esc(safeHref(d.href))}" title="${esc(d.title)}"><span>${esc(labels.get(d.id))}</span></a>`;
+  const docKids = () => { const { groups } = docGroups(), one = groups.size === 1;
+    return [...groups].map(([g, ds]) => `${one ? "" : `<p class="bookgroup">${esc(g)}</p>`}${ds.map(leafDoc(docLabels(ds))).join("")}`).join(""); };
+  const sliceLeaf = m => s => `<a class="leaf" href="#${esc(sliceDomId(m, s))}" title="${esc(`${s.id} ${s.name}`)}"><span>${esc(`${s.id} ${s.name}`)}</span></a>`;
+  const missionKids = () => ordered.map(m => (m.slices || []).length
+    ? twig(`m:${m.id}`, link("sub")([mIds.get(m), `${m.id} ${m.name}`]), `${m.id} ${m.name}`, m.slices.map(sliceLeaf(m)).join(""), false)
+    : link()([mIds.get(m), `${m.id} ${m.name}`, null, true])).join("");
+  const mset = new Set(ordered.map(m => mIds.get(m)));
+  return navItems.filter(it => !mset.has(it[0])).map(it =>
+    it[0] === "documents" && docList.length ? twig("documents", link()(it), it[1], docKids(), false)
+    : it[0] === "missions" && ordered.length ? twig("missions", link()(it), it[1], missionKids(), true)
+    : link()(it)).join("");
+}
 function bookNav(headings) {
   const { groups } = docGroups(), one = groups.size === 1, labels = new Map([...groups.values()].flatMap(ds => [...docLabels(ds)]));
   const item = d => d.id === doc.id
     ? `<a class="book" href="#doc" aria-current="page" title="${esc(d.title)}"><span>${esc(labels.get(d.id))}</span></a>${headings}`
     : `<a class="book" href="${esc(safeHref(d.href))}" title="${esc(d.title)}"><span>${esc(labels.get(d.id))}</span></a>`;
   return `<a class="book" href="./" title="${esc(b.title || "Tracking board")}"><span>Board overview</span></a>` +
-    [...groups].map(([g, ds]) => `${one ? "" : `<p class="bookgroup">${esc(g)}</p>`}${ds.map(item).join("")}`).join("");
+    [...groups].map(([g, ds]) => one ? ds.map(item).join("")
+      : twig(`g:${g}`, `<p class="glabel">${esc(g)}</p>`, g, ds.map(item).join(""), true)).join("");
 }
 function docPager() {
   const order = [...docGroups().groups.values()].flat(), i = order.findIndex(d => d.id === doc.id);
@@ -1256,9 +1302,11 @@ function build() {
 function buildNav() {
   const link = (cls = "") => ([id, t, n, sub, full]) => `<a href="#${esc(id)}"${sub || cls ? ` class="${[cls, sub && "sub"].filter(Boolean).join(" ")}"` : ""} title="${esc(full || t)}"><span>${esc(t)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
   const book = doc && docList.length > 1;
-  const html = book ? bookNav(docNav().slice(1).map(link("toc")).join("")) : (doc ? docNav() : navItems).map(link()).join("");
-  $("#menu").innerHTML = `<button class="ibtn menuclose" type="button">Close menu</button>${html}<button class="ibtn menuclose" type="button">Close menu</button>`; $("#rail").innerHTML = `<div class="railhead"><h2>${book ? "Documents" : `On this ${doc ? "page" : "board"}`}</h2><button class="ibtn railtog" type="button" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>${html}`; railTog();
-  const secs = $$(book ? "#rail a.toc" : "#rail a").map(a => [a, document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)))]).filter(p => p[1]);
+  // Built once per container, so each fold control names its own branch.
+  const html = () => book ? bookNav(docNav().slice(1).map(link("toc")).join("")) : doc ? docNav().map(link()).join("") : boardTree(link);
+  $("#menu").innerHTML = `<button class="ibtn menuclose" type="button">Close menu</button>${html()}<button class="ibtn menuclose" type="button">Close menu</button>`; $("#rail").innerHTML = `<div class="railhead"><h2>${book ? "Documents" : `On this ${doc ? "page" : "board"}`}</h2><button class="ibtn railtog" type="button" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>${html()}`; railTog();
+  for (const box of [$("#rail"), $("#menu")]) box.addEventListener("click", onTwist);
+  const secs = $$(book ? "#rail a.toc" : "#rail a[href^='#']:not(.leaf)").map(a => [a, document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)))]).filter(p => p[1]);
   let tick = false;
   const spy = () => { tick = false; let cur = book ? null : secs[0]; for (const p of secs) if (p[1].getBoundingClientRect().top <= 140) cur = p; for (const p of secs) { if (p === cur) p[0].setAttribute("aria-current", "true"); else p[0].removeAttribute("aria-current"); } };
   addEventListener("scroll", () => { if (!tick) { tick = true; requestAnimationFrame(spy); } }, { passive: true }); spy();
