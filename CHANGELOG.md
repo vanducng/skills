@@ -2,6 +2,22 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.113.0](https://github.com/vanducng/skills/compare/v1.112.0...v1.113.0) (2026-12-19)
+
+
+### Features
+
+* **openrig-workspace:** board documents export as Markdown and record where they went ([#754](https://github.com/vanducng/skills/issues/754)) ([30508e9](https://github.com/vanducng/skills/commit/30508e989be947d30eef0bb46971fab8050fff33))
+* **openrig-workspace:** board documents read as a book ([1bfc209](https://github.com/vanducng/skills/commit/1bfc20930a06b4009179da0207d731093c488343))
+* **openrig-workspace:** export an agreed board document as one guarded HTML file ([#753](https://github.com/vanducng/skills/issues/753)) ([c4f95fe](https://github.com/vanducng/skills/commit/c4f95fead03351de9d83846c13e1b9793aafdf48))
+* **openrig-workspace:** resize the board's note box both ways ([#756](https://github.com/vanducng/skills/issues/756)) ([b5088a4](https://github.com/vanducng/skills/commit/b5088a47e3d09eb77563af2196a690b5a035708f))
+* vendor upstream impeccable ([#758](https://github.com/vanducng/skills/issues/758)) ([efc7e0e](https://github.com/vanducng/skills/commit/efc7e0e8065bafa6aeccdabb15ecb1a89be328b2))
+
+
+### Bug Fixes
+
+* **openrig-workspace:** keep the board column full width beside an open sheet and chat ([e1f47bc](https://github.com/vanducng/skills/commit/e1f47bc8117274d4f1de6515e016cb517c10a673))
+
 ## [1.112.0](https://github.com/vanducng/skills/compare/v1.111.0...v1.112.0) (2026-12-17)
 
 
