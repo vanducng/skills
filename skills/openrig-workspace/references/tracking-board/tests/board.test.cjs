@@ -1795,3 +1795,30 @@ test("published: status published and one published line, replaced on a second r
   assert.deepEqual(JSON.parse(a.out).failures.filter(f => f.check === "doc_published").map(f => f.message),
     ["doc old is published but says nothing of where or when: board.cjs published <board> old --where <url>"]);
 });
+
+test("render cache: a document converted once is not handed to pandoc again until it or pandoc changes", needsPandoc, () => {
+  const t = tmp(), bin = path.join(t, "bin"), log = path.join(t, "calls"), real = spawnSync("sh", ["-c", "command -v pandoc"], { encoding: "utf8" }).stdout.trim();
+  fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, "pandoc"), `#!/bin/sh\necho "$1" >> "${log}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  const run = text => JSON.parse(spawnSync(process.execPath, ["-e", `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(dir, "markdown.cjs"))}).markdown(${JSON.stringify(text)})))`],
+    { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, HOME: t, OPENRIG_BOARDS_CACHE: path.join(t, "cache") } }).stdout);
+  const calls = () => fs.readFileSync(log, "utf8").trim().split("\n").filter(l => l !== "--version").length;
+  const first = run("# Title\n\nSome *text*.\n");
+  assert.match(first.html, /<em>text<\/em>/); assert.equal(calls(), 1);
+  assert.deepEqual(run("# Title\n\nSome *text*.\n"), first, "the cached page is the same page");
+  assert.equal(calls(), 1, "an unchanged document is not converted again");
+  run("# Title\n\nOther text.\n"); assert.equal(calls(), 2, "a changed document is converted");
+});
+
+test("server: pages go out gzipped to a browser that accepts it, and an unchanged page revalidates with 304", async () => {
+  const s = await server();
+  try {
+    fs.writeFileSync(path.join(s.root, "demo/audit/sample/index.html"), `<!doctype html><title>t</title>${"<p>row</p>".repeat(500)}`);
+    const raw = await new Promise((ok, no) => require("node:http").get(`${s.base}/`, { headers: { "accept-encoding": "gzip" } }, r => { const b = []; r.on("data", c => b.push(c)); r.on("end", () => ok({ r, body: Buffer.concat(b) })); }).on("error", no));
+    assert.equal(raw.r.statusCode, 200); assert.equal(raw.r.headers["content-encoding"], "gzip"); assert.match(raw.r.headers.vary, /Accept-Encoding/);
+    assert.match(require("node:zlib").gunzipSync(raw.body).toString("utf8"), /^<!doctype html>/i);
+    const again = await fetch(`${s.base}/`, { headers: { "if-none-match": raw.r.headers.etag } });
+    assert.equal(again.status, 304);
+    const plain = await new Promise((ok, no) => require("node:http").get(`${s.base}/`, r => { r.resume(); r.on("end", () => ok(r)); }).on("error", no));
+    assert.equal(plain.headers["content-encoding"], undefined, "no gzip without Accept-Encoding");
+  } finally { s.stop(); }
+});
