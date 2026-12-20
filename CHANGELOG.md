@@ -2,6 +2,13 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.115.2](https://github.com/vanducng/skills/compare/v1.115.1...v1.115.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **openrig-workspace:** ETag a board page by its own file, not its folder ([#769](https://github.com/vanducng/skills/issues/769)) ([fc6a48a](https://github.com/vanducng/skills/commit/fc6a48a12fbffe72b0f43d500bf97a19b15b10dd))
+
 ## [1.115.1](https://github.com/vanducng/skills/compare/v1.115.0...v1.115.1) (2026-12-20)
 
 
