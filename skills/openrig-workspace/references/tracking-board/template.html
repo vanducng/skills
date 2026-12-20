@@ -136,21 +136,30 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .menu a.toc.sub, .rail a.toc.sub { padding-left: var(--tb-sp-7); }
   /* A document reads like a book page: one readable column, left-aligned beside the rail. */
   .page:has(> #doc) { grid-template-columns: minmax(0, 960px); }
-  /* Rail tree: a section folds open to its pages, like a docs sidebar. */
+  /* Rail tree: a section folds open to its pages, like a docs sidebar. Each depth adds one step of indent. */
+  :root { --tb-tw: 32px; } @media (pointer: coarse) { :root { --tb-tw: var(--tb-tap); } }
   .menu .tnode, .rail .tnode { display: flex; align-items: center; gap: 2px; }
-  .tnode > a, .tnode > .glabel { flex: 1; min-width: 0; }
-  .tnode > .glabel { margin: 0; padding: 0 var(--tb-sp-3); font-size: var(--tb-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--tb-muted); }
-  .twist { flex: none; position: relative; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--tb-r-sm); background: none; color: var(--tb-muted); cursor: pointer; }
+  .tnode > a { flex: 1; min-width: 0; }
+  /* Counts line up: a row with no fold control keeps the room one takes. */
+  .menu.tree > a, .rail.tree > a { padding-right: calc(var(--tb-sp-3) + var(--tb-tw) + 2px); }
+  /* A foldable row highlights as one row, its fold control included. */
+  .rail .tnode:has(> a[aria-current="true"]) { border-radius: var(--tb-r-sm); background: var(--tb-accent-soft); }
+  .rail .tnode > a[aria-current="true"] { background: none; }
+  .twist { flex: none; width: var(--tb-tw); height: var(--tb-tw); display: grid; place-items: center; border: 0; border-radius: var(--tb-r-sm); background: none; color: var(--tb-muted); cursor: pointer; }
   .twist:hover { background: var(--tb-surface-2); color: var(--tb-text); }
-  .twist svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-90deg); }
+  .twist svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-90deg); }
   .twist[aria-expanded="true"] svg { transform: none; }
   @media (prefers-reduced-motion: no-preference) { .twist svg { transition: transform .16s cubic-bezier(.2, .8, .2, 1); } }
-  @media (pointer: coarse) { .twist::after { content: ""; position: absolute; inset: -6px; } }
-  .kids { margin-left: var(--tb-sp-3); }
+  /* A group heading is one button across the row: its label and its chevron. */
+  .twist.grow { flex: 1; width: auto; min-height: var(--tb-tw); display: flex; justify-content: space-between; gap: var(--tb-sp-2); padding: 0 6px 0 var(--tb-sp-3); text-align: left; font-size: var(--tb-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .tnode:has(> .grow) { margin-top: var(--tb-sp-3); } .tnode:first-child:has(> .grow), .kids > .tnode:first-child:has(> .grow) { margin-top: var(--tb-sp-1); }
+  .kids { margin-left: var(--tb-sp-3); padding-left: 2px; border-left: 1px solid var(--tb-line); }
   .kids[hidden] { display: none; }
-  .menu a.leaf, .rail a.leaf { min-height: 34px; font-size: var(--tb-fs-sm); color: var(--tb-muted); }
+  .kids a.sub { padding-left: var(--tb-sp-3); }
+  .menu.tree .kids > a.sub, .rail.tree .kids > a.sub { padding-right: calc(var(--tb-sp-3) + var(--tb-tw) + 2px); }
+  .menu a.leaf, .rail a.leaf { font-size: var(--tb-fs-sm); color: var(--tb-muted); }
+  .rail a.leaf { min-height: 34px; }
   .menu a.leaf:hover, .rail a.leaf:hover { color: var(--tb-text); }
-  .kids .bookgroup { margin-top: var(--tb-sp-2); }
   .docpager { display: grid; grid-template-columns: 1fr 1fr; gap: var(--tb-sp-3); margin-top: var(--tb-sp-4); }
   .docpager a { display: grid; gap: 2px; padding: var(--tb-sp-3) var(--tb-sp-4); border: 1px solid var(--tb-line); border-radius: var(--tb-r-md); color: var(--tb-text); text-decoration: none; background: var(--tb-surface); min-width: 0; }
   .docpager a:hover { border-color: var(--tb-accent); } .docpager .next { grid-column: 2; text-align: right; }
@@ -1108,21 +1117,28 @@ const NAV_KEY = `tb-nav:${location.pathname.replace(/[^/]*$/, "")}`;
 let navState = {}; try { const v = JSON.parse(ls.get(NAV_KEY) || "{}"); if (v && typeof v === "object" && !Array.isArray(v)) navState = v; } catch { /* nothing kept */ }
 const navOpen = (key, def) => (typeof navState[key] === "boolean" ? navState[key] : def);
 let twigN = 0;
-function twig(key, head, name, kids, def) {
-  const id = `tw${++twigN}`, on = navOpen(key, def);
-  return `<div class="tnode">${head}<button class="twist" type="button" data-key="${esc(key)}" aria-expanded="${on}" aria-controls="${id}" aria-label="${esc(name)}: pages">${I.chev}</button></div><div class="kids" id="${id}"${on ? "" : " hidden"}>${kids}</div>`;
+// A branch: `head` is the row's link beside a fold button labelled "<name> contents", or null for a group heading, which is
+// itself the button. `force` opens it whatever was kept, for the branch holding the open document.
+function twig(key, head, name, kids, def, force) {
+  const id = `tw${++twigN}`, on = force || navOpen(key, def), attrs = `type="button" data-key="${esc(key)}" aria-expanded="${on}" aria-controls="${id}"`;
+  const row = head ? `${head}<button class="twist" ${attrs} aria-label="${esc(name)} contents">${I.chev}</button>` : `<button class="twist grow" ${attrs}><span>${esc(name)}</span>${I.chev}</button>`;
+  return `<div class="tnode">${row}</div><div class="kids" id="${id}"${on ? "" : " hidden"}>${kids}</div>`;
 }
-function onTwist(e) {
+// A fold applies to the same branch in the rail and the phone menu. A link to the section already in the address bar
+// fires no hashchange, so it is revealed here (a slice in a mission closed since the first click, say).
+function onRailClick(e) {
+  const a = e.target.closest("a[href^='#']");
+  if (a && a.getAttribute("href") === location.hash) { openHash(true); return; }
   const b = e.target.closest(".twist"); if (!b) return;
   const on = b.getAttribute("aria-expanded") !== "true", key = b.dataset.key;
-  b.setAttribute("aria-expanded", String(on)); document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
+  for (const t of $$(".twist")) if (t.dataset.key === key) { t.setAttribute("aria-expanded", String(on)); document.getElementById(t.getAttribute("aria-controls")).hidden = !on; }
   navState[key] = on; ls.set(NAV_KEY, JSON.stringify(navState));
 }
 // The index rail: sections in board order; Documents folds open to its groups and pages, Missions to its missions and their slices.
 function boardTree(link) {
   const leafDoc = (labels) => d => `<a class="leaf" href="${esc(safeHref(d.href))}" title="${esc(d.title)}"><span>${esc(labels.get(d.id))}</span></a>`;
   const docKids = () => { const { groups } = docGroups(), one = groups.size === 1;
-    return [...groups].map(([g, ds]) => `${one ? "" : `<p class="bookgroup">${esc(g)}</p>`}${ds.map(leafDoc(docLabels(ds))).join("")}`).join(""); };
+    return [...groups].map(([g, ds]) => one ? ds.map(leafDoc(docLabels(ds))).join("") : twig(`g:${g}`, null, g, ds.map(leafDoc(docLabels(ds))).join(""), true)).join(""); };
   const sliceLeaf = m => s => `<a class="leaf" href="#${esc(sliceDomId(m, s))}" title="${esc(`${s.id} ${s.name}`)}"><span>${esc(`${s.id} ${s.name}`)}</span></a>`;
   const missionKids = () => ordered.map(m => (m.slices || []).length
     ? twig(`m:${m.id}`, link("sub")([mIds.get(m), `${m.id} ${m.name}`]), `${m.id} ${m.name}`, m.slices.map(sliceLeaf(m)).join(""), false)
@@ -1140,7 +1156,7 @@ function bookNav(headings) {
     : `<a class="book" href="${esc(safeHref(d.href))}" title="${esc(d.title)}"><span>${esc(labels.get(d.id))}</span></a>`;
   return `<a class="book" href="./" title="${esc(b.title || "Tracking board")}"><span>Board overview</span></a>` +
     [...groups].map(([g, ds]) => one ? ds.map(item).join("")
-      : twig(`g:${g}`, `<p class="glabel">${esc(g)}</p>`, g, ds.map(item).join(""), true)).join("");
+      : twig(`g:${g}`, null, g, ds.map(item).join(""), true, ds.some(d => d.id === doc.id))).join("");
 }
 function docPager() {
   const order = [...docGroups().groups.values()].flat(), i = order.findIndex(d => d.id === doc.id);
@@ -1305,7 +1321,10 @@ function buildNav() {
   // Built once per container, so each fold control names its own branch.
   const html = () => book ? bookNav(docNav().slice(1).map(link("toc")).join("")) : doc ? docNav().map(link()).join("") : boardTree(link);
   $("#menu").innerHTML = `<button class="ibtn menuclose" type="button">Close menu</button>${html()}<button class="ibtn menuclose" type="button">Close menu</button>`; $("#rail").innerHTML = `<div class="railhead"><h2>${book ? "Documents" : `On this ${doc ? "page" : "board"}`}</h2><button class="ibtn railtog" type="button" aria-controls="rail"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>${html()}`; railTog();
-  for (const box of [$("#rail"), $("#menu")]) box.addEventListener("click", onTwist);
+  for (const box of [$("#rail"), $("#menu")]) { box.addEventListener("click", onRailClick); box.classList.toggle("tree", !doc); }
+  // The open document stays in view in a long rail.
+  const here = $("#rail a[aria-current='page']"), rail = $("#rail");
+  if (here) { const d = here.getBoundingClientRect().top - rail.getBoundingClientRect().top; if (d > rail.clientHeight - 80) rail.scrollTop += d - rail.clientHeight / 3; }
   const secs = $$(book ? "#rail a.toc" : "#rail a[href^='#']:not(.leaf)").map(a => [a, document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)))]).filter(p => p[1]);
   let tick = false;
   const spy = () => { tick = false; let cur = book ? null : secs[0]; for (const p of secs) if (p[1].getBoundingClientRect().top <= 140) cur = p; for (const p of secs) { if (p === cur) p[0].setAttribute("aria-current", "true"); else p[0].removeAttribute("aria-current"); } };
