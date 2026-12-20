@@ -411,10 +411,12 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .primary { min-height: 48px; border: 0; border-radius: var(--tb-r-md); background: var(--tb-accent); color: var(--tb-accent-ink); font-weight: 700; font-size: var(--tb-fs-md); cursor: pointer; padding: 0 var(--tb-sp-4); }
   .primary:disabled { background: var(--tb-planned-soft); color: var(--tb-planned); cursor: not-allowed; box-shadow: inset 0 0 0 1px var(--tb-line-strong); }
   .secondary { min-height: 48px; border: 1px solid var(--tb-line-strong); border-radius: var(--tb-r-md); background: var(--tb-surface); font-weight: 650; cursor: pointer; padding: 0 var(--tb-sp-4); }
-  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: var(--tb-r-md); background: var(--tb-surface-2); } .seg button { min-height: 44px; border: 0; border-radius: 9px; background: none; font-weight: 650; cursor: pointer; } .seg button[aria-pressed="true"] { background: var(--tb-surface); box-shadow: var(--tb-shadow), inset 0 0 0 1px var(--tb-accent); color: var(--tb-accent); }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: var(--tb-r-md); background: var(--tb-surface-2); } .seg button { min-height: 44px; border: 0; border-radius: 9px; background: none; font-weight: 650; cursor: pointer; } .seg button[aria-pressed="true"] { background: var(--tb-accent); box-shadow: var(--tb-shadow); color: var(--tb-accent-ink); }
+  /* Size each kind to its label so all five fit on one row at 340px and 390px, and wrap if the box is narrower. */
+  #cmp-kind { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; } #cmp-kind button { flex: 1 1 auto; padding: 0 4px; font-size: var(--tb-fs-sm); }
   .hint { color: var(--tb-muted); font-size: var(--tb-fs-meta); }
-  .nrow { border: 1px solid var(--tb-line); border-radius: var(--tb-r-md); padding: var(--tb-sp-3); display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; } .nrow .top { display: flex; align-items: center; gap: var(--tb-sp-2); } .nrow .kind { font-weight: 700; font-size: var(--tb-fs-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--tb-accent); }
-  .nrow .anchor { min-width: 0; color: var(--tb-muted); font-size: var(--tb-fs-sm); flex: 1; overflow-wrap: anywhere; } .nrow .rm { min-width: var(--tb-tap); height: var(--tb-tap); margin: -8px -8px -8px 0; border: 0; background: none; color: var(--tb-blocked); font-weight: 700; cursor: pointer; }
+  .nrow { border: 1px solid var(--tb-line); border-radius: var(--tb-r-md); padding: var(--tb-sp-3); display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; } .nrow.editing { border-color: var(--tb-accent); } .nrow .top { display: flex; align-items: center; gap: var(--tb-sp-2); } .nrow .kind { font-weight: 700; font-size: var(--tb-fs-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--tb-accent); }
+  .nrow .anchor { min-width: 0; color: var(--tb-muted); font-size: var(--tb-fs-sm); overflow-wrap: anywhere; } .nrow .acts { margin: -8px -8px -8px auto; display: flex; align-items: center; gap: 2px; } .nrow .ed, .nrow .rm { min-width: var(--tb-tap); height: var(--tb-tap); padding: 0 8px; border: 0; border-radius: var(--tb-r-sm); background: none; font-size: var(--tb-fs-sm); font-weight: 700; cursor: pointer; } .nrow .ed { color: var(--tb-accent); } .nrow .rm { color: var(--tb-blocked); } .nrow .ed:hover, .nrow .rm:hover { background: var(--tb-surface-2); }
   .nrow .nstate { font-size: var(--tb-fs-xs); font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--tb-decide-soft); color: var(--tb-decide); }
   .nrow .nhint { margin: 0; font-size: var(--tb-fs-xs); color: var(--tb-muted); } .nsub { margin: var(--tb-sp-2) 0 0; font-size: var(--tb-fs-sm); }
   .nrow blockquote, .quote { margin: 0; padding-left: var(--tb-sp-3); border-left: 3px solid var(--tb-line-strong); color: var(--tb-muted); font-size: var(--tb-fs-sm); max-height: 4.6em; overflow: hidden; }
@@ -1550,7 +1552,7 @@ function paintNotes() {
   const n = notes.length, bd = $("#annotbadge");
   bd.textContent = n; bd.classList.toggle("on", n > 0); annotBtn.setAttribute("aria-label", n ? `Annotate and changes, ${n} note${n === 1 ? "" : "s"}` : "Annotate and changes");
   $("#sheet-h").textContent = n ? `Changes · ${n}` : "Changes";
-  const row = (x, i) => `<div class="nrow"><div class="top"><span class="kind">${esc(x.kind)}</span><span class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</span>${STATE_HINT[x.state] ? `<span class="nstate">${x.state}</span>` : ""}<button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></div>${STATE_HINT[x.state] ? `<p class="nhint">${STATE_HINT[x.state]}</p>` : ""}${quoteOf(x) ? `<blockquote>${esc(quoteOf(x))}</blockquote>` : ""}${x.kind === "answer" ? `<p><b>Answer:</b> ${esc(answerText(x))}</p>` : ""}${x.text ? `<p>${esc(x.text)}</p>` : ""}</div>`;
+  const row = (x, i) => `<div class="nrow${draft && draft.editId === x.id ? " editing" : ""}"><div class="top"><span class="kind">${esc(x.kind)}</span>${STATE_HINT[x.state] ? `<span class="nstate">${x.state}</span>` : ""}<span class="acts">${x.kind !== "answer" ? `<button class="ed" type="button" data-i="${i}" aria-label="Edit note ${i + 1}">Edit</button>` : ""}<button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></span></div><div class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</div>${STATE_HINT[x.state] ? `<p class="nhint">${STATE_HINT[x.state]}</p>` : ""}${quoteOf(x) ? `<blockquote>${esc(quoteOf(x))}</blockquote>` : ""}${x.kind === "answer" ? `<p><b>Answer:</b> ${esc(answerText(x))}</p>` : ""}${x.text ? `<p>${esc(x.text)}</p>` : ""}</div>`;
   const rows = notes.map(row), attached = rows.filter((_, i) => notes[i].state !== "detached"), detached = rows.filter((_, i) => notes[i].state === "detached");
   $("#notelist").innerHTML = attached.join("") + (detached.length ? `<h3 class="nsub">Detached (${detached.length})</h3>${detached.join("")}` : "") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
   const send = $("#send"); send.textContent = n ? `Send feedback (${n})` : "Send feedback"; send.disabled = !n || !authed || !!pending;
@@ -1657,13 +1659,14 @@ if (window.visualViewport) { visualViewport.addEventListener("resize", onViewpor
 function persistDraft() { if (draft) ls.set(`${pageStore}:draft`, JSON.stringify({ ...draft, text: cmpText.value })); else ls.del(`${pageStore}:draft`); }
 function setKind(k) {
   draft.kind = k; $$("#cmp-kind button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.k === k)));
-  $("#cmpsave").textContent = k === "chat" ? "To chat" : "Add note";
+  $("#cmpsave").textContent = k === "chat" ? "To chat" : draft.editId ? "Save" : "Add note";
   cmpText.placeholder = k === "idea" ? "The idea, in your words: the seat adds it to the board's ideas" : "What should change, or what do you want to know?";
 }
 function openComposer(d, focus) {
-  draft = { akey: d.akey, label: d.label, quote: d.quote || "", kind: d.kind || "change" };
+  draft = { akey: d.akey, label: d.label, quote: d.quote || "", kind: d.kind || "change", ...(d.editId && { editId: d.editId }) };
   // The header names the row; a document block also names its section, but not the document title.
   const parts = String(d.label).split(" › "), n = parts.length;
+  $("#cmp-h").textContent = draft.editId ? "Edit note" : "Add a note";
   $("#cmp-anchor").textContent = d.label; $("#cmp-h").dataset.anchor = parts.slice(/^doc:/.test(d.akey) ? Math.min(n - 1, Math.max(1, n - 2)) : n - 1).join(" › "); const q = $("#cmp-quote"); q.hidden = !d.quote; q.textContent = d.quote || "";
   cmpText.value = d.text || ""; setKind(draft.kind); $("#cmpsave").disabled = !cmpText.value.trim();
   if (sheet.classList.contains("on") && MODAL()) openSheet(false);
@@ -1673,9 +1676,10 @@ function openComposer(d, focus) {
   placeBox(); requestAnimationFrame(() => { fit(); setTimeout(fit, 250); });
   if (focus !== false) cmpText.focus({ preventScroll: true });
 }
-function closeComposer() {
-  const row = draft && byKey(draft.akey);
+function closeComposer(reopenSheet) {
+  const row = draft && byKey(draft.akey), wasEdit = !!(draft && draft.editId);
   composer.classList.remove("on"); document.body.classList.remove("composing"); markTarget(null); draft = null; persistDraft(); syncModal(); paintNotes();
+  if (reopenSheet !== false && wasEdit && MODAL() && notes.length) { openSheet(true); cmpFocus = null; return; }
   // Back to where the person was; after a touch start that is the annotated row, never the page body.
   const back = cmpFocus && cmpFocus !== document.body && document.contains(cmpFocus) ? cmpFocus : row;
   if (back) { if (!back.matches("a, button, input, textarea, summary, [tabindex]")) back.setAttribute("tabindex", "-1"); back.focus({ preventScroll: true }); }
@@ -1687,11 +1691,20 @@ $("#cmpcancel").addEventListener("click", closeComposer);
 cmpText.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); composer.requestSubmit(); } });
 composer.addEventListener("submit", e => {
   e.preventDefault(); const text = cmpText.value.trim(); if (!text || !draft) return;
+  const ei = draft.editId ? notes.findIndex(n => n.id === draft.editId) : -1;
   // Chat: the row goes along as context and the message waits in the chat composer for Send.
-  if (draft.kind === "chat") { const ctx = { anchor: draft.label, quote: draft.quote }; closeComposer(); toChat(text, ctx); return; }
-  const bi = doc ? docBlocks.findIndex(b => b.key === draft.akey) : -1, row = !doc && /^[lf]:/.test(draft.akey);
-  notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board", ...(bi >= 0 && { at: noteAnchor(docBlocks, bi, draft.quote), state: "kept" }),
-    ...(row && { twins: twinsOf($$(".lrow, .frow").map(r => r.dataset.akey), draft.akey) }) });
+  if (draft.kind === "chat") {
+    const ctx = { anchor: draft.label, quote: draft.quote };
+    if (ei >= 0) notes.splice(ei, 1);
+    closeComposer(false); if (ei >= 0) saveNotes(); toChat(text, ctx); return;
+  }
+  if (ei >= 0) {
+    notes[ei] = { ...notes[ei], kind: draft.kind, text };
+  } else {
+    const bi = doc ? docBlocks.findIndex(b => b.key === draft.akey) : -1, row = !doc && /^[lf]:/.test(draft.akey);
+    notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board", ...(bi >= 0 && { at: noteAnchor(docBlocks, bi, draft.quote), state: "kept" }),
+      ...(row && { twins: twinsOf($$(".lrow, .frow").map(r => r.dataset.akey), draft.akey) }) });
+  }
   closeComposer(); saveNotes();
   if (panelMode()) openSheet(true);
 });
@@ -1751,7 +1764,12 @@ annotBtn.addEventListener("click", () => openSheet(!sheet.classList.contains("on
 $("#sheetclose").addEventListener("click", () => openSheet(false)); scrim.addEventListener("click", () => openSheet(false));
 $$("#seg button").forEach(x => x.addEventListener("click", () => { const on = x.dataset.v === "on"; setAnno(on); if (on && MODAL()) openSheet(false); }));
 $("#annodone").addEventListener("click", () => { setAnno(false); }); $("#annonotes").addEventListener("click", () => openSheet(true));
-$("#notelist").addEventListener("click", e => { const r = e.target.closest(".rm"); if (r) { notes.splice(+r.dataset.i, 1); saveNotes(); } });
+$("#notelist").addEventListener("click", e => {
+  const ed = e.target.closest(".ed");
+  if (ed) { const n = notes[+ed.dataset.i]; if (n && n.kind !== "answer") openComposer({ akey: n.akey, label: n.anchor, quote: quoteOf(n), kind: n.kind, text: n.text || "", editId: n.id }); return; }
+  const r = e.target.closest(".rm");
+  if (r) { const [gone] = notes.splice(+r.dataset.i, 1); if (draft && gone && draft.editId === gone.id) closeComposer(false); saveNotes(); }
+});
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if (composer.classList.contains("on")) { closeComposer(); return; }
