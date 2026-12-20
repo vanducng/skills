@@ -2,6 +2,20 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.114.0](https://github.com/vanducng/skills/compare/v1.113.0...v1.114.0) (2026-12-20)
+
+
+### Features
+
+* **openrig-workspace:** fold the board rail open to its pages ([#759](https://github.com/vanducng/skills/issues/759)) ([032be7d](https://github.com/vanducng/skills/commit/032be7d9da3fd5cd8e13336978d04b7878aaba04))
+* **openrig-workspace:** To do and To decide on Waiting on you, answers that stay, a resizable chat ([#763](https://github.com/vanducng/skills/issues/763)) ([0478de7](https://github.com/vanducng/skills/commit/0478de79ebfc0a650d2d2e3c8945cdc842bfe759))
+
+
+### Bug Fixes
+
+* **openrig-workspace:** fit all note kinds in the composer and allow editing saved notes ([#761](https://github.com/vanducng/skills/issues/761)) ([c9cc283](https://github.com/vanducng/skills/commit/c9cc2835ba71d1ccee74e590d3ae76b682f16666))
+* **openrig-workspace:** keep a sent answer's picks on its question card ([#762](https://github.com/vanducng/skills/issues/762)) ([f6e5f3f](https://github.com/vanducng/skills/commit/f6e5f3ff9311c3d76be56b34c1ebf49d6691f685))
+
 ## [1.113.0](https://github.com/vanducng/skills/compare/v1.112.0...v1.113.0) (2026-12-19)
 
 
