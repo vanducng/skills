@@ -83,7 +83,9 @@ const PROBE = `(() => {
     const nav = document.querySelector('#rail a[href="#needs"] .n')?.textContent.trim();
     if (nav != null && nav !== String(want)) bad.push(\`waiting: rail count \${nav}, want \${want}\`);
     const asks = wait.querySelector("ol"), first = asks && list && (asks.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING);
-    if (needs.length && openDec.length && !first) bad.push("waiting: the asks do not come before the decisions");
+    const own = needs.filter(x => !(x && typeof x === "object" && decHrefs.has(x.href)));
+    if (own.length && openDec.length && !first) bad.push("waiting: the asks do not come before the decisions");
+    if (wait.querySelectorAll(".need").length !== own.length) bad.push(\`waiting: \${wait.querySelectorAll(".need").length} asks shown, want \${own.length} (an ask linked to an open decision shows once, as the decision)\`);
     if ($$(".lead .card").filter(c => /Open decisions/.test(c.querySelector("h2")?.textContent || "") && c !== wait && !wait.contains(c)).length) bad.push("waiting: a separate Open decisions card is still shown");
     const stat = document.querySelector(".stat.decide");
     if (stat && stat.getAttribute("href") !== "#decisions") bad.push("waiting: the Open decisions stat does not link to the decision list");

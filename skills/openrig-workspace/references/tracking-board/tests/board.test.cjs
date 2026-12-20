@@ -1268,6 +1268,15 @@ test("audit: open decisions must match the project's open operator rows, by proj
   assert.equal(audit(root, ["o/p/s"], { PATH: fakeRig(root, { rows: match }) }).code, 0);
 });
 
+test("audit: a Decide ask must link to an open decision row or a document's question cards", () => {
+  const root = tmp();
+  const needs = [{ text: "Decide: rebuild?", href: "#dec-Q1" }, { text: "Decide: four cards", href: "doc-design.html" }, { text: "Do: merge it", href: "#s1" }];
+  put(root, "o/p/s", { ...fresh, needs, decisions: [{ id: "Q1", status: "decide" }] });
+  assert.deepEqual(checks(audit(root, ["o/p/s"], { PATH: fakeRig(root, { rows: [{ qitemId: "q1", destinationSession: "op@external", state: "pending", tags: ["project:o.p"] }] }) })), []);
+  put(root, "o/p/s", { ...fresh, needs: [{ text: "Decide: send it?", href: "#s1" }] });
+  assert.deepEqual(checks(audit(root, ["o/p/s"], { PATH: fakeRig(root) })), ["needs_decision"]);
+});
+
 test("audit: the operator rows come from the queue host given, and a rig failure skips the rig checks with a note", () => {
   const root = tmp(); put(root, "o/p/s", fresh);
   const p = fakeRig(root);
