@@ -413,6 +413,8 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .primary:disabled { background: var(--tb-planned-soft); color: var(--tb-planned); cursor: not-allowed; box-shadow: inset 0 0 0 1px var(--tb-line-strong); }
   .secondary { min-height: 48px; border: 1px solid var(--tb-line-strong); border-radius: var(--tb-r-md); background: var(--tb-surface); font-weight: 650; cursor: pointer; padding: 0 var(--tb-sp-4); }
   .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: var(--tb-r-md); background: var(--tb-surface-2); } .seg button { min-height: 44px; border: 0; border-radius: 9px; background: none; font-weight: 650; cursor: pointer; } .seg button[aria-pressed="true"] { background: var(--tb-accent); box-shadow: var(--tb-shadow); color: var(--tb-accent-ink); }
+  /* Size each kind to its label so all five fit on one row at 340px and 390px, and wrap if the box is narrower. */
+  #cmp-kind { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; } #cmp-kind button { flex: 1 1 auto; padding: 0 4px; font-size: var(--tb-fs-sm); }
   .hint { color: var(--tb-muted); font-size: var(--tb-fs-meta); }
   .nrow { border: 1px solid var(--tb-line); border-radius: var(--tb-r-md); padding: var(--tb-sp-3); display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; } .nrow.editing { border-color: var(--tb-accent); } .nrow .top { display: flex; align-items: center; gap: var(--tb-sp-2); } .nrow .kind { font-weight: 700; font-size: var(--tb-fs-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--tb-accent); }
   .nrow .anchor { min-width: 0; color: var(--tb-muted); font-size: var(--tb-fs-sm); overflow-wrap: anywhere; } .nrow .acts { margin: -8px -8px -8px auto; display: flex; align-items: center; gap: 2px; } .nrow .ed, .nrow .rm { min-width: var(--tb-tap); height: var(--tb-tap); padding: 0 8px; border: 0; border-radius: var(--tb-r-sm); background: none; font-size: var(--tb-fs-sm); font-weight: 700; cursor: pointer; } .nrow .ed { color: var(--tb-accent); } .nrow .rm { color: var(--tb-blocked); } .nrow .ed:hover, .nrow .rm:hover { background: var(--tb-surface-2); }
@@ -429,21 +431,22 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   body.annotating .srow, body.annotating .drow, body.annotating .lrow, body.annotating .mission > summary, body.annotating .frow { cursor: copy; }
   @media (pointer: coarse) { body:not(.annotating) .smain, body:not(.annotating) .drow > details > summary { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
   /* Below 1024 the note box is the whole visible screen above the keyboard (the visual viewport), never a sheet
-     floating over page rows: one header line (Cancel, title and anchor, Add note), then the
+     floating over page rows: one header line (Cancel, title and anchor, Add note), the kind selector, then the
      textarea, which takes the rest and keeps one height while typing. */
   @media (max-width: 1023.98px) {
     .composer.on { top: var(--tb-vv-top, 0px); bottom: auto; height: var(--tb-vv-h, 100%); max-height: none; border-radius: 0; padding: 8px 12px 12px; box-shadow: none;
-      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "cancel title save" "quote quote quote" "text text text"; column-gap: 8px; row-gap: 8px; align-items: center; }
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-areas: "cancel title save" "quote quote quote" "kind kind kind" "text text text"; column-gap: 8px; row-gap: 8px; align-items: center; }
     .composer.on .grab, .composer.on .body > .hint { display: none; }
     .composer.on header, .composer.on .body, .composer.on footer, .composer.on .btns { display: contents; }
     .composer.on h2 { grid-area: title; min-width: 0; font-size: var(--tb-fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .composer.on h2::after { content: " · " attr(data-anchor) / ""; font-weight: 500; color: var(--tb-muted); }
     .composer.on .quote { grid-area: quote; max-height: 3em; }
+    .composer.on .seg { grid-area: kind; padding: 2px; } .composer.on .seg button { min-height: 32px; position: relative; }
     .composer.on textarea { grid-area: text; align-self: stretch; height: 100%; min-height: calc(4 * 1.4em + 2 * var(--tb-sp-3)); resize: none; }
     #cmpcancel { grid-area: cancel; } #cmpsave { grid-area: save; }
     #cmpcancel, #cmpsave, #send, #sheetclose { min-height: 36px; height: 36px; padding: 0 var(--tb-sp-3); font-size: var(--tb-fs-sm); position: relative; }
     /* 36px to the eye, 44px to the finger. */
-    #cmpcancel::after, #cmpsave::after, #send::after, #sheetclose::after { content: ""; position: absolute; inset: -6px 0; }
+    .composer.on .seg button::after, #cmpcancel::after, #cmpsave::after, #send::after, #sheetclose::after { content: ""; position: absolute; inset: -6px 0; }
   }
   @media (min-width: 1024px) {
     .sheet, .composer { left: var(--tb-rail-w); right: 0; max-width: 680px; margin: 0 auto; }
@@ -584,8 +587,9 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   <div class="body">
     <p class="hint">On <b id="cmp-anchor"></b></p>
     <blockquote class="quote" id="cmp-quote" hidden></blockquote>
+    <div class="seg" id="cmp-kind" role="group" aria-label="Kind of note"><button type="button" data-k="change" aria-pressed="true">Change</button><button type="button" data-k="comment" aria-pressed="false">Comment</button><button type="button" data-k="question" aria-pressed="false">Question</button><button type="button" data-k="idea" aria-pressed="false">Idea</button><button type="button" data-k="chat" aria-pressed="false" hidden>Chat</button></div>
     <label class="sr" for="cmp-text">Your note</label>
-    <textarea id="cmp-text" rows="3" autocomplete="off" placeholder="Your comment for the seat"></textarea>
+    <textarea id="cmp-text" rows="3" autocomplete="off" placeholder="What should change, or what do you want to know?"></textarea>
   </div>
   <footer><div class="btns"><button class="secondary" type="button" id="cmpcancel">Cancel</button><button class="primary" type="submit" id="cmpsave" disabled>Add note</button></div></footer>
 </form>
@@ -1677,13 +1681,18 @@ function fit() {
 }
 if (window.visualViewport) { visualViewport.addEventListener("resize", onViewport); visualViewport.addEventListener("scroll", onViewport); }
 function persistDraft() { if (draft) ls.set(`${pageStore}:draft`, JSON.stringify({ ...draft, text: cmpText.value })); else ls.del(`${pageStore}:draft`); }
+function setKind(k) {
+  draft.kind = k; $$("#cmp-kind button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.k === k)));
+  $("#cmpsave").textContent = k === "chat" ? "To chat" : draft.editId ? "Save" : "Add note";
+  cmpText.placeholder = k === "idea" ? "The idea, in your words: the seat adds it to the board's ideas" : "What should change, or what do you want to know?";
+}
 function openComposer(d, focus) {
-  draft = { akey: d.akey, label: d.label, quote: d.quote || "", ...(d.editId && { editId: d.editId }) };
+  draft = { akey: d.akey, label: d.label, quote: d.quote || "", kind: d.kind || "change", ...(d.editId && { editId: d.editId }) };
   // The header names the row; a document block also names its section, but not the document title.
   const parts = String(d.label).split(" › "), n = parts.length;
   $("#cmp-h").textContent = draft.editId ? "Edit note" : "Add a note";
   $("#cmp-anchor").textContent = d.label; $("#cmp-h").dataset.anchor = parts.slice(/^doc:/.test(d.akey) ? Math.min(n - 1, Math.max(1, n - 2)) : n - 1).join(" › "); const q = $("#cmp-quote"); q.hidden = !d.quote; q.textContent = d.quote || "";
-  cmpText.value = d.text || ""; $("#cmpsave").textContent = draft.editId ? "Save" : "Add note"; $("#cmpsave").disabled = !cmpText.value.trim();
+  cmpText.value = d.text || ""; setKind(draft.kind); $("#cmpsave").disabled = !cmpText.value.trim();
   if (sheet.classList.contains("on") && MODAL()) openSheet(false);
   if (!composer.classList.contains("on")) cmpFocus = document.activeElement;
   composer.classList.add("on"); document.body.classList.add("composing"); markTarget(byKey(draft.akey)); syncModal(); paintNotes();
@@ -1701,16 +1710,23 @@ function closeComposer(reopenSheet) {
   cmpFocus = null;
 }
 cmpText.addEventListener("input", () => { $("#cmpsave").disabled = !cmpText.value.trim(); persistDraft(); });
+$("#cmp-kind").addEventListener("click", e => { const k = e.target.closest("button"); if (k && draft) { setKind(k.dataset.k); persistDraft(); } });
 $("#cmpcancel").addEventListener("click", closeComposer);
 cmpText.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); composer.requestSubmit(); } });
 composer.addEventListener("submit", e => {
   e.preventDefault(); const text = cmpText.value.trim(); if (!text || !draft) return;
   const ei = draft.editId ? notes.findIndex(n => n.id === draft.editId) : -1;
+  // Chat: the row goes along as context and the message waits in the chat composer for Send.
+  if (draft.kind === "chat") {
+    const ctx = { anchor: draft.label, quote: draft.quote };
+    if (ei >= 0) notes.splice(ei, 1);
+    closeComposer(false); if (ei >= 0) saveNotes(); toChat(text, ctx); return;
+  }
   if (ei >= 0) {
-    notes[ei] = { ...notes[ei], text };
+    notes[ei] = { ...notes[ei], kind: draft.kind, text };
   } else {
     const bi = doc ? docBlocks.findIndex(b => b.key === draft.akey) : -1, row = !doc && /^[lf]:/.test(draft.akey);
-    notes.push({ id: `n${Date.now().toString(36)}`, kind: "comment", anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board", ...(bi >= 0 && { at: noteAnchor(docBlocks, bi, draft.quote), state: "kept" }),
+    notes.push({ id: `n${Date.now().toString(36)}`, kind: draft.kind, anchor: draft.label, akey: draft.akey, quote: draft.quote, text, page: pageHere, where: doc ? doc.title : "Board", ...(bi >= 0 && { at: noteAnchor(docBlocks, bi, draft.quote), state: "kept" }),
       ...(row && { twins: twinsOf($$(".lrow, .frow").map(r => r.dataset.akey), draft.akey) }) });
   }
   closeComposer(); saveNotes();
@@ -1743,7 +1759,7 @@ if (doc) {
 page.addEventListener("click", e => {
   const b = e.target.closest("[data-dok], [data-dreply], [data-dopt]"), d = b && decisions.find(x => String(x.id) === (b.dataset.dok || b.dataset.dreply || b.dataset.dopt)); if (!d) return;
   const akey = `d:${d.id}`;
-  if (b.dataset.dreply) { openComposer({ akey, label: `Decisions › ${d.id}` }); return; }
+  if (b.dataset.dreply) { openComposer({ akey, label: `Decisions › ${d.id}`, kind: "comment" }); return; }
   const i = notes.findIndex(n => n.kind === "answer" && n.akey === akey);
   const o = b.dataset.dopt ? (d.options || [])[+b.dataset.oi] : null, choice = o ? optText(o) : String(d.rec);
   const same = i >= 0 && (notes[i].choices || [])[0] === choice; // the same pick again takes it back; another pick replaces it
@@ -1785,7 +1801,7 @@ $$("#seg button").forEach(x => x.addEventListener("click", () => { const on = x.
 $("#annodone").addEventListener("click", () => { setAnno(false); }); $("#annonotes").addEventListener("click", () => openSheet(true));
 $("#notelist").addEventListener("click", e => {
   const ed = e.target.closest(".ed");
-  if (ed) { const n = notes[+ed.dataset.i]; if (n && n.kind !== "answer") openComposer({ akey: n.akey, label: n.anchor, quote: quoteOf(n), text: n.text || "", editId: n.id }); return; }
+  if (ed) { const n = notes[+ed.dataset.i]; if (n && n.kind !== "answer") openComposer({ akey: n.akey, label: n.anchor, quote: quoteOf(n), kind: n.kind, text: n.text || "", editId: n.id }); return; }
   const r = e.target.closest(".rm");
   if (r) { const [gone] = notes.splice(+r.dataset.i, 1); if (draft && gone && draft.editId === gone.id) closeComposer(false); saveNotes(); }
 });
@@ -1866,7 +1882,7 @@ function onThread(d, change) {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && chat.classList.contains("on")) markSeen(); });
 function chatAuth() {
-  chatBtn.hidden = !authed;
+  chatBtn.hidden = !authed; $('#cmp-kind [data-k="chat"]').hidden = !authed;
   if (!authed) { thread = []; if (chat.classList.contains("on")) openChat(false); return; }
   loadThread();
   if (ss.get(`${pageStore}:chat`)) { ss.del(`${pageStore}:chat`); openChat(true, true); }
@@ -1897,6 +1913,11 @@ function openChat(o, quiet) {
     paintThread(true); grow(); markSeen(); loadThread();
     if (!quiet) (phoneBox() ? chat : chatText).focus({ preventScroll: true });
   } else { paintBadge(); if (chatFocus && chatFocus !== document.body && document.contains(chatFocus)) chatFocus.focus({ preventScroll: true }); chatFocus = null; }
+}
+// From a row's note box: the row goes along as context; focus moves inside the same tap, so a phone keeps its keyboard.
+function toChat(text, ctx) {
+  chatCtx = ctx; chatText.value = chatText.value.trim() ? `${chatText.value.trim()}\n\n${text}` : text; paintCtx();
+  openChat(true, true); chatInput(); chatText.focus({ preventScroll: true });
 }
 const chatSizes = ["", "half", "full"], chatSizeLabel = { "": "Expand", half: "Full width", full: "Collapse" };
 function setChatSize(v) {
