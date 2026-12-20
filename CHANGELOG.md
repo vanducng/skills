@@ -2,6 +2,13 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.115.0](https://github.com/vanducng/skills/compare/v1.114.0...v1.115.0) (2026-12-20)
+
+
+### Features
+
+* **openrig-workspace:** send notes while reviewing, and show what is with the seat ([#764](https://github.com/vanducng/skills/issues/764)) ([176eb14](https://github.com/vanducng/skills/commit/176eb14888d4e3e275e675bb75f71d24b9f18cf4))
+
 ## [1.114.0](https://github.com/vanducng/skills/compare/v1.113.0...v1.114.0) (2026-12-20)
 
 
