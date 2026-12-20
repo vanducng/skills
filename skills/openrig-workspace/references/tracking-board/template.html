@@ -500,10 +500,15 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .chatform textarea { flex: 1; min-width: 0; resize: none; font-size: 16px; line-height: 1.4; padding: 7px 12px; border: 1px solid var(--tb-line-strong); border-radius: 18px; background: var(--tb-surface); color: var(--tb-text); overflow-y: auto; height: calc(1.4em + 16px); }
   #chatsend { min-height: 36px; height: 36px; padding: 0 var(--tb-sp-4); font-size: var(--tb-fs-sm); border-radius: 18px; position: relative; flex: none; } #chatsend::after, #chatctxx::after { content: ""; position: absolute; inset: -4px 0; }
   #chatctxx { position: relative; min-height: 28px; }
+  .chatgrip { display: none; }
   @media (max-width: 1023.98px) { .chat { left: 0; right: 0; top: var(--tb-vv-top, 0px); height: var(--tb-vv-h, 100%); } #chatsize { display: none; } }
   @media (min-width: 1024px) {
     .chat { top: var(--tb-bar-h); right: 0; bottom: 0; width: var(--tb-chat-w); z-index: 35; border-left: 1px solid var(--tb-line); box-shadow: var(--tb-shadow); }
     .chat[data-size="half"] { width: 50vw; } .chat[data-size="full"] { width: auto; left: 0; }
+    .chatgrip { display: block; position: absolute; z-index: 1; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; touch-action: none; }
+    .chatgrip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; transition: background-color .15s; }
+    .chatgrip:hover::after, .chatgrip:focus-visible::after, html.chat-drag .chatgrip::after { background: var(--tb-accent); } .chatgrip:focus-visible { outline: none; }
+    .chat[data-size="full"] .chatgrip { display: none; } html.chat-drag, html.chat-drag * { cursor: col-resize !important; -webkit-user-select: none; user-select: none; }
     .chat[data-size="full"] .thread, .chat[data-size="full"] .chatform { padding-inline: max(var(--tb-sp-3), calc((100% - 960px) / 2)); }
     body.chatting { --tb-chat-cur: var(--tb-chat-w); } body.chatting.chat-half { --tb-chat-cur: 50vw; } body.chatting.chat-full { --tb-chat-cur: 0px; }
     body.chatting .page { padding-right: calc(var(--tb-chat-cur) + var(--tb-sp-4)); }
@@ -594,6 +599,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   <footer><div class="btns"><button class="secondary" type="button" id="cmpcancel">Cancel</button><button class="primary" type="submit" id="cmpsave" disabled>Add note</button></div></footer>
 </form>
 <aside class="chat" id="chat" role="dialog" aria-labelledby="chat-h" tabindex="-1">
+  <div class="chatgrip" id="chatgrip" role="separator" aria-orientation="vertical" aria-controls="chat" aria-label="Resize the chat (arrow keys; Enter resets)" tabindex="0"></div>
   <header><h2 id="chat-h">Chat</h2><button class="ibtn" id="chatsize" type="button">Expand</button><button class="ibtn" id="chatclose" type="button" aria-label="Close chat">Close</button></header>
   <div class="thread" id="thread" role="log" aria-label="Thread with the human seat"></div>
   <form class="chatform" id="chatform" novalidate autocomplete="off">
@@ -1926,6 +1932,31 @@ function setChatSize(v) {
   ls.set(`${store}:chatsize`, v); layoutPanel();
 }
 $("#chatsize").addEventListener("click", () => setChatSize(chatSizes[(chatSizes.indexOf(chat.dataset.size || "") + 1) % 3]));
+// ---- Chat width (1024px and wider): drag its left edge or use the arrow keys on it; Enter or a double-click resets ----
+// A drag from half or full width starts at the width on screen and leaves the chat a sidebar of the new width.
+const CHAT_DEF = 400, CHAT_MIN = 320, chatGrip = $("#chatgrip");
+let chatPref = Number.parseInt(ls.get("tb-chat-w"), 10) || CHAT_DEF;
+const chatW = () => Number.parseFloat(docEl.style.getPropertyValue("--tb-chat-w")) || CHAT_DEF;
+function setChatW(w, save) {
+  const max = Math.max(CHAT_MIN, innerWidth - railW() - 320), v = Math.round(Math.min(Math.max(w, CHAT_MIN), max));
+  docEl.style.setProperty("--tb-chat-w", `${v}px`);
+  chatGrip.setAttribute("aria-valuemin", CHAT_MIN); chatGrip.setAttribute("aria-valuemax", max); chatGrip.setAttribute("aria-valuenow", v);
+  if (save) { chatPref = v; ls.set("tb-chat-w", String(v)); }
+  layoutPanel();
+}
+function resetChatW() { chatPref = CHAT_DEF; ls.del("tb-chat-w"); setChatW(CHAT_DEF, false); }
+const toSidebar = () => { if (chat.dataset.size) { setChatW(chat.getBoundingClientRect().width, false); setChatSize(""); } };
+setChatW(chatPref, false);
+addEventListener("resize", () => setChatW(chatPref, false));
+chatGrip.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); toSidebar(); chatGrip.setPointerCapture(e.pointerId); docEl.classList.add("chat-drag"); });
+chatGrip.addEventListener("pointermove", e => { if (chatGrip.hasPointerCapture(e.pointerId)) setChatW(innerWidth - e.clientX, false); });
+chatGrip.addEventListener("lostpointercapture", () => { docEl.classList.remove("chat-drag"); setChatW(chatW(), true); });
+chatGrip.addEventListener("dblclick", () => { resetChatW(); setChatSize(""); });
+chatGrip.addEventListener("keydown", e => {
+  const step = e.shiftKey ? 64 : 16, to = { ArrowLeft: chatW() + step, ArrowRight: chatW() - step, Home: Infinity, End: CHAT_MIN }[e.key];
+  if (e.key === "Enter") { resetChatW(); setChatSize(""); } else if (to != null) { toSidebar(); setChatW(to, true); } else return;
+  e.preventDefault();
+});
 chatBtn.addEventListener("click", () => openChat(!chat.classList.contains("on")));
 $("#chatclose").addEventListener("click", () => openChat(false));
 $("#chatctxx").addEventListener("click", () => { chatCtx = null; paintCtx(); persistChat(); chatText.focus({ preventScroll: true }); });
