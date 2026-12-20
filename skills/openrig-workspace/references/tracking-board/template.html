@@ -151,11 +151,11 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .twist[aria-expanded="true"] svg { transform: none; }
   @media (prefers-reduced-motion: no-preference) { .twist svg { transition: transform .16s cubic-bezier(.2, .8, .2, 1); } }
   /* A group heading is one button across the row: its label and its chevron. */
-  .twist.grow { flex: 1; width: auto; min-height: var(--tb-tw); display: flex; justify-content: space-between; gap: var(--tb-sp-2); padding: 0 6px 0 var(--tb-sp-3); text-align: left; font-size: var(--tb-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .twist.grow { flex: 1; width: auto; height: auto; min-height: var(--tb-tw); display: flex; justify-content: space-between; gap: var(--tb-sp-2); padding: 6px calc((var(--tb-tw) - 16px) / 2) 6px var(--tb-sp-3); text-align: left; font-size: var(--tb-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
   .tnode:has(> .grow) { margin-top: var(--tb-sp-3); } .tnode:first-child:has(> .grow), .kids > .tnode:first-child:has(> .grow) { margin-top: var(--tb-sp-1); }
   .kids { margin-left: var(--tb-sp-3); padding-left: 2px; border-left: 1px solid var(--tb-line); }
   .kids[hidden] { display: none; }
-  .kids a.sub { padding-left: var(--tb-sp-3); }
+  .kids a, .kids a.sub { padding-left: var(--tb-sp-2); }
   .menu.tree .kids > a.sub, .rail.tree .kids > a.sub { padding-right: calc(var(--tb-sp-3) + var(--tb-tw) + 2px); }
   .menu a.leaf, .rail a.leaf { font-size: var(--tb-fs-sm); color: var(--tb-muted); }
   .rail a.leaf { min-height: 34px; }
