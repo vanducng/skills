@@ -1818,6 +1818,11 @@ test("server: pages go out gzipped to a browser that accepts it, and an unchange
     assert.match(require("node:zlib").gunzipSync(raw.body).toString("utf8"), /^<!doctype html>/i);
     const again = await fetch(`${s.base}/`, { headers: { "if-none-match": raw.r.headers.etag } });
     assert.equal(again.status, 304);
+    // A page rewritten in place (a render) gets a new ETag, though its folder does not change: the old one gets the page again.
+    await new Promise(ok => setTimeout(ok, 20));
+    fs.writeFileSync(path.join(s.root, "demo/audit/sample/index.html"), `<!doctype html><title>t</title>${"<p>new</p>".repeat(500)}`);
+    const after = await fetch(`${s.base}/`, { headers: { "if-none-match": raw.r.headers.etag } });
+    assert.equal(after.status, 200, "a rendered page is not served as unchanged"); assert.match(await after.text(), /new/);
     const plain = await new Promise((ok, no) => require("node:http").get(`${s.base}/`, r => { r.resume(); r.on("end", () => ok(r)); }).on("error", no));
     assert.equal(plain.headers["content-encoding"], undefined, "no gzip without Accept-Encoding");
   } finally { s.stop(); }
