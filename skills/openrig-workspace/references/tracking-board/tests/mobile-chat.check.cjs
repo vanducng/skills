@@ -207,6 +207,24 @@ async function desktop(c, base, root) {
   }
   const want = [400, 720, 1440, 400];
   if (widths.some((w, i) => Math.abs(w - want[i]) > 2)) bad.push(`desktop: chat widths ${widths.join(", ")}, want ${want.join(", ")}`);
+  // The left edge resizes the chat: a drag sets and keeps the width, the page makes room, arrows step, Enter resets.
+  const cw = () => ev(`({ w: Math.round(document.getElementById("chat").getBoundingClientRect().width), pad: Math.round(parseFloat(getComputedStyle(document.querySelector(".page")).paddingRight)), kept: localStorage.getItem("tb-chat-w") })`);
+  await ev(`(() => { const b = document.getElementById("chatsize"); while (document.getElementById("chat").dataset.size) b.click(); return true; })()`); await sleep(200);
+  const g = await ev(`(() => { const r = document.getElementById("chatgrip").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 200) }; })()`);
+  for (const [type, x] of [["mousePressed", g.x], ["mouseMoved", g.x - 100], ["mouseMoved", g.x - 200], ["mouseReleased", g.x - 200]]) await send("Input.dispatchMouseEvent", { type, x, y: g.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  await sleep(200);
+  const d1 = await cw();
+  if (Math.abs(d1.w - 600) > 2 || d1.kept !== String(d1.w) || d1.pad < d1.w) bad.push(`desktop: after a 200px drag the chat is ${JSON.stringify(d1)}, want 600 wide, kept, and the page padded past it`);
+  await send("Page.reload"); await sleep(1200); await ev(`document.getElementById("chatbtn").click(); true`); await sleep(300);
+  if (Math.abs((await cw()).w - 600) > 2) bad.push(`desktop: the dragged width did not survive a reload (${(await cw()).w})`);
+  await ev(`document.getElementById("chatgrip").focus(); true`);
+  for (const [key, code] of [["ArrowRight", 39], ["Enter", 13]]) {
+    for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+    await sleep(100);
+    const st = await cw(), want2 = key === "Enter" ? 400 : 584;
+    if (Math.abs(st.w - want2) > 2) bad.push(`desktop: ${key} on the chat edge gives ${st.w}, want ${want2}`);
+  }
+  if ((await cw()).kept !== null) bad.push("desktop: Enter on the chat edge did not clear the kept width");
   // Cmd/Ctrl+Enter sends.
   await ev(`document.getElementById("chat-text").focus(); true`);
   await send("Input.insertText", { text: "Sent with the keyboard" });

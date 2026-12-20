@@ -219,6 +219,13 @@ function auditBoard(slug, dir, withRig = true) {
   const out = [], fail = (check, message) => out.push({ board: slug, check, message });
   const now = clock(), facts = withRig ? rigState() : {};
   if (!String(data.owner_seat || "").trim()) fail("owner_seat", "no owner_seat: feedback from this board reaches no seat");
+  const openIds = new Set((data.decisions || []).filter(d => d.status === "decide").map(d => d.id));
+  for (const n of data.needs || []) {
+    const text = typeof n === "string" ? n : (n && n.text) || "", href = (n && n.href) || "";
+    const ok = openIds.has(href.replace(/^#dec-/, "")) || /^doc-[a-z0-9._-]+\.html$/.test(href); // a document's question cards count as its open questions
+    if (/^decide\b/i.test(text) && !ok)
+      fail("needs_decision", `ask "${text.slice(0, 60)}" links to no open decision row: add one (status decide) and link it with #dec-<id>`);
+  }
   for (const { sub, f, at } of unfinished(dir)) {
     const min = Math.round((now - at) / 60000);
     if (min > FEEDBACK_MAX_MIN) fail("feedback", `${sub}/${f} unfinished for ${min} min (over ${FEEDBACK_MAX_MIN})`);

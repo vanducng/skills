@@ -13,6 +13,10 @@
 // - After Send the card says it was sent. Once the document checks the choice and is rendered again, the card is
 //   settled and the index has one question fewer.
 // Phone (390x844), Annotate on: a tap on a choice picks it and opens no note box.
+// Open decisions (index, Annotate off): each one with status decide has OK and Reply, also on the ask that links to it.
+// OK adds one answer note (the recommendation, recommended true) and marks every OK of that decision; a second tap
+// removes it, a third adds it back. Reply opens the note box on the decision row. Send writes both notes, the answer
+// with no key. At 390 the buttons are at least 44px tall and the page does not scroll sideways.
 // Exit 0 when everything holds, 1 with the failures. --shots writes PNGs to --out.
 // Chrome: $CHROME, else the macOS app path, else `google-chrome` on PATH. Needs Node 22 (global WebSocket) and pandoc.
 "use strict";
@@ -190,6 +194,74 @@ async function phone(c, base) {
   return bad;
 }
 
+const okOf = (c, id) => c.ev(`[...document.querySelectorAll('[data-dok="${id}"]')].map(b => b.getAttribute("aria-pressed"))`);
+async function tap(c, sel, n = 0) {
+  const p = await c.ev(`(() => { const b = document.querySelectorAll(${JSON.stringify(sel)})[${n}]; b.scrollIntoView({ block: "center", behavior: "instant" }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 });
+  await sleep(200);
+}
+async function decisions(c, base, board) {
+  const bad = [], { send, ev } = c, inbox = path.join(board, "feedback", "inbox");
+  const fixture = JSON.parse(fs.readFileSync(path.join(board, "board.json"), "utf8")).decisions, q1 = fixture.find(d => d.id === "Q1");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${base}/?theme=light` }); await sleep(600);
+  await ev(`localStorage.clear(); true`); await send("Page.reload"); await sleep(1200);
+  const ids = await ev(`[...document.querySelectorAll("#decisions .drow [data-dok]")].map(b => b.dataset.dok)`);
+  const want = fixture.filter(d => d.status === "decide").map(d => d.id);
+  if (JSON.stringify(ids) !== JSON.stringify(want)) bad.push(`decisions: OK on ${JSON.stringify(ids)}, want ${JSON.stringify(want)}`);
+  if (await ev(`document.querySelectorAll("#decisions .drow [data-dreply]").length`) !== want.length) bad.push("decisions: not every open decision has Reply");
+  if (await ev(`document.querySelectorAll(".need [data-dok], .need a[href='#dec-Q1']").length`)) bad.push("decisions: the ask linked to #dec-Q1 shows as a second item next to its decision");
+  const split = await ev(`document.querySelector("#needs .wsplit").textContent`);
+  if (!/to decide/.test(split)) bad.push(`decisions: the Waiting on you split says "${split}"`);
+  if (await ev(`document.querySelectorAll("#decision-log [data-dok], #decision-log [data-dreply]").length`)) bad.push("decisions: an accepted decision has quick buttons");
+  const answers = () => ev(`JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^board-notes:[^:]*$/.test(k))) || "[]").filter(n => n.kind === "answer")`);
+  await tap(c, "#decisions [data-dok='Q1']");
+  let a = await answers();
+  if (a.length !== 1 || a[0].anchor !== `Decision Q1: ${q1.q}` || JSON.stringify(a[0].choices) !== JSON.stringify([q1.rec]) || a[0].recommended !== true) bad.push(`OK: the notes are ${JSON.stringify(a)}`);
+  if (JSON.stringify(await okOf(c, "Q1")) !== '["true"]') bad.push(`OK: the Q1 buttons read ${JSON.stringify(await okOf(c, "Q1"))}`);
+  if (await ev(`document.getElementById("composer").classList.contains("on")`)) bad.push("OK: it opened the note box");
+  await tap(c, "#decisions [data-dok='Q1']");
+  if ((await answers()).length !== 0 || JSON.stringify(await okOf(c, "Q1")) !== '["false"]') bad.push("OK: a second tap did not remove the answer");
+  await tap(c, "#decisions [data-dok='Q1']");
+  if ((await answers()).length !== 1) bad.push(`OK: a third tap left ${(await answers()).length} answers`);
+  await tap(c, "#decisions [data-dreply='Q2']");
+  const box = await ev(`({ on: document.getElementById("composer").classList.contains("on"), h: document.getElementById("cmp-anchor").textContent, focused: document.activeElement === document.getElementById("cmp-text") })`);
+  if (!box.on || box.h !== "Decisions › Q2" || !box.focused) bad.push(`Reply: the note box is ${JSON.stringify(box)}`);
+  await send("Input.insertText", { text: "Shorter, please." });
+  await ev(`document.getElementById("cmpsave").click(); true`); await sleep(300);
+  await ev(`document.getElementById("needs").scrollIntoView({ block: "start", behavior: "instant" }); true`);
+  await shot(c, path.join(out, "decisions-quick-1440.png"), "#needs");
+  const before = new Set(fs.readdirSync(inbox));
+  await ev(`document.getElementById("send").click(); true`);
+  let files = [];
+  for (let i = 0; i < 50 && !files.length; i++) { await sleep(100); files = fs.readdirSync(inbox).filter(f => f.endsWith(".json") && !before.has(f)); }
+  const notes = files[0] ? JSON.parse(fs.readFileSync(path.join(inbox, files[0]), "utf8")).notes : [];
+  const ans = notes.filter(n => n.kind === "answer"), com = notes.filter(n => n.kind === "comment");
+  if (ans.length !== 1 || ans[0].recommended !== true || JSON.stringify(ans[0].choices) !== JSON.stringify([q1.rec]) || "key" in ans[0] || !ans[0].anchor.startsWith("Decision Q1: ")) bad.push(`send: the answers are ${JSON.stringify(ans)}`);
+  if (com.length !== 1 || com[0].anchor !== "Decisions › Q2" || com[0].text !== "Shorter, please.") bad.push(`send: the comments are ${JSON.stringify(com)}`);
+  await sleep(300);
+  // A sent pick stays pressed, also after a reload, with a line saying it waits for the seat; an older text-only record too.
+  const sentQ1 = async tag => {
+    if (JSON.stringify(await okOf(c, "Q1")) !== '["true"]') bad.push(`${tag}: the sent OK on Q1 reads ${JSON.stringify(await okOf(c, "Q1"))}`);
+    const st = await ev(`(() => { const q = document.querySelector("#decisions [data-dok='Q1']").closest(".dquick"); return { step: q.dataset.step, text: q.querySelector(".dstx").textContent }; })()`);
+    if (st.step !== "sent" || !/^Sent\./.test(st.text)) bad.push(`${tag}: the Q1 status is ${JSON.stringify(st)}`);
+  };
+  await sentQ1("send");
+  await send("Page.reload"); await sleep(1200); await sentQ1("send, reload");
+  await ev(`(() => { const k = Object.keys(localStorage).find(x => x.endsWith(":sent")), v = JSON.parse(localStorage.getItem(k)); for (const x of Object.values(v)) delete x.choices; localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
+  await send("Page.reload"); await sleep(1200); await sentQ1("send, old record");
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send("Page.reload"); await sleep(1200);
+  const small = await ev(`[...document.querySelectorAll(".dquick button")].filter(b => b.getBoundingClientRect().height < 44).length`);
+  if (small) bad.push(`phone: ${small} quick buttons are under 44px tall`);
+  if (await ev(`document.documentElement.scrollWidth > innerWidth`)) bad.push("phone: the page scrolls sideways");
+  await ev(`document.getElementById("needs").scrollIntoView({ block: "start", behavior: "instant" }); true`);
+  await shot(c, path.join(out, "decisions-quick-390.png"));
+  await ev(`localStorage.clear(); true`);
+  console.log(`decisions: ${bad.length ? `${bad.length} failing` : "all hold"}`);
+  return bad;
+}
+
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tb-questions-")), board = path.join(root, "demo", "audit", "sample");
   fs.mkdirSync(board, { recursive: true });
@@ -213,6 +285,7 @@ async function phone(c, base) {
     if (shots) fs.mkdirSync(out, { recursive: true });
     bad = bad.concat(await desktop(c, base, board, env));
     bad = bad.concat(await phone(c, base));
+    bad = bad.concat(await decisions(c, base, board));
     c.close();
   } finally {
     chrome.kill(); server.kill();
