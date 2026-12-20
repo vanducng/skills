@@ -85,6 +85,10 @@ async function cdp(port) {
     await size(1440, 900); await load(true);
     ok(await open(), "drag: a click on a slice row with Annotate on did not open the note box");
     ok(await c.ev(`document.getElementById("cmpgrip")?.getAttribute("role")`) === "separator", "grip: no separator on the note box");
+    const kindsFit = () => c.ev(`(() => { document.querySelector('#cmp-kind [data-k="chat"]').hidden = false; const seg = document.getElementById("cmp-kind").getBoundingClientRect(); const bs = [...document.querySelectorAll("#cmp-kind button")].filter(b => !b.hidden); const rs = bs.map(b => b.getBoundingClientRect()); const pressed = document.querySelector('#cmp-kind [aria-pressed="true"]'); return { fit: bs.every((b, i) => rs[i].left >= seg.left - 0.5 && rs[i].right <= seg.right + 0.5 && b.scrollWidth <= b.clientWidth + 1), rows: new Set(rs.map(r => Math.round(r.top))).size, n: bs.length, filled: getComputedStyle(pressed).backgroundColor === getComputedStyle(document.documentElement).getPropertyValue("--tb-accent").trim().replace(/^#(..)(..)(..)$/, (_, r, g, b2) => \`rgb(\${parseInt(r, 16)}, \${parseInt(g, 16)}, \${parseInt(b2, 16)})\`) }; })()`);
+    const kf = await kindsFit();
+    ok(kf.n === 5 && kf.fit && kf.rows === 1, `kinds: ${kf.n} kind buttons, ${kf.rows} row(s), ${kf.fit ? "all" : "not all"} inside the row at the default width`);
+    ok(kf.filled, "kinds: the selected kind is not filled with the accent color");
     const b0 = await box();
     ok(b0.w === 340, `grip: default width ${b0.w}, want 340`);
     ok(await drag(-200, -150), "grip: hidden at 1440");
@@ -111,6 +115,18 @@ async function cdp(port) {
     await key("Enter"); const b4 = await box();
     ok(b4.w === b0.w && b4.h === b0.h, `keys: Enter gives ${b4.w}x${b4.h}, want the default ${b0.w}x${b0.h}`);
     ok(JSON.stringify(await stored()) === "[null,null]", "keys: Enter did not clear the stored size");
+    // edit an added note in place, and close the composer if it is removed while open
+    await c.ev(`(() => { document.querySelector('#cmp-kind [data-k="comment"]').click(); const t = document.getElementById("cmp-text"); t.value = "first draft"; t.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("cmpsave").click(); return true; })()`); await sleep(200);
+    const id0 = await c.ev(`JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^board-notes:[^:]*$/.test(k))))[0]?.id`);
+    await c.ev(`document.querySelector("#notelist .nrow .ed").click(); true`); await sleep(200);
+    const ed0 = await c.ev(`({ h: document.getElementById("cmp-h").textContent, btn: document.getElementById("cmpsave").textContent, kind: document.querySelector('#cmp-kind [aria-pressed="true"]').dataset.k, text: document.getElementById("cmp-text").value, mark: !!document.querySelector("#notelist .nrow.editing") })`);
+    ok(ed0.h === "Edit note" && ed0.btn === "Save" && ed0.kind === "comment" && ed0.text === "first draft" && ed0.mark, `edit: bad composer state ${JSON.stringify(ed0)}`);
+    await c.ev(`(() => { document.querySelector('#cmp-kind [data-k="question"]').click(); const t = document.getElementById("cmp-text"); t.value = "revised wording"; t.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("cmpsave").click(); return true; })()`); await sleep(200);
+    const ed1 = await c.ev(`(() => { const ns = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^board-notes:[^:]*$/.test(k)))); return { n: ns.length, id: ns[0]?.id, kind: ns[0]?.kind, text: ns[0]?.text, row: document.querySelector("#notelist .nrow")?.textContent || "" }; })()`);
+    ok(ed1.n === 1 && ed1.id === id0 && ed1.kind === "question" && ed1.text === "revised wording" && ed1.row.includes("revised wording"), `edit: did not update in place (${JSON.stringify(ed1)})`);
+    await c.ev(`document.querySelector("#notelist .nrow .ed").click(); true`); await sleep(150);
+    await c.ev(`document.querySelector("#notelist .nrow .rm").click(); true`); await sleep(150);
+    ok(await c.ev(`!document.getElementById("composer").classList.contains("on") && !document.querySelector("#notelist .nrow")`), "edit: removing the edited note did not close the composer");
     // reload
     await c.ev(`localStorage.setItem("tb-note-w", "520"); localStorage.setItem("tb-note-h", "360"); true`); await load(false); await open();
     const b5 = await box(); ok(b5.w === 520 && b5.h === 360, `reload: ${b5.w}x${b5.h}, want the stored 520x360`);
@@ -124,6 +140,13 @@ async function cdp(port) {
     const p0 = await box();
     ok(await gripAt() === null, "phone: the grip shows at 390");
     ok(p0.w === 390, `phone: the box is ${p0.w}px wide, want the full 390`);
+    const kp = await kindsFit(); ok(kp.n === 5 && kp.fit && kp.rows === 1, `phone: kind buttons failed at 390 (${JSON.stringify(kp)})`);
+    await c.ev(`(() => { const t = document.getElementById("cmp-text"); t.value = "mobile draft"; t.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("cmpsave").click(); return true; })()`); await sleep(200);
+    await c.ev(`document.getElementById("annot").click(); true`); await sleep(200);
+    await c.ev(`document.querySelector("#notelist .nrow .ed").click(); true`); await sleep(200);
+    await c.ev(`(() => { const t = document.getElementById("cmp-text"); t.value = "mobile edited"; t.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("cmpsave").click(); return true; })()`); await sleep(200);
+    const pm = await c.ev(`({ sheet: document.getElementById("sheet").classList.contains("on"), comp: document.getElementById("composer").classList.contains("on"), row: document.querySelector("#notelist .nrow")?.textContent || "" })`);
+    ok(pm.sheet && !pm.comp && pm.row.includes("mobile edited"), `phone edit: bad state after save (${JSON.stringify(pm)})`);
     ok(!c.errors.length, `page errors: ${c.errors.join(" | ")}`);
     c.close();
   } catch (e) { bad.push(String(e && e.stack || e)); }
