@@ -133,6 +133,17 @@ async function desktop(c, base, board, env) {
   await sleep(300);
   const st = await status(c, 0);
   if (st !== "Sent: Shared per partner (your recommendation). Waiting for the seat.") bad.push(`send: card 1 then says "${st}"`);
+  const keep = async tag => {
+    if (JSON.stringify(await pressed(c, 0)) !== '["Shared per partner"]') bad.push(`${tag}: the sent pick on card 1 is cleared`);
+    if (JSON.stringify(await pressed(c, 1)) !== '["Queue depth over 1,000","Retry budget spent"]') bad.push(`${tag}: the sent picks on card 2 are cleared`);
+    if (await ev(`${card(1)}.querySelector(".qother").value`) !== "Disk nearly full" || await ev(`${card(1)}.querySelector(".qnote").value`) !== "Page only in office hours for now.") bad.push(`${tag}: the sent Other or Note on card 2 is cleared`);
+  };
+  await keep("send");
+  await send("Page.reload"); await sleep(1200); await keep("send, reload");
+  // A record sent before the picks were kept has only its text: the card matches its labels in it.
+  await ev(`(() => { const k = Object.keys(localStorage).find(x => x.endsWith(":sent")), v = JSON.parse(localStorage.getItem(k)); for (const x of Object.values(v)) { delete x.choices; delete x.other; delete x.note; } localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
+  await send("Page.reload"); await sleep(1200);
+  if (JSON.stringify(await pressed(c, 0)) !== '["Shared per partner"]') bad.push("send, old record: the sent pick on card 1 is not matched from its text");
   await ev(`${card(0)}.scrollIntoView({ block: "start", behavior: "instant" }); scrollBy(0, -80); true`);
   await shot(c, path.join(out, "questions-doc-1440-sent.png"));
 

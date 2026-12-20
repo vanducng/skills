@@ -1246,9 +1246,12 @@ function saveAnswer(el) {
 }
 function paintCards() {
   for (const el of $$("#doc .qcard:not(.settled)")) {
-    const key = el.dataset.akey, a = notes.find(n => n.kind === "answer" && n.akey === key), picked = new Set(a ? a.choices : []);
+    // A sent answer keeps showing until the seat settles the card; an older record has only its text to match labels on.
+    const key = el.dataset.akey, a = notes.find(n => n.kind === "answer" && n.akey === key), s = !a && sent[key];
+    const was = s && (s.choices || $$(".qpick", el).map(labelOf).filter(l => s.text.includes(l)));
+    const picked = new Set(a ? a.choices : was || []);
     for (const b of $$(".qpick", el)) b.setAttribute("aria-pressed", String(picked.has(labelOf(b))));
-    for (const [sel, v] of [[".qother", a ? a.other : ""], [".qnote", a ? a.text : ""]]) { const f = $(sel, el); if (f && f !== document.activeElement && f.value !== v) f.value = v; }
+    for (const [sel, v] of [[".qother", a ? a.other : s ? s.other || "" : ""], [".qnote", a ? a.text : s ? s.note || "" : ""]]) { const f = $(sel, el); if (f && f !== document.activeElement && f.value !== v) f.value = v; }
     $(".qstat", el).textContent = a ? "Not sent yet: it goes with Send feedback in Changes." : sent[key] ? `Sent: ${sent[key].text}. Waiting for the seat.` : "";
   }
 }
@@ -1928,7 +1931,7 @@ $("#send").addEventListener("click", async () => {
     if (r.status !== 202) { setStatus(`Not sent (${r.status}): ${body}. Your notes are kept; try again.`, "err"); send.disabled = false; return; }
     pending = JSON.parse(body).id; const now = new Date().toISOString();
     thread.push({ id: pending, kind: "notes", notes: batch.map(({ kind, anchor, quote, text, choices, other, free, recommended }) => ({ kind, anchor, quote, text, choices, other, free, recommended })), at: now, state: "queued", state_at: now }); paintThread(true);
-    for (const n of batch) if (n.kind === "answer") sent[n.akey] = { text: answerText(n), at: now };
+    for (const n of batch) if (n.kind === "answer") sent[n.akey] = { text: answerText(n), at: now, choices: n.choices, other: n.other, note: n.text };
     ls.set(sentKey, JSON.stringify(sent));
     // Only what was sent leaves the list: a note another tab saved meanwhile stays for the next Send.
     const sentIds = new Set(batch.map(x => x.id));
