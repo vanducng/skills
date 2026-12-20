@@ -226,14 +226,20 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .hero h1 { font-size: var(--tb-fs-2xl); line-height: var(--tb-lh-tight); letter-spacing: -.01em; }
   .hero .headline { font-size: var(--tb-fs-md); text-wrap: pretty; } /* the hero is as wide as the column: a headline is one or two lines */
   .changed { display: inline-flex; align-items: center; min-height: var(--tb-tap); padding: 0 var(--tb-sp-3); border-radius: var(--tb-r-pill); border: 1px solid var(--tb-new); color: var(--tb-new); font-weight: 650; font-size: var(--tb-fs-sm); background: transparent; cursor: pointer; text-align: left; }
-  .needscard { border-color: var(--tb-decide); padding: var(--tb-sp-4); display: grid; gap: var(--tb-sp-3); background: var(--tb-surface); }
-  .needscard ol { padding: var(--tb-sp-3); margin: 0 calc(-1 * var(--tb-sp-1)); border-radius: var(--tb-r-md); background: color-mix(in srgb, var(--tb-decide-soft) 55%, var(--tb-surface)); display: grid; gap: var(--tb-sp-3); }
+  /* Waiting on you: To do (asks), then To decide (open decisions and document questions), each under its own label. */
+  .needscard { padding: var(--tb-sp-5) var(--tb-sp-5) var(--tb-sp-3); display: grid; gap: var(--tb-sp-4); background: var(--tb-surface); }
+  .needscard ol { list-style: none; margin: 0; padding: 0; display: grid; }
   .waitdec > h3 { font-size: var(--tb-fs-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--tb-muted); padding-top: var(--tb-sp-1); }
+  .needscard .waitdec + .waitdec { border-top: 1px solid var(--tb-line); padding-top: var(--tb-sp-4); } #decisions > h3 { color: var(--tb-decide); }
+  .wsplit { color: var(--tb-muted); font-size: var(--tb-fs-md); } .wsplit b { color: var(--tb-text); } .wsplit b.dz { color: var(--tb-decide); }
   .needscard.clear { border-color: var(--tb-ok-bar); background: color-mix(in srgb, var(--tb-ok-soft) 55%, var(--tb-surface)); }
-  .needscard header { display: flex; align-items: center; gap: var(--tb-sp-2); } .needscard h2 { font-size: var(--tb-fs-lg); }
+  .needscard header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--tb-sp-1) var(--tb-sp-4); padding-bottom: var(--tb-sp-4); border-bottom: 2px solid var(--tb-text); } .needscard h2 { font-size: var(--tb-fs-xl); font-weight: 800; letter-spacing: -.01em; }
+  .needscard:not(.clear) .cnt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .needscard .cnt { background: var(--tb-decide); color: var(--tb-surface); min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: var(--tb-fs-sm); }
-  .need { display: grid; grid-template-columns: 24px 1fr; gap: var(--tb-sp-2); } .need + .need { border-top: 1px solid var(--tb-line); padding-top: var(--tb-sp-3); }
-  .nno { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--tb-decide); color: var(--tb-decide); font-weight: 800; font-size: var(--tb-fs-xs); display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; }
+  .need { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "no text act"; column-gap: var(--tb-sp-3); align-items: start; padding: var(--tb-sp-2) 0; }
+  .nno { grid-area: no; font-weight: 800; font-size: var(--tb-fs-sm); color: var(--tb-muted); font-variant-numeric: tabular-nums; padding-top: 2px; } .need .ntext { grid-area: text; margin: 0; }
+  .need .nact { grid-area: act; justify-content: flex-end; } .need .chip { min-height: 32px; border-color: transparent; background: none; color: var(--tb-accent); padding: 0 var(--tb-sp-1); text-decoration: underline; text-underline-offset: 3px; }
+  @media (max-width: 699.98px) { .need { grid-template-columns: 32px minmax(0, 1fr); grid-template-areas: "no text" ". act"; } .need .nact { justify-content: flex-start; } }
   .ntext { margin-bottom: 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; } .ntext.full { -webkit-line-clamp: unset; display: block; }
   .nact { display: flex; flex-wrap: wrap; gap: var(--tb-sp-2); } .nmore { background: transparent; border-color: transparent; color: var(--tb-accent); text-decoration: underline; text-underline-offset: 3px; padding: 0 var(--tb-sp-2); }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--tb-sp-2); }
@@ -348,7 +354,30 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .doc .qpick::before { content: ""; flex: none; align-self: center; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid var(--tb-line-strong); border-radius: 50%; } .doc .qcard[data-kind="multi"] .qpick::before { border-radius: 5px; }
   .doc .qpick[aria-pressed="true"]::before { border-color: var(--tb-accent); background: var(--tb-accent); box-shadow: inset 0 0 0 3px var(--tb-bg); }
   .doc .qlabel { font-weight: 600; } .doc .qdesc { color: var(--tb-muted); }
-  .dquick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tb-sp-2); padding: 0 0 var(--tb-sp-3); } .dsent { flex-basis: 100%; } .nact .dquick { display: contents; } .dquick button { width: auto; min-width: 72px; justify-content: center; font-weight: 650; } .dquick .dopt { flex: 1 1 100%; justify-content: flex-start; text-align: left; font-weight: 500; }
+  .dquick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--tb-sp-2); padding: 0 0 var(--tb-sp-4); } .dquick button { width: auto; min-width: 72px; justify-content: center; font-weight: 650; }
+  .dquick .dopt { flex: 1 1 100%; align-items: center; flex-wrap: nowrap; gap: var(--tb-sp-3); justify-content: flex-start; text-align: left; font-weight: 400; background: var(--tb-surface); border-color: var(--tb-line); }
+  .dquick .dopt::before { content: ""; flex: none; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid var(--tb-line-strong); border-radius: 50%; }
+  .dlet { flex: none; width: 16px; font-weight: 800; color: var(--tb-muted); } .dtx { flex: 1; min-width: 0; }
+  .drecm { flex: none; padding: 2px 9px; border-radius: var(--tb-r-pill); background: var(--tb-decide-soft); color: var(--tb-decide); font-size: var(--tb-fs-xs); font-weight: 700; }
+  .dquick .dopt[aria-pressed="true"] { font-weight: 600; } .dquick .dopt[aria-pressed="true"] .dlet { color: var(--tb-accent); }
+  .dquick .dopt[aria-pressed="true"]::before { border-color: var(--tb-accent); background: var(--tb-accent); box-shadow: inset 0 0 0 3px var(--tb-surface); }
+  .dquick[data-step="sent"] .dopt[aria-pressed="true"] { box-shadow: none; } .dquick[data-step="sent"] .dopt[aria-pressed="true"]::before { box-shadow: inset 0 0 0 4px var(--tb-accent), inset 0 0 0 9px var(--tb-accent-ink); }
+  .dstat { flex: 1 1 200px; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--tb-fs-meta); color: var(--tb-muted); }
+  .dsteps { display: flex; gap: 4px; flex: none; } .dsteps i { width: 8px; height: 8px; border-radius: 4px; background: var(--tb-line); }
+  [data-step="open"] .dsteps i:nth-child(1) { width: 22px; background: var(--tb-decide); }
+  [data-step="picked"] .dsteps i:nth-child(-n+2), [data-step="sent"] .dsteps i:nth-child(-n+3) { background: var(--tb-accent); } [data-step="picked"] .dsteps i:nth-child(2), [data-step="sent"] .dsteps i:nth-child(3) { width: 22px; }
+  [data-step="picked"] .dstx, [data-step="sent"] .dstx { color: var(--tb-accent); font-weight: 600; }
+  .dquick [data-dreply], .dquick [data-dok] { flex: none; border-radius: var(--tb-r-pill); padding-inline: var(--tb-sp-4); }
+  #decisions .dq { font-size: var(--tb-fs-lg); font-weight: 700; letter-spacing: -.005em; } #decisions .drow .pill { display: none; }
+  #decisions .drow summary, #decisions .drow .dsum { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "id q chv" ". rec ."; align-items: baseline; padding: var(--tb-sp-4) 0 var(--tb-sp-3); }
+  #decisions .did { color: var(--tb-decide); font-family: inherit; font-weight: 800; } #decisions .drow:has(.dopt) .drec { display: none; } #decisions .dbody { padding-left: 52px; }
+  #decisions .dquick { padding-left: 52px; } .dquick [data-dreply] { background: var(--tb-surface); }
+  /* On a phone the Recommended tag goes under its option's words, and the status line sits above OK and Reply. */
+  @media (max-width: 699.98px) {
+    #decisions .dquick, #decisions .dbody { padding-left: 0; } #decisions .drow summary, #decisions .drow .dsum { grid-template-columns: 32px minmax(0, 1fr) auto; }
+    .dquick .dopt { display: grid; grid-template-columns: 18px auto minmax(0, 1fr); align-items: center; row-gap: 4px; } .dquick .dopt .drecm { grid-column: 3; justify-self: start; }
+    .dstat { order: 1; flex-basis: 100%; } .dquick [data-dok], .dquick [data-dreply] { order: 2; }
+  }
   .doc .qrec { margin-left: auto; align-self: center; padding: 2px 8px; border-radius: var(--tb-r-pill); background: var(--tb-decide-soft); color: var(--tb-decide); font-size: var(--tb-fs-xs); font-weight: 700; white-space: nowrap; }
   .doc .qcard.settled .qrec { margin-left: var(--tb-sp-2); } .doc .qcard.settled .qchoice:not([data-settled]) { color: var(--tb-muted); } .doc .qcard.settled .qchoice[data-settled] .qbox { color: var(--tb-ok); }
   .doc .qact { display: grid; gap: var(--tb-sp-3); }
@@ -1014,23 +1043,26 @@ const sliceDomId = (m, s) => { const key = `${m.id}/${s.id}`; if (!sliceIds.has(
 function waitingHtml() {
   const n = waitingN;
   if (!n) return `<section class="card needscard clear" id="needs" aria-labelledby="needs-h"><header><h2 id="needs-h">Waiting on you</h2><span class="cnt" style="background:var(--tb-ok-bar)" aria-label="0 items">0</span></header><p>Nothing is waiting on you.</p></section>`;
-  const items = needs.map((x, i) => {
+  // An ask that links to an open decision is that decision: it shows once, under To decide.
+  const asks = needs.filter(x => !(x && typeof x === "object" && openDecHrefs.has(x.href)));
+  const items = asks.map((x, i) => {
     const o = typeof x === "string" ? { text: x } : (x || {}), href = o.href ? safeHref(o.href) : "";
     const ext = /^https?:/i.test(href);
-    return `<li class="need"><span class="nno" aria-hidden="true">${i + 1}</span><div><p class="ntext" id="nt${i}">${esc(o.text)}</p><div class="nact">${href ? `<a class="chip" href="${esc(href)}"${ext ? ' rel="noopener"' : ""}>${esc(o.link || "Details")}${ext ? I.ext : I.right}</a>` : ""}<button class="chip nmore" type="button" aria-expanded="false" aria-controls="nt${i}" hidden>Show more</button>${quick(openDecHrefs.get(o.href))}</div></div></li>`;
+    return `<li class="need"><span class="nno" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span><p class="ntext" id="nt${i}">${esc(String(o.text || "").replace(/^Do:\s*(\S)/i, (_, c) => c.toUpperCase()))}</p><div class="nact">${href ? `<a class="chip" href="${esc(href)}"${ext ? ' rel="noopener"' : ""}>${esc(o.link || "Details")}${ext ? I.ext : I.right}</a>` : ""}<button class="chip nmore" type="button" aria-expanded="false" aria-controls="nt${i}" hidden>Show more</button></div></li>`;
   }).join("");
+  const toDecide = openDec.length + openQ.length;
   const qs = openQ.length ? `<div class="waitdec waitq"><h3 id="q-h">Open questions · ${openQ.length}</h3><ul aria-labelledby="q-h">${openQ.map(q => `<li><a href="${esc(safeHref(`${q.doc.href}#${q.id}`))}">${esc(q.q)}</a><span class="meta">${esc(q.doc.title)}</span></li>`).join("")}</ul></div>` : "";
-  const dec = openDec.length ? `<div class="waitdec" id="decisions" data-listbox><h3 id="dec-h">Open decisions · ${openDec.length}</h3><ul data-list aria-labelledby="dec-h">${openDec.map(decRow).join("")}</ul></div>` : "";
-  return `<section class="card needscard" id="needs" aria-labelledby="needs-h"><header><h2 id="needs-h">Waiting on you</h2><span class="cnt" aria-label="${n} item${n === 1 ? "" : "s"}">${n}</span></header>${items ? `<ol aria-label="Asks">${items}</ol>` : ""}${qs}${dec}</section>`;
+  const dec = openDec.length ? `<div class="waitdec" id="decisions" data-listbox><h3 id="dec-h">To decide · ${openDec.length}</h3><ul data-list aria-labelledby="dec-h">${openDec.map(decRow).join("")}</ul></div>` : "";
+  return `<section class="card needscard" id="needs" aria-labelledby="needs-h"><header><h2 id="needs-h">Waiting on you</h2><span class="cnt" aria-label="${n} item${n === 1 ? "" : "s"}">${n}</span><span class="wsplit">${[asks.length && `<b>${asks.length}</b> to do`, toDecide && `<b class="dz">${toDecide}</b> to decide`].filter(Boolean).join(" · ")}</span></header>${items ? `<div class="waitdec waitdo"><h3 id="do-h">To do · ${asks.length}</h3><ol aria-labelledby="do-h">${items}</ol></div>` : ""}${dec}${qs}</section>`;
 }
 // An open decision answers in one tap: OK takes the recommendation, Reply opens the note box on its row.
 // A decision with `options` ([{id, text, rec?}]) shows each one as a pick instead of OK.
 const optText = o => (o && o.id ? `${o.id}: ${o.text || ""}` : String((o && o.text) || o || ""));
 const quick = d => { if (!d || d.status !== "decide") return "";
   const opts = Array.isArray(d.options) ? d.options : [];
-  const picks = opts.length ? opts.map((o, i) => `<button type="button" class="dopt" data-dopt="${esc(d.id)}" data-oi="${i}" aria-pressed="false">${esc(optText(o))}${o && o.rec ? '<span class="meta">Recommended</span>' : ""}</button>`).join("")
+  const picks = opts.length ? opts.map((o, i) => `<button type="button" class="dopt" data-dopt="${esc(d.id)}" data-oi="${i}" aria-pressed="false">${o && o.id ? `<span class="dlet">${esc(o.id)}</span>` : ""}<span class="dtx">${esc(o && o.id ? o.text || "" : optText(o))}</span>${o && o.rec ? '<span class="drecm">Recommended</span>' : ""}</button>`).join("")
     : d.rec ? `<button type="button" data-dok="${esc(d.id)}" aria-pressed="false" aria-label="OK: take the recommendation on ${esc(d.id)}">OK</button>` : "";
-  return `<div class="dquick">${picks}<button type="button" data-dreply="${esc(d.id)}" aria-label="Reply on ${esc(d.id)}">Reply</button></div>`; };
+  return `<div class="dquick" data-step="open">${picks}<span class="dstat" role="status"><span class="dsteps" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="dstx">${opts.length ? "Pick one, or Reply with a question." : "OK takes the recommendation, or Reply with a question."}</span></span><button type="button" data-dreply="${esc(d.id)}" aria-label="Reply on ${esc(d.id)}">Reply</button></div>`; };
 function decRow(d) {
   const open = d.status !== "accepted", id = A.dec(d.id), ch = changedDec.has(d.id);
   const text = `${d.id} ${d.q} ${d.rec} ${d.why || ""}`.toLowerCase();
@@ -1570,11 +1602,12 @@ function marks() {
   for (const b of $$("[data-dok]")) { const d = decisions.find(x => String(x.id) === b.dataset.dok); b.setAttribute("aria-pressed", String(!!d && picked(`d:${d.id}`, String(d.rec)))); }
   for (const b of $$("[data-dopt]")) { const d = decisions.find(x => String(x.id) === b.dataset.dopt), t = d && optText((d.options || [])[+b.dataset.oi]);
     b.setAttribute("aria-pressed", String(!!t && picked(`d:${b.dataset.dopt}`, t))); }
+  // Each decision says where it is: open, picked (not sent), or sent and waiting for the seat to record it.
   for (const q of $$(".dquick")) {
-    const r = $("[data-dreply]", q), key = r && `d:${r.dataset.dreply}`, wait = key && !notes.some(n => n.kind === "answer" && n.akey === key) && sent[key];
-    let m = $(".dsent", q); if (!wait) { if (m) m.remove(); continue; }
-    if (!m) { m = document.createElement("span"); m.className = "meta dsent"; m.setAttribute("role", "status"); q.append(m); }
-    m.textContent = "Sent. It stays here until the seat records the decision.";
+    const r = $("[data-dreply]", q), key = r && `d:${r.dataset.dreply}`, mine = key && notes.some(n => n.kind === "answer" && n.akey === key);
+    const step = mine ? "picked" : key && sent[key] ? "sent" : "open", opts = !!$(".dopt", q);
+    q.dataset.step = step;
+    $(".dstx", q).textContent = { open: opts ? "Pick one, or Reply with a question." : "OK takes the recommendation, or Reply with a question.", picked: "Not sent yet: it goes with Send feedback in Changes.", sent: "Sent. It stays here until the seat records the decision." }[step];
   }
 }
 function paintNotes() {

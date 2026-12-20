@@ -210,17 +210,19 @@ async function decisions(c, base, board) {
   const want = fixture.filter(d => d.status === "decide").map(d => d.id);
   if (JSON.stringify(ids) !== JSON.stringify(want)) bad.push(`decisions: OK on ${JSON.stringify(ids)}, want ${JSON.stringify(want)}`);
   if (await ev(`document.querySelectorAll("#decisions .drow [data-dreply]").length`) !== want.length) bad.push("decisions: not every open decision has Reply");
-  if (await ev(`document.querySelectorAll(".need [data-dok='Q1'], .need [data-dreply='Q1']").length`) !== 2) bad.push("decisions: the ask linked to #dec-Q1 has no OK and Reply");
+  if (await ev(`document.querySelectorAll(".need [data-dok], .need a[href='#dec-Q1']").length`)) bad.push("decisions: the ask linked to #dec-Q1 shows as a second item next to its decision");
+  const split = await ev(`document.querySelector("#needs .wsplit").textContent`);
+  if (!/to decide/.test(split)) bad.push(`decisions: the Waiting on you split says "${split}"`);
   if (await ev(`document.querySelectorAll("#decision-log [data-dok], #decision-log [data-dreply]").length`)) bad.push("decisions: an accepted decision has quick buttons");
   const answers = () => ev(`JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^board-notes:[^:]*$/.test(k))) || "[]").filter(n => n.kind === "answer")`);
   await tap(c, "#decisions [data-dok='Q1']");
   let a = await answers();
   if (a.length !== 1 || a[0].anchor !== `Decision Q1: ${q1.q}` || JSON.stringify(a[0].choices) !== JSON.stringify([q1.rec]) || a[0].recommended !== true) bad.push(`OK: the notes are ${JSON.stringify(a)}`);
-  if (JSON.stringify(await okOf(c, "Q1")) !== '["true","true"]') bad.push(`OK: the Q1 buttons read ${JSON.stringify(await okOf(c, "Q1"))}`);
+  if (JSON.stringify(await okOf(c, "Q1")) !== '["true"]') bad.push(`OK: the Q1 buttons read ${JSON.stringify(await okOf(c, "Q1"))}`);
   if (await ev(`document.getElementById("composer").classList.contains("on")`)) bad.push("OK: it opened the note box");
-  await tap(c, ".need [data-dok='Q1']");
-  if ((await answers()).length !== 0 || JSON.stringify(await okOf(c, "Q1")) !== '["false","false"]') bad.push("OK: a second tap did not remove the answer");
-  await tap(c, ".need [data-dok='Q1']");
+  await tap(c, "#decisions [data-dok='Q1']");
+  if ((await answers()).length !== 0 || JSON.stringify(await okOf(c, "Q1")) !== '["false"]') bad.push("OK: a second tap did not remove the answer");
+  await tap(c, "#decisions [data-dok='Q1']");
   if ((await answers()).length !== 1) bad.push(`OK: a third tap left ${(await answers()).length} answers`);
   await tap(c, "#decisions [data-dreply='Q2']");
   const box = await ev(`({ on: document.getElementById("composer").classList.contains("on"), h: document.getElementById("cmp-anchor").textContent, focused: document.activeElement === document.getElementById("cmp-text") })`);
@@ -240,8 +242,9 @@ async function decisions(c, base, board) {
   await sleep(300);
   // A sent pick stays pressed, also after a reload, with a line saying it waits for the seat; an older text-only record too.
   const sentQ1 = async tag => {
-    if (JSON.stringify(await okOf(c, "Q1")) !== '["true","true"]') bad.push(`${tag}: the sent OK on Q1 reads ${JSON.stringify(await okOf(c, "Q1"))}`);
-    if (await ev(`document.querySelectorAll(".dsent").length`) !== 2) bad.push(`${tag}: ${await ev(`document.querySelectorAll(".dsent").length`)} "Sent" lines, want 2 (the ask and the decision row)`);
+    if (JSON.stringify(await okOf(c, "Q1")) !== '["true"]') bad.push(`${tag}: the sent OK on Q1 reads ${JSON.stringify(await okOf(c, "Q1"))}`);
+    const st = await ev(`(() => { const q = document.querySelector("#decisions [data-dok='Q1']").closest(".dquick"); return { step: q.dataset.step, text: q.querySelector(".dstx").textContent }; })()`);
+    if (st.step !== "sent" || !/^Sent\./.test(st.text)) bad.push(`${tag}: the Q1 status is ${JSON.stringify(st)}`);
   };
   await sentQ1("send");
   await send("Page.reload"); await sleep(1200); await sentQ1("send, reload");
