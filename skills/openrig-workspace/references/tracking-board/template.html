@@ -226,7 +226,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .hero h1 { font-size: var(--tb-fs-2xl); line-height: var(--tb-lh-tight); letter-spacing: -.01em; }
   .hero .headline { font-size: var(--tb-fs-md); text-wrap: pretty; } /* the hero is as wide as the column: a headline is one or two lines */
   .changed { display: inline-flex; align-items: center; min-height: var(--tb-tap); padding: 0 var(--tb-sp-3); border-radius: var(--tb-r-pill); border: 1px solid var(--tb-new); color: var(--tb-new); font-weight: 650; font-size: var(--tb-fs-sm); background: transparent; cursor: pointer; text-align: left; }
-  .needscard { border-color: var(--tb-decide); border-width: 1px 1px 1px 5px; padding: var(--tb-sp-4); display: grid; gap: var(--tb-sp-3); background: var(--tb-surface); }
+  .needscard { border-color: var(--tb-decide); padding: var(--tb-sp-4); display: grid; gap: var(--tb-sp-3); background: var(--tb-surface); }
   .needscard ol { padding: var(--tb-sp-3); margin: 0 calc(-1 * var(--tb-sp-1)); border-radius: var(--tb-r-md); background: color-mix(in srgb, var(--tb-decide-soft) 55%, var(--tb-surface)); display: grid; gap: var(--tb-sp-3); }
   .waitdec > h3 { font-size: var(--tb-fs-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--tb-muted); padding-top: var(--tb-sp-1); }
   .needscard.clear { border-color: var(--tb-ok-bar); background: color-mix(in srgb, var(--tb-ok-soft) 55%, var(--tb-surface)); }
@@ -281,7 +281,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .srow.open .snote { display: block; } .snote .diagram, .snote .signoff { margin-top: var(--tb-sp-3); }
   @media (min-width: 700px) { .sprog .bartrack { width: 96px; } .srow .sline { padding-right: calc(var(--tb-prw) + var(--tb-sp-2)); min-height: var(--tb-tap); } }
   .srow.noted, .drow.noted, .lrow.noted, .frow.noted, .mission.noted > summary, tr.noted { box-shadow: inset 4px 0 0 var(--tb-new); background: color-mix(in srgb, var(--tb-new) 8%, var(--tb-surface)); }
-  .card.noted { box-shadow: inset 4px 0 0 var(--tb-new), var(--tb-shadow); }
+  .card.noted { border-color: var(--tb-new); }
   .target { outline: 3px solid var(--tb-accent); outline-offset: -3px; }
   .hl { animation: hl 2.4s ease-out 1; } @keyframes hl { from { background: var(--tb-accent-soft); } }
   @media (prefers-reduced-motion: reduce) { .hl { animation: none; outline: 3px solid var(--tb-focus); outline-offset: -3px; } }
