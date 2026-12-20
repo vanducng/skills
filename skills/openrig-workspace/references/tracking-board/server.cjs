@@ -199,7 +199,7 @@ function staticFile(req, res, url) {
   if (stat.isDirectory()) {
     if (!p.endsWith("/")) { res.writeHead(301, { Location: `${path.basename(p)}/${url.search}` }); return res.end(); }
     file = path.join(file, "index.html");
-    if (!fs.existsSync(file)) return end(res, 404, "Not found");
+    try { stat = fs.statSync(file); } catch { return end(res, 404, "Not found"); } // the page's own mtime makes the ETag, never its folder's
   }
   // A page is ~4x smaller gzipped, which matters on a phone over the tailnet; an unchanged file answers 304.
   const tag = `"${stat.mtimeMs.toString(36)}-${stat.size.toString(36)}"`, type = types[path.extname(file)] || "application/octet-stream";
