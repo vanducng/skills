@@ -2,6 +2,18 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.115.1](https://github.com/vanducng/skills/compare/v1.115.0...v1.115.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **astro-airflow:** af discover reuses the astro login instead of creating tokens ([#766](https://github.com/vanducng/skills/issues/766)) ([6c28e9e](https://github.com/vanducng/skills/commit/6c28e9e19d36837338bc516ad9ef069ea6d3e3db))
+
+
+### Performance Improvements
+
+* **openrig-workspace:** cache pandoc output on render and gzip board pages ([#767](https://github.com/vanducng/skills/issues/767)) ([2a48503](https://github.com/vanducng/skills/commit/2a4850320df1b548dee62149902506ed873f6d11))
+
 ## [1.115.0](https://github.com/vanducng/skills/compare/v1.114.0...v1.115.0) (2026-12-20)
 
 
