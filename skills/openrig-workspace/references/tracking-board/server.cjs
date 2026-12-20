@@ -20,6 +20,7 @@
 // Bind is loopback only; publish with `tailscale serve` (serve.sh), never Funnel.
 "use strict";
 const http = require("node:http");
+const zlib = require("node:zlib");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -200,8 +201,14 @@ function staticFile(req, res, url) {
     file = path.join(file, "index.html");
     if (!fs.existsSync(file)) return end(res, 404, "Not found");
   }
-  res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-cache" });
-  fs.createReadStream(file).pipe(res);
+  // A page is ~4x smaller gzipped, which matters on a phone over the tailnet; an unchanged file answers 304.
+  const tag = `"${stat.mtimeMs.toString(36)}-${stat.size.toString(36)}"`, type = types[path.extname(file)] || "application/octet-stream";
+  const headers = { "Content-Type": type, "Cache-Control": "no-cache", ETag: tag, Vary: "Accept-Encoding" };
+  if (req.headers["if-none-match"] === tag) { res.writeHead(304, headers); return res.end(); }
+  const zip = /^(text\/|application\/(json|javascript)|image\/svg)/.test(type) && /\bgzip\b/.test(req.headers["accept-encoding"] || "");
+  res.writeHead(200, zip ? { ...headers, "Content-Encoding": "gzip" } : headers);
+  if (req.method === "HEAD") return res.end();
+  (zip ? fs.createReadStream(file).pipe(zlib.createGzip()) : fs.createReadStream(file)).pipe(res);
 }
 
 http.createServer((req, res) => {
