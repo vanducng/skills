@@ -456,7 +456,14 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .composer .btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--tb-sp-2); }
   .cmpgrip { display: none; }
   .annobar { position: fixed; left: var(--tb-sp-3); right: var(--tb-sp-3); bottom: calc(var(--tb-sp-3) + env(safe-area-inset-bottom)); z-index: 45; display: none; align-items: center; gap: var(--tb-sp-2); background: var(--tb-text); color: var(--tb-bg); border-radius: var(--tb-r-md); padding: 6px 6px 6px var(--tb-sp-4); box-shadow: var(--tb-shadow-up); }
-  body.annotating:not(.composing) .annobar { display: flex; } body.annotating .page { padding-bottom: calc(var(--tb-sp-7) + 80px); } .annobar span { flex: 1; font-weight: 600; font-size: var(--tb-fs-sm); line-height: 1.3; } .annobar button { min-height: var(--tb-tap); padding: 0 var(--tb-sp-3); border: 0; border-radius: 9px; font-weight: 700; background: var(--tb-bg); color: var(--tb-text); cursor: pointer; }
+  body.annotating:not(.composing) .annobar { display: flex; }
+  #annosend { background: var(--tb-accent); color: var(--tb-accent-ink); } #annosend:disabled { opacity: .6; cursor: progress; }
+  #annostate:not([hidden]) { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; background: none; color: var(--tb-bg); text-align: left; font-weight: 600; font-size: var(--tb-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: underline; text-underline-offset: 3px; }
+  #annostate::before, #chatbtn.busy::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tb-accent); }
+  #annostate.ready::before { background: var(--tb-ok-bar); } #annostate span { flex: none; } @media (max-width: 429.98px) { #annostate .w { display: none; } }
+  #chatbtn { position: relative; } #chatbtn.busy::before { position: absolute; top: 6px; right: 6px; box-shadow: 0 0 0 2px var(--tb-surface); }
+  @media (prefers-reduced-motion: no-preference) { #annostate:not(.ready)::before, #chatbtn.busy::before { animation: tbpulse 1.6s ease-in-out infinite; } }
+  @keyframes tbpulse { 50% { opacity: .35; } } body.annotating .page { padding-bottom: calc(var(--tb-sp-7) + 80px); } .annobar span { flex: 1; font-weight: 600; font-size: var(--tb-fs-sm); line-height: 1.3; } .annobar button { min-height: var(--tb-tap); padding: 0 var(--tb-sp-3); border: 0; border-radius: 9px; font-weight: 700; background: var(--tb-bg); color: var(--tb-text); cursor: pointer; }
   body.annotating .srow, body.annotating .drow, body.annotating .lrow, body.annotating .mission > summary, body.annotating .frow { cursor: copy; }
   @media (pointer: coarse) { body:not(.annotating) .smain, body:not(.annotating) .drow > details > summary { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
   /* Below 1024 the note box is the whole visible screen above the keyboard (the visual viewport), never a sheet
@@ -637,7 +644,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
     <div class="status" id="chatstatus" role="status" aria-live="polite"><i></i><span></span></div>
   </form>
 </aside>
-<div class="annobar" id="annobar" role="group" aria-label="Annotate mode"><span id="annotext" role="status">Annotate on. Tap a row to add a note.</span><button type="button" id="annonotes">Notes</button><button type="button" id="annodone">Done</button></div>
+<div class="annobar" id="annobar" role="group" aria-label="Annotate mode"><span id="annotext" role="status">Annotate on. Tap a row to add a note.</span><button type="button" id="annostate" aria-controls="chat" hidden></button><button type="button" id="annonotes">Notes</button><button type="button" id="annosend" hidden>Send</button><button type="button" id="annodone">Done</button></div>
 <dialog class="dgfull" id="dgfull" aria-label="Diagram, full size"><header><b id="dgfull-t">Diagram</b><span class="dgbtns"><button class="ibtn" type="button" id="dgfull-zoom" aria-pressed="false">Actual size</button><button class="ibtn" type="button" id="dgfull-x">Close</button></span></header><div class="dgpan" id="dgfull-body"></div></dialog>
 
 <!-- Data: edit board.json next to this file, then run board.cjs render. -->
@@ -1565,7 +1572,7 @@ let notes = []; try { notes = JSON.parse(ls.get(store) || "[]"); if (!Array.isAr
 // The quote the seat and the sheet show: an edited or detached note shows the text it was written on.
 const quoteOf = x => x.quote || (x.at && ["edited", "detached"].includes(x.state) ? x.at.exact : "");
 const STATE_HINT = { edited: "Its block changed after this note was written; the quote is the text it was written on.", moved: "Its block moved to this place.", detached: "Its block is gone, or no single place fits it now, so it marks no block." };
-let authed = false, online = false, pending = null, draft = null, lastFocus = null;
+let authed = false, online = false, pending = null, sending = false, draft = null, lastFocus = null;
 const sheet = $("#sheet"), scrim = $("#scrim"), composer = $("#composer"), annotBtn = $("#annot"), cmpText = $("#cmp-text");
 const chat = $("#chat"), chatBtn = $("#chatbtn"), chatText = $("#chat-text"), threadEl = $("#thread");
 let thread = [], chatFocus = null, chatCtx = null, refetchT = 0, pinned = true;
@@ -1618,7 +1625,9 @@ function paintNotes() {
   const row = (x, i) => `<div class="nrow${draft && draft.editId === x.id ? " editing" : ""}"><div class="top"><span class="kind">${esc(x.kind)}</span>${STATE_HINT[x.state] ? `<span class="nstate">${x.state}</span>` : ""}<span class="acts">${x.kind !== "answer" ? `<button class="ed" type="button" data-i="${i}" aria-label="Edit note ${i + 1}">Edit</button>` : ""}<button class="rm" type="button" data-i="${i}" aria-label="Remove note ${i + 1}">Remove</button></span></div><div class="anchor">${elsewhere(x) ? `<a href="${esc(x.page || "./")}">${esc(x.where || x.page || "Board")}</a> › ` : ""}${esc(x.anchor)}</div>${STATE_HINT[x.state] ? `<p class="nhint">${STATE_HINT[x.state]}</p>` : ""}${quoteOf(x) ? `<blockquote>${esc(quoteOf(x))}</blockquote>` : ""}${x.kind === "answer" ? `<p><b>Answer:</b> ${esc(answerText(x))}</p>` : ""}${x.text ? `<p>${esc(x.text)}</p>` : ""}</div>`;
   const rows = notes.map(row), attached = rows.filter((_, i) => notes[i].state !== "detached"), detached = rows.filter((_, i) => notes[i].state === "detached");
   $("#notelist").innerHTML = attached.join("") + (detached.length ? `<h3 class="nsub">Detached (${detached.length})</h3>${detached.join("")}` : "") || `<p class="hint">No notes yet. Notes stay in this browser until you send them.</p>`;
-  const send = $("#send"); send.textContent = n ? `Send feedback (${n})` : "Send feedback"; send.disabled = !n || !authed || !!pending;
+  // Send stays open while earlier batches are with the seat: the server queues them, and the seat takes them in order.
+  const send = $("#send"); send.textContent = n ? `Send feedback (${n})` : "Send feedback"; send.disabled = !n || !authed || sending;
+  const quickSend = $("#annosend"); quickSend.hidden = !n || !authed; quickSend.disabled = sending; quickSend.textContent = `Send (${n})`;
   $("#annonotes").textContent = n ? `Notes (${n})` : "Notes";
   marks(); if (doc) paintCards();
   document.body.classList.toggle("has-side", panelMode() && (sheet.classList.contains("on") || composer.classList.contains("on")));
@@ -1837,7 +1846,7 @@ let selT; document.addEventListener("selectionchange", () => { if (!matchMedia("
 annotBtn.addEventListener("click", () => openSheet(!sheet.classList.contains("on")));
 $("#sheetclose").addEventListener("click", () => openSheet(false)); scrim.addEventListener("click", () => openSheet(false));
 $$("#seg button").forEach(x => x.addEventListener("click", () => { const on = x.dataset.v === "on"; setAnno(on); if (on && MODAL()) openSheet(false); }));
-$("#annodone").addEventListener("click", () => { setAnno(false); }); $("#annonotes").addEventListener("click", () => openSheet(true));
+$("#annodone").addEventListener("click", () => { setAnno(false); }); $("#annostate").addEventListener("click", () => openChat(true)); $("#annonotes").addEventListener("click", () => openSheet(true));
 $("#notelist").addEventListener("click", e => {
   const ed = e.target.closest(".ed");
   if (ed) { const n = notes[+ed.dataset.i]; if (n && n.kind !== "answer") openComposer({ akey: n.akey, label: n.anchor, quote: quoteOf(n), kind: n.kind, text: n.text || "", editId: n.id }); return; }
@@ -1900,7 +1909,14 @@ threadEl.addEventListener("click", async e => {
 const lastReply = () => thread.reduce((m, it) => (it.reply_at && it.reply_at > m ? it.reply_at : m), "");
 function paintBadge() {
   const seen = ls.get(chatSeenKey) || "", n = chat.classList.contains("on") ? 0 : thread.filter(it => it.reply != null && (it.reply_at || "") > seen).length, bd = $("#chatbadge");
-  bd.textContent = n; bd.classList.toggle("on", n > 0); chatBtn.setAttribute("aria-label", n ? `Chat with the human seat, ${n} unread` : "Chat with the human seat");
+  bd.textContent = n; bd.classList.toggle("on", n > 0);
+  // What is still with the seat, from the thread, so it survives a reload; the Annotate bar names it and opens the chat.
+  const out = thread.filter(it => it.state && !["done", "aborted"].includes(it.state)), last = out[out.length - 1];
+  const where = last && { queued: "queued", delivered: "delivered", working: "seat working" }[last.state] || "with the seat";
+  chatBtn.classList.toggle("busy", out.length > 0);
+  chatBtn.setAttribute("aria-label", ["Chat with the human seat", n && `${n} unread`, out.length && `${out.length} sent, ${where}`].filter(Boolean).join(", "));
+  const st = $("#annostate"), line = n ? ["Reply ready", " · view"] : out.length ? [`${out.length} sent`, ` · ${where}`] : null;
+  st.hidden = !line; st.innerHTML = line ? `<span>${line[0]}</span><span class="w">${line[1]}</span>` : ""; st.classList.toggle("ready", !!n); $("#annotext").hidden = !!line;
 }
 function markSeen() { const last = lastReply(); if (last > (ls.get(chatSeenKey) || "")) ls.set(chatSeenKey, last); paintBadge(); }
 async function loadThread() {
@@ -2018,22 +2034,26 @@ function restoreChat() {
   if (d) { chatText.value = d.text || ""; chatCtx = d.ctx || null; paintCtx(); }
   setChatStatus(""); paintThread(true); paintBadge();
 }
-$("#send").addEventListener("click", async () => {
-  const send = $("#send"); send.disabled = true; setStatus("Sending…");
+// Send feedback in Changes and Send in the Annotate bar both send every note in the list, so a review can go out in parts.
+async function sendNotes() {
+  if (sending || !notes.length || !authed) return;
+  sending = true; paintNotes(); setStatus("Sending…");
   try {
     const batch = notes.slice();
     const r = await fetch("feedback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes: batch.map(x => ({ id: x.id, kind: x.kind, anchor: x.anchor, quote: quoteOf(x), text: x.text, ...(/^doc:/.test(x.akey || "") && { key: x.akey }), ...(x.state && { state: x.state }), ...(x.kind === "answer" && { choices: x.choices, other: x.other, free: x.free, recommended: x.recommended }) })) }) });
     const body = await r.text();
-    if (r.status !== 202) { setStatus(`Not sent (${r.status}): ${body}. Your notes are kept; try again.`, "err"); send.disabled = false; return; }
+    if (r.status !== 202) { setStatus(`Not sent (${r.status}): ${body}. Your notes are kept; try again.`, "err"); return; }
     pending = JSON.parse(body).id; const now = new Date().toISOString();
     thread.push({ id: pending, kind: "notes", notes: batch.map(({ kind, anchor, quote, text, choices, other, free, recommended }) => ({ kind, anchor, quote, text, choices, other, free, recommended })), at: now, state: "queued", state_at: now }); paintThread(true);
     for (const n of batch) if (n.kind === "answer") sent[n.akey] = { text: answerText(n), at: now, choices: n.choices, other: n.other, note: n.text };
     ls.set(sentKey, JSON.stringify(sent));
     // Only what was sent leaves the list: a note another tab saved meanwhile stays for the next Send.
     const sentIds = new Set(batch.map(x => x.id));
-    notes = (readList(store) || notes).filter(x => !(x && sentIds.has(x.id))); saveNotes(); setStatus("Sent. The human seat's reply shows in the chat.", "ok");
-  } catch (err) { setStatus(`Not sent: ${err.message}. Your notes are kept; try again.`, "err"); send.disabled = false; }
-});
+    notes = (readList(store) || notes).filter(x => !(x && sentIds.has(x.id))); saveNotes(); setStatus("Sent. The human seat's reply shows in the chat.", "ok"); paintBadge();
+  } catch (err) { setStatus(`Not sent: ${err.message}. Your notes are kept; try again.`, "err"); }
+  finally { sending = false; paintNotes(); }
+}
+$("#send").addEventListener("click", sendNotes); $("#annosend").addEventListener("click", sendNotes);
 const stateText = { queued: "Queued for the human seat…", delivered: "Delivered to the human seat…", working: "The seat is working on it…", done: "Done. The reply is in the chat.", aborted: "The run was stopped." };
 if ("EventSource" in window && location.protocol.startsWith("http")) {
   const es = new EventSource("events");
@@ -2047,7 +2067,7 @@ if ("EventSource" in window && location.protocol.startsWith("http")) {
   es.addEventListener("status", e => { const d = JSON.parse(e.data); if (!pending || d.id === pending) setStatus(stateText[d.state] || d.state, "ok"); onThread(d, { state: d.state, state_at: d.at }); });
   es.addEventListener("reply", e => {
     const d = JSON.parse(e.data); onThread(d, { reply: String(d.reply || ""), reply_at: d.at });
-    if (pending && d.id === pending) { pending = null; paintNotes(); if (!composer.classList.contains("on")) openChat(true); }
+    if (pending && d.id === pending) { pending = null; paintNotes(); if (!composer.classList.contains("on") && !document.body.classList.contains("annotating")) openChat(true); }
   });
   es.addEventListener("reload", () => {
     ss.set(`${pageStore}:y`, String(scrollY)); ss.set(`${pageStore}:chat`, chat.classList.contains("on") ? "1" : ""); persistChat();

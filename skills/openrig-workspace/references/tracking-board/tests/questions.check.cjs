@@ -250,6 +250,26 @@ async function decisions(c, base, board) {
   await send("Page.reload"); await sleep(1200); await sentQ1("send, reload");
   await ev(`(() => { const k = Object.keys(localStorage).find(x => x.endsWith(":sent")), v = JSON.parse(localStorage.getItem(k)); for (const x of Object.values(v)) delete x.choices; localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
   await send("Page.reload"); await sleep(1200); await sentQ1("send, old record");
+  // Send while reviewing: with a batch still queued, a new pick goes out from the Annotate bar's Send, and the bar and the
+  // Chat button say what is with the seat; it survives a reload because it is read from the thread.
+  await ev(`document.querySelector('#seg [data-v="on"]').click(); document.getElementById("sheetclose").click(); true`); await sleep(200);
+  await tap(c, "#decisions [data-dreply='Q2']"); await send("Input.insertText", { text: "One more thing." });
+  await ev(`document.getElementById("cmpsave").click(); true`); await sleep(300);
+  await ev(`document.getElementById("sheetclose").click(); true`); await sleep(150);
+  const bar = await ev(`({ send: !document.getElementById("annosend").hidden && document.getElementById("annosend").textContent, enabled: !document.getElementById("send").disabled,
+    state: !document.getElementById("annostate").hidden && document.getElementById("annostate").textContent, busy: document.getElementById("chatbtn").classList.contains("busy"), bar: getComputedStyle(document.getElementById("annobar")).display })`);
+  if (bar.send !== "Send (1)" || !bar.enabled || bar.bar !== "flex" || !/^\d+ sent · queued$/.test(bar.state || "") || !bar.busy) bad.push(`send while reviewing: ${JSON.stringify(bar)}`);
+  const before2 = new Set(fs.readdirSync(inbox));
+  await tap(c, "#annosend");
+  let more = [];
+  for (let i = 0; i < 50 && !more.length; i++) { await sleep(100); more = fs.readdirSync(inbox).filter(f => f.endsWith(".json") && !before2.has(f)); }
+  if (more.length !== 1) bad.push("send while reviewing: the Annotate bar's Send did not queue a second batch");
+  await sleep(300);
+  const after2 = await ev(`({ send: document.getElementById("annosend").hidden, state: document.getElementById("annostate").textContent, chat: document.getElementById("chat").classList.contains("on") })`);
+  if (!after2.send || after2.state !== `${parseInt(bar.state, 10) + 1} sent · queued` || after2.chat) bad.push(`send while reviewing, after: ${JSON.stringify(after2)}`);
+  await send("Page.reload"); await sleep(1500);
+  const kept = await ev(`document.getElementById("annostate").textContent`);
+  if (kept !== after2.state) bad.push(`send while reviewing, after a reload: the bar says "${kept}"`);
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Page.reload"); await sleep(1200);
   const small = await ev(`[...document.querySelectorAll(".dquick button")].filter(b => b.getBoundingClientRect().height < 44).length`);
