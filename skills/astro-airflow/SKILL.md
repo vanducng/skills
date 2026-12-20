@@ -4,7 +4,7 @@ description: "Inspect and debug Airflow on Astronomer (Astro) deployments - DAG 
 license: MIT
 metadata:
   author: vanducng
-  version: "1.2.0"
+  version: "1.2.1"
   upstream: "https://github.com/astronomer/agents/tree/main/skills/airflow"
 ---
 
@@ -43,7 +43,7 @@ astro deployment inspect <deployment-id> --key metadata.airflow_api_url
 3. **Platform / container logs / env vars** → `astro deployment ...` below.
 4. **Otherwise** → curl fallback.
 
-`af instance discover` **creates API tokens in Astro Cloud**. Always `--dry-run` first and get explicit approval before a real discover.
+`af instance discover astro` (af 0.7+) signs in with your `astro login` session: the auth column says `astro pat` and no API token is created. It still writes the found deployments into an af config file, so `--dry-run` first, then run it for real only when the user agrees. A `token` auth column means an older af: stop and ask.
 
 ```bash
 uvx --from astro-airflow-mcp af instance list

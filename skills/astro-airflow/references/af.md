@@ -16,7 +16,7 @@ AIRFLOW_API_URL=https://staging.example.com AIRFLOW_AUTH_TOKEN=$STG af dags list
 
 Do not `af instance add --token "$TOKEN"` - that persists the secret in `~/.astro/config.yaml`. Use `${AIRFLOW_AUTH_TOKEN}` in YAML instead.
 
-`af instance discover` creates Astro API tokens. Always `--dry-run` and get approval first.
+`af instance discover astro` (af 0.7+) uses the `astro login` session (`astro pat` in the auth column) and creates no API token; it writes the deployments into af config. `--dry-run` first, then a real run when the user agrees.
 
 Tokens in YAML may use `${VAR}`:
 
