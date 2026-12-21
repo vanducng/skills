@@ -20,16 +20,16 @@ Load that file for: past-tense (v-ed) titles, confirmed-ticket selection, repo-t
 | **Beta channel** | Beta PRs target `dev` / `beta` branch, not `main`. Title and body shape are unchanged. |
 | **No AI attribution** | Never add `Co-Authored-By: Claude`, "Generated with Claude", or a `https://claude.ai/code/session_...` session link to the PR title, body, or any PR comment ship posts. |
 | **Step 12 - Screenshot marker** | For user-visible changes, draft the body with a `<!-- SCREENSHOTS -->` marker after the verification block. Step 12b substitutes the HTML table. |
-| **Step 12b - Before/after** | **Expected for UI-visible diffs** (not a merge gate). Capture or reuse a before/after pair, attach with `gh pr edit --attach` (fallback `gh_upload_image`), embed in the PR, and mirror onto the confirmed ticket. Full recipe: `before-after.md`. Upload mechanics: `../git/references/gh-cli-guide.md` → *Attach screenshots*. Skip with `--skip-screenshots` or when capture is impossible - say why once. |
+| **Step 12 - Opening lines** | The body starts with plain `Why:` then `What:` lines (canonical template, "Opening lines"), above the repo template's first heading. |
+| **Step 12b - Before/after** | **Expected for UI-visible diffs**: attach a screenshot whenever the screen can be rendered (local, preview or staging); when a design mockup exists, put mockup and build side by side in one table row. Capture or reuse a before/after pair, attach with `gh pr edit --attach` (fallback `gh_upload_image`), embed in the PR, and mirror onto the confirmed ticket. Full recipe: `before-after.md`. Upload mechanics: `../git/references/gh-cli-guide.md` → *Attach screenshots*. Skip with `--skip-screenshots` or when capture is impossible - say why once. |
 
 ## Before/after evidence (user-visible changes)
 
-**Expected when the diff changes what a user sees. Never blocks the ship.** Skip for
-non-visual changes, `--skip-screenshots`, unknown URLs, or when driving the UI would
-cost more than the evidence is worth - say so once and move on.
+**Expected when the diff changes what a user sees. Never blocks the ship.** Capture
+whenever the screen can be rendered (local, preview or staging). Skip only for
+non-visual changes, `--skip-screenshots`, or no reachable URL - say why in one line.
 
-When it is cheap - captures already taken during cook/fix, or two reachable URLs - a
-before/after pair beats a paragraph. Capture **the same page, viewport, and scroll
+A before/after pair beats a paragraph. Capture **the same page, viewport, and scroll
 position** in both shots so only the change differs; a mismatched pair is worse than
 none.
 

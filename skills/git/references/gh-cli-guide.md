@@ -31,9 +31,9 @@ gh pr create --base main --head feature-branch \
 gh pr create --base main \
   --title "feat(auth): added OAuth" \
   --body-file - <<'EOF'
-- **Why:** Replace home-rolled session middleware with OAuth2. Closes #42.
-- **What:** added OAuth2 provider; refresh-token rotation; rate-limited /login.
-- **Risks:** Breaking - sessions invalidated on deploy.
+Why: Replace home-rolled session middleware with OAuth2. Closes #42.
+What: added OAuth2 provider; refresh-token rotation; rate-limited /login.
+Risks: Breaking - sessions invalidated on deploy.
 
 **Tests:** ✓ 127
 **Docs:** ✓
