@@ -12,6 +12,20 @@ Canonical PR conventions - shared by `vd:git pr` and `vd:ship`. Both skills sour
    ```
 2. **Otherwise** use the fallback template below.
 
+## Opening lines: why first (every body)
+
+Every PR body, repo template or fallback, opens with two plain lines before any heading (the fallback adds `Risks:` as a third):
+
+```markdown
+Why: <the problem, risk or ask behind the change, and where it came from: ticket, incident or decision>
+What: <the outcome in one line, as a reviewer will see it>
+```
+
+- The reviewer reads the intent before the diff, so a change that does the wrong thing well is caught first.
+- **Why** is the reason, never a restated **What**. "Added the X step" is a What; "Calls could go out during quiet hours (ELT-123)" is a Why.
+- Plain text lines: no heading, bold, bullet or `*` at the start. PR linters that want a one-to-three line opening summary (`fleet pr-lint` BODY_SUMMARY) read them as that summary, and the repo template's sections follow unchanged.
+- With a repo template, the opening lines go above its first heading; leave its own "why" heading short or point it at the opening line instead of repeating it.
+
 ## Brevity rules (applies to both repo-template and fallback)
 
 PR readers have the diff one click away. Body explains *why* and *what's risky*, not *what changed line-by-line*. **A reviewer should scan the body in 10 seconds and decide whether to dive into the diff.**
@@ -151,13 +165,13 @@ an existing remote branch merely to make its name match the title.
 
 ## Fallback body
 
-Three labelled bullets + a verification block (one field per line). No section headings - eliminates the Summary-vs-Changes overlap by construction. Same shape for 5-line fixes and 500-line features (the **What** bullet nests when needed).
+The opening lines (`Why:`, `What:`, `Risks:`, plain text, see above) + a verification block (one field per line). No section headings - eliminates the Summary-vs-Changes overlap by construction. Same shape for 5-line fixes and 500-line features (the **What** bullet nests when needed).
 
 ```markdown
-- **Why:** <one-sentence motivation>. <Closes #N / Relates to #M if any>
-       _OR nested bullets when there are multiple distinct drivers (cap 4)_
-- **What:** <semicolon-separated behavior shifts for ≤3 items, OR nested bullets for >3 (cap 7)>
-- **Risks:** <breaking changes / migration notes - or `none`>
+Why: <one-sentence motivation>. <Closes #N / Relates to #M if any>
+       _OR nested bullets when there are multiple distinct drivers (cap 4), then a blank line so the next label is not swallowed into the list_
+What: <semicolon-separated behavior shifts for ≤3 items, OR nested bullets for >3 (cap 7)>
+Risks: <breaking changes / migration notes - or `none`>
 
 **Tests:** <✓ what ran / counts - or ✗ N failing, - skipped>
 **Docs:** <✓ updated | - N/A>
@@ -170,7 +184,7 @@ Three labelled bullets + a verification block (one field per line). No section h
 
 | Bullet | Source | Synthesis rule |
 |--------|--------|----------------|
-| **Why** | Top of `[Unreleased]` / `[X.Y.Z]` changelog entry → top commit body → branch name verbalized | Default: one sentence; drop low-signal verbs (`add`, `update`), promote the noun, end inline with `Closes #N`. Multiple distinct drivers (compliance + performance + UX) → nest as bullets. Hard cap 4 nested bullets; more means the PR has too many goals. |
+| **Why** | The ticket, issue, incident or decision the work came from → top commit body → changelog entry; never the branch name alone | Name the problem or ask, not the change. Default: one sentence; drop low-signal verbs (`add`, `update`), promote the noun, end inline with `Closes #N`. Multiple distinct drivers (compliance + performance + UX) → nest as bullets. Hard cap 4 nested bullets; more means the PR has too many goals. |
 | **What** | Commit subjects on the branch, deduped, grouped by behavioral domain | ≤3 items: semicolon-joined on one line. >3: nested bullets. Each item is a *behavior change*, not a file change. Reject "renamed file X" - keep "renamed cookie from `sid` to `__Host-session`". Hard cap 7 nested bullets - more is a scope smell. |
 | **Risks** | Breaking-change scan on diff: removed exports, schema migrations, env var changes, removed CLI flags, `BREAKING CHANGE:` in commit body | Lead with severity word: `Breaking - …` / `Migration - …` / `none`. Keep `none` explicit; never omit the bullet. |
 | **Verification** | Live `gh pr checks` output for tests; `docs/` files in diff for Docs; same breaking-change scan for Breaking | Three bold-labelled lines, **one field per line** (`**Tests:**` / `**Docs:**` / `**Breaking:**`), preceded by a blank line. `Tests:` may summarize what actually ran (counts + suites, e.g. `✓ 64 backend + frontend schema/Prettier + browser UI check`) since it owns its own row; `Docs:`/`Breaking:` stay short. Never `·`-join all three onto one line (that wraps). Regenerate after CI reports green so reviewers see live status, not a commit-time snapshot. |
@@ -180,9 +194,9 @@ Three labelled bullets + a verification block (one field per line). No section h
 **Tiny PR (typo fix):**
 
 ```markdown
-- **Why:** Fix typo in OAuth provider error message that confused users.
-- **What:** corrected `Authentcation failed` → `Authentication failed` in `src/auth/errors.ts`.
-- **Risks:** none.
+Why: Fix typo in OAuth provider error message that confused users.
+What: corrected `Authentcation failed` → `Authentication failed` in `src/auth/errors.ts`.
+Risks: none.
 
 **Tests:** ✓ 127
 **Docs:** - N/A
@@ -192,9 +206,9 @@ Three labelled bullets + a verification block (one field per line). No section h
 **Mid-sized PR (≤3 behavior shifts):**
 
 ```markdown
-- **Why:** Replace home-rolled session middleware with OAuth2 for security + standards compliance. Closes #42.
-- **What:** login redirects to provider OAuth flow; old `/api/login` removed; session cookie renamed to `__Host-session` with Secure+HttpOnly.
-- **Risks:** Breaking - existing sessions invalidated on deploy. Documented in CHANGELOG.
+Why: Replace home-rolled session middleware with OAuth2 for security + standards compliance. Closes #42.
+What: login redirects to provider OAuth flow; old `/api/login` removed; session cookie renamed to `__Host-session` with Secure+HttpOnly.
+Risks: Breaking - existing sessions invalidated on deploy. Documented in CHANGELOG.
 
 **Tests:** ✓ 127
 **Docs:** ✓
@@ -204,12 +218,13 @@ Three labelled bullets + a verification block (one field per line). No section h
 **PR with multiple motivations (nested Why):**
 
 ```markdown
-- **Why:**
+Why:
   - legal flagged session-token storage as non-compliant with new requirements (deadline 2026-06-01)
   - existing middleware leaks request context across goroutines under load (#84)
   - moving to OAuth lets us drop the home-rolled crypto and 600 lines of auth code
-- **What:** login redirects to provider OAuth flow; old `/api/login` removed; session cookie renamed to `__Host-session` with Secure+HttpOnly.
-- **Risks:** Breaking - existing sessions invalidated on deploy. Documented in CHANGELOG.
+
+What: login redirects to provider OAuth flow; old `/api/login` removed; session cookie renamed to `__Host-session` with Secure+HttpOnly.
+Risks: Breaking - existing sessions invalidated on deploy. Documented in CHANGELOG.
 
 **Tests:** ✓ 127
 **Docs:** ✓
@@ -219,13 +234,14 @@ Three labelled bullets + a verification block (one field per line). No section h
 **Large PR (>3 shifts, nested What):**
 
 ```markdown
-- **Why:** Replace home-rolled session middleware with OAuth2 (Google + GitHub) for security + standards compliance. Closes #42.
-- **What:**
+Why: Replace home-rolled session middleware with OAuth2 (Google + GitHub) for security + standards compliance. Closes #42.
+What:
   - login redirects to provider OAuth flow; old `/api/login` removed
   - session cookie renamed `sid` → `__Host-session`; Secure + HttpOnly
   - logout now revokes the provider token, not just the local cookie
   - server fails fast at startup if `OAUTH_GOOGLE_*` / `OAUTH_GITHUB_*` env vars are missing
-- **Risks:** Breaking - existing sessions invalidated on deploy. Migration: clients must re-authenticate. Documented in CHANGELOG.
+
+Risks: Breaking - existing sessions invalidated on deploy. Migration: clients must re-authenticate. Documented in CHANGELOG.
 
 **Tests:** ✓ 412 unit + integration; e2e auth flow green
 **Docs:** ✓
