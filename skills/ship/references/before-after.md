@@ -11,7 +11,7 @@ Embed visual (or measured) proof in the PR and, when a ticket is linked, on the 
 | API / CLI / data / infra with no visible surface | Skip UI capture. Prefer a measured pair (latency, row count, exit code, output excerpt) in the verification block or as a short PR comment. |
 | `--skip-screenshots` | Skip the whole step. Say so once in the ship summary. |
 
-**Never blocks ship.** If URLs are unknown, the preview is down, or capture would cost more than the evidence is worth: leave `<!-- SCREENSHOTS -->` out (or replace with `_(no before/after - <one-line reason>)_`), note it in the verification block, and continue. Do not stall a PR hunting for a screenshot.
+**Never blocks ship.** If no local, preview or staging URL can render the screen: leave `<!-- SCREENSHOTS -->` out (or replace with `_(no before/after - <one-line reason>)_`), note it in the verification block, and continue. Do not stall a PR hunting for a screenshot.
 
 ## Capture sources (pick the cheapest that works)
 
