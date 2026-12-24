@@ -1,6 +1,6 @@
 ---
 name: session-handoff
-description: "Writes a handoff note at the end of a session so a fresh agent can continue the work: the goal, what is done and what is not, the decisions with their reasons, every claim marked verified or UNVERIFIED, numbered next steps, and links to the specs and plans instead of copies, with secrets redacted. Use when the user says 'write a handoff', 'hand this off', 'handoff doc', 'I'm stopping here, write it up for the next session', 'compact this for another agent', or 'continue tomorrow'. Not for a queue handoff between OpenRig seats (queue-handoff) or a status report to a person (exec-brief)."
+description: "Writes a handoff note at the end of a session so a fresh agent can continue the work: the goal, what is done and what is not, the decisions with their reasons, every claim marked verified or UNVERIFIED, numbered next steps, and links to the specs and plans instead of copies, with secrets redacted. Use when the user says 'write a handoff', 'hand this off', 'handoff doc', 'I'm stopping here, write it up for the next session', 'compact this for another agent', or 'continue tomorrow'. Not for a queue handoff between OpenRig seats (queue-handoff) or a status report to a person."
 license: MIT
 argument-hint: "[what the next session will focus on] [--out <path>]"
 metadata:
