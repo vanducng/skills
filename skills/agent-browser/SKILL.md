@@ -82,7 +82,7 @@ grep -v '^#' flow.batch | grep -v '^$' | tr '\n' '\0' | xargs -0 agent-browser b
 
 Rules for a deterministic batch:
 
-- Stable locators only: CSS selectors or `find role|text|label|testid <value>`. Never `@e` refs - they are snapshot-order-dependent and change across runs.
+- Stable locators only: CSS selectors or `find role|text|label|testid <value> <action>` (no action means click). Never `@e` refs - they are snapshot-order-dependent and change across runs.
 - Mechanical verdicts after the batch, jq-checkable: `agent-browser errors --json` must be `[]`; `agent-browser get url` must match the flow's terminal URL; failed requests via `network requests --json` or `network har stop <abs path>`.
 
 ## Auth persistence - standalone modes
@@ -119,10 +119,10 @@ agent-browser snapshot -i | -c | -d 3 | -s "nav"        # refs, compact, depth, 
 agent-browser click|dblclick|hover @e1 · fill|type @e2 "text" · press Enter
 agent-browser get text|html|value|attr|title|url|count|box [@ref|selector]
 agent-browser wait @e1 | --text "Done" | --load networkidle | --fn "() => window.ready"   # avoid --url on SPAs
-agent-browser find role|text|label|placeholder|testid <value>
+agent-browser find role|text|label|placeholder|testid <value> [click|fill|type|hover|focus|check|uncheck] [text]   # no action = CLICK, not a lookup
 agent-browser screenshot [selector] [path] [--full]    # positional path (NOT -o); pass an ABSOLUTE path
 agent-browser pdf /abs/path/page.pdf                   # positional path, same rule
-agent-browser record start [out.webm] · record stop · record restart [out.webm]   # works over CDP in 0.27.2 (screencast-based, undocumented upstream)
+agent-browser record start <out.webm> [url] · record stop · record restart <out.webm> [url]   # path required; works over CDP in 0.27.2 (screencast-based)
 agent-browser network route "**/api/*" --body '{"data":[]}' · --abort · network requests --json
 agent-browser network har start · network har stop /abs/path/trace.har        # NEVER har start <path>
 agent-browser errors --json · console --json
@@ -145,7 +145,7 @@ agent-browser record start flow.webm
 agent-browser record stop
 ```
 
-May regress on upgrade (screencast-based, undocumented upstream); do not build trace evidence on it - `vd:browser-trace` owns traces.
+The path is required. May regress on upgrade (screencast-based); do not build trace evidence on it - `vd:browser-trace` owns traces.
 
 **Mock a same-origin API during a flow** - "test the UI without hitting the real endpoint":
 

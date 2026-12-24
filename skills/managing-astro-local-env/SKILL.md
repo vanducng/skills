@@ -33,7 +33,7 @@ astro dev pytest
 astro dev logs --scheduler
 astro dev logs -f
 astro dev bash
-astro dev run airflow dags list
+astro dev run dags list         # an Airflow command, without the word airflow
 ```
 
 Restart after `requirements.txt`, `packages.txt`, or `Dockerfile` changes (`kill` then `start` if packages fail to install).
