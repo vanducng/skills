@@ -47,11 +47,12 @@ Use median for high noise - it resists single outlier spikes.
 
 ## Min-Delta threshold
 
-Only KEEP when improvement exceeds the threshold:
+Only KEEP a real improvement (> 0) that meets the threshold:
 
 ```
 improvement = (Direction=higher) ? new - prev : prev - new
-if improvement < Min-Delta:  status = no-op   # not a failure, just insufficient
+if improvement <= 0:           status = discard
+elif improvement < Min-Delta:  status = no-op   # not a failure, just insufficient
 ```
 
 Defaults by noise: low = 0 · medium = 1-2% of baseline · high = 3-5% of baseline.

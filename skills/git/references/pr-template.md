@@ -4,7 +4,7 @@ Canonical PR conventions - shared by `vd:git pr` and `vd:ship`. Both skills sour
 
 ## Body source - priority order
 
-1. **Repo template wins.** If a PR template exists in the repo, fill it verbatim - do not append, do not reorder.
+1. **Repo template wins.** If a PR template exists in the repo, fill it verbatim - do not append, do not reorder. The opening lines below are the one exception.
    ```bash
    for p in .github/pull_request_template.md .github/PULL_REQUEST_TEMPLATE.md docs/pull_request_template.md; do
      if [ -f "$p" ]; then cat "$p"; break; fi
@@ -116,15 +116,10 @@ PR titles flip to **past tense (v-ed)** - they narrate what the branch did, not 
   `chore: [PRJ-123] <description>`.
 - **Types** (when no ticket): `feat` | `fix` | `refactor` | `perf` | `docs` | `test` | `chore` | `ci` | `build`
 - **Scope:** dominant top-level changed dir
-- **Workspace task (ticket + milestone + slice known):** the title is
-  `type(scope): [KEY|M<n>|S<n>] <description>`, e.g.
-  `feat(intake): [PRJ-3624|M1|S5] derive the test flag from the Retell nickname`.
-  `KEY` is the ticket, `M<n>` the milestone from the task brief, `S<n>` the
-  slice number (the `<nn>-` prefix of the slice folder, without leading zeros).
-  This form overrides the two ticket defaults above; the verb form follows the
-  repo's existing PR titles. Omit a part only when the workspace has none, e.g.
-  `[PRJ-3624|S5]`. Commit subjects stay plain conventional commits; the tag is
-  for PR titles only.
+- **Workspace slice:** the title is the `pr title:` line that
+  `vd:openrig-workspace`'s `scripts/slice-names.cjs <slice dir>` prints,
+  `<TICKET>: <what shipped, in plain words>`, with no bracket tag, milestone or
+  type prefix. When it prints `none`, use the rules above.
 
 ### Ticket branch/title invariant
 
@@ -157,7 +152,7 @@ an existing remote branch merely to make its name match the title.
 |---|---|
 | `PRJ-123-add-oauth` | `PRJ-123: added OAuth2 login flow` |
 | `PRJ-123-add-oauth` + semantic PR check | `feat: [PRJ-123] added OAuth2 login flow` |
-| workspace task, milestone M1, slice 05 | `feat(intake): [PRJ-123|M1|S5] derive the test flag from the nickname` |
+| workspace slice, mission ticket `PRJ-123` | `PRJ-123: derived the test flag from the nickname` |
 | `feature/oauth-cleanup` + no confirmed ticket | `refactor(auth): consolidated OAuth helpers` |
 | `fix/session-leak` + confirmed `PRJ-123` | `PRJ-123: closed session on logout` |
 | `fix/session-leak` + no confirmed ticket | `fix(auth): closed session on logout` |
@@ -250,7 +245,7 @@ Risks: Breaking - existing sessions invalidated on deploy. Migration: clients mu
 
 ## Hard rules
 
-- **Repo template, when present, is law** - do not append, do not reorder. Just fill.
+- **Repo template, when present, is law** - do not append, do not reorder. Just fill. The opening `Why:`/`What:` lines are the one exception.
 - **Issue closers (`Closes #42`)** live inline in the **Why** bullet - no separate Linked-Issues section.
 - **Verification block values** come from live tooling output, never the author's claim.
 - **Existing PR for this branch** → `gh pr edit`, never re-create.

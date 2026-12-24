@@ -84,10 +84,10 @@ Guard runs in Phase 5.5 (before this decision); its pass/fail is an input here.
 
 | Direction | Delta vs Min-Delta | Guard | Decision | status |
 |---|---|---|---|---|
-| higher | `delta ≥ Min-Delta` | pass | **KEEP** | `keep` |
+| higher | `delta > 0` and `delta ≥ Min-Delta` | pass | **KEEP** | `keep` |
 | higher | `0 < delta < Min-Delta` | pass | revert | `no-op` |
 | higher | `delta ≤ 0` | pass | revert | `discard` |
-| lower | `delta ≤ -Min-Delta` | pass | **KEEP** | `keep` |
+| lower | `delta < 0` and `delta ≤ -Min-Delta` | pass | **KEEP** | `keep` |
 | lower | `-Min-Delta < delta < 0` | pass | revert | `no-op` |
 | lower | `delta ≥ 0` | pass | revert | `discard` |
 | any | any | fail | revert | `guard-failed` |

@@ -325,12 +325,11 @@ A pure summary/FYI review that raises no point needs no reply (still counts towa
    No "skip without replying" - a finding-bearing thread always gets at least a reply (B or C).
 6. **For actionable review bodies or top-level comments not tied to a thread**, prompt once:
    - fix now (commit + push, then reply with commit SHA)
-   - reply only with rationale
-   - skip as non-blocking
+   - reply only with rationale (non-blocking points too)
    For bot comments, prefer reply-only for false positives/noise and fix-now for verified bugs.
-7. **For `CHANGES_REQUESTED` reviews not tied to a thread**, prompt once: address (commit + push + request re-review via `gh pr edit --add-reviewer @<author>`) / acknowledge in PR comment / skip.
+7. **For `CHANGES_REQUESTED` reviews not tied to a thread**, prompt once: address (commit + push + request re-review via `gh pr edit --add-reviewer @<author>`) / reply in a PR comment with the rationale.
 8. For each already-resolved thread, verify it has an inline reply explaining the fix, false positive, stale state, or deliberate non-fix. If not, post a retrospective reply on the original review comment before treating it as clear. Do not count GitHub's resolved state alone as handled.
-9. After any code fix, re-run Step 4 verification before pushing the feedback commit. After all loops, refetch state. If every resolved thread has a prior inline reply, and everything is resolved, replied to, or skipped: continue to Step 14. Output: `PR comments: N addressed, M replied, K skipped`.
+9. After any code fix, re-run Step 4 verification before pushing the feedback commit. After all loops, refetch state. If every resolved thread has a prior inline reply, and everything is resolved or replied to: continue to Step 14. Output: `PR comments: N addressed, M replied`.
 10. If any fixes were committed and pushed in this step, Step 15 (CI watch) will pick up the new commit's checks automatically.
 
 **Reply style:** a short reasoned note, never bare "fixed" - `Handled in <short-sha> by <specific change>. <Why this matches the codebase contract / why a different root-cause fix was chosen>.`
@@ -387,12 +386,12 @@ Runs after PR creation in **every** mode. Distinguishes pass / fail / pending so
    ```
 3. Branch on `$STATE`:
    - **All `SUCCESS` / `COMPLETED+SUCCESS`** → output `CI: green`, refresh the selected PR template with the latest verification status. For canonical fallback bodies, update the verification block (`**Tests:** …` / `**Docs:** …` / `**Breaking:** …`, one field per line). For repo-template bodies, update the appropriate checklist or notes field without changing section names. **Preserve any Step 12b before/after HTML table** - edit verification lines in place; never regenerate the whole body from a blank template. Continue to **Step 15b**, then Step 16.
-   - **Any `FAILURE` / `CANCELLED` / `TIMED_OUT`** → **STOP**. `AskUserQuestion` (regardless of `--auto`):
-     - `Investigate failure` (recommended) - print failing checks via `gh pr checks --json name,state,link -q '.[]|select(.state!="SUCCESS")'`, exit so user can fix
-     - `Merge anyway` - proceed to Step 16 noting CI was red
-     - `Abort` - leave PR open, exit
+   - **Any `FAILURE` / `CANCELLED` / `TIMED_OUT`** → fix it, in every mode (SKILL.md Hard rule 11). Never report the ship as done with red CI:
+     - list the failing checks via `gh pr checks "$PR_NUMBER" --json name,state,link -q '.[]|select(.state!="SUCCESS")'` and open the failing job's log (`gh run view --log-failed` / the job URL)
+     - diagnose the root cause, fix it (kick back to `vd:cook`/`vd:fix` if non-trivial), commit + push, then run this step again on the new run
+     - the only non-fix exits, stated out loud: the user explicitly says `Merge anyway` (proceed to Step 16 noting CI was red), or a deliberate `--skip-tests`/documented flake
    - **Still pending after timeout** → in `--auto` mode rely on `gh pr merge --auto` (Step 16 queues until green); in interactive mode print "CI still running" with the PR URL and exit cleanly.
-4. CI failures are **never** silently bypassed by `--auto` - same prompt fires.
+4. CI failures are **never** silently bypassed by `--auto` - the same fix loop runs.
 
 ## Step 15b: Re-check PR comments after CI (merge gate)
 

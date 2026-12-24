@@ -58,7 +58,7 @@ iteration	timestamp	commit	metric	delta	status	description
 | Status | Meaning | Stuck counter |
 |---|---|---|
 | `baseline` | initial measurement | - |
-| `keep` | improvement ≥ Min-Delta, passed guard, committed | reset to 0 |
+| `keep` | improvement > 0 and ≥ Min-Delta, passed guard, committed | reset to 0 |
 | `keep (reworked)` | failed guard once, reworked, then passed | reset to 0 |
 | `no-op` | improved but below Min-Delta (not a failure); reverted | +1 |
 | `discard` | no improvement / regression; reverted | +1 |

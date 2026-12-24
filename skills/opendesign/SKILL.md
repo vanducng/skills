@@ -121,8 +121,8 @@ User: *"design a landing page for an indie task tracker, in Linear's style"* →
 
 ## Hard rules
 
-- **Never invent CSS classes** the upstream `template.html` doesn't define. If a class is missing, add it to `<style>` once, never inline.
-- **Never write a section from scratch.** Use `layouts.md` skeletons. If none fit, pick the closest and adapt copy.
+- **Path A: never invent CSS classes** the upstream `template.html` doesn't define. If a class is missing, add it to `<style>` once, never inline.
+- **Path A: never write a section from scratch.** Use `layouts.md` skeletons. If none fit, pick the closest and adapt copy.
 - **Never use design tokens not in the chosen `DESIGN.md`.** No off-palette colors, no off-stack fonts.
 - **One accent per screen, used at most twice** (per upstream convention).
 - **Single self-contained HTML file.** No external CSS/JS imports, no build step. Inline SVGs, base64 images only if the user provides them.

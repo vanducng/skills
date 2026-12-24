@@ -112,7 +112,7 @@ If you genuinely cannot pick because a constraint is missing, identify the missi
 
 ### Where to save
 
-**Feature-first repos - claim a feature first.** If the hook context shows `Feature: none` (paths resolve under `_global/scratch/`), run `workbench new <slug>` (kebab summary of the task) before writing, then use the paths it prints - work lands in `features/<slug>/` instead of the shared scratch bin. Idempotent: skip when a feature is already active (a `feat/*` branch, an active plan, or a prior `workbench new`).
+**Feature-first repos - open a record first.** If the hook context shows `Feature: none` (paths resolve under `_global/scratch/`), run `node <workbench>/scripts/records.cjs init --id <slug>` (kebab summary of the task) before writing. `<workbench>` is the `vd:workbench` skill's directory; in a rig run `resolve` instead, `init` refuses there. It prints the record folder: use its `reports/` as the `Reports:` path below, because the injected one stays on scratch. Idempotent; skip when a feature is already active (a `feat/*` branch or an active plan).
 
 Write to the injected `Reports:` path. Filename: `brainstorm-{YYYYMMDD-HHMM}-{slug}.md`. `--quick` mode: skip the file. Verbal output only.
 
