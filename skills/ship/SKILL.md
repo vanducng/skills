@@ -5,7 +5,7 @@ license: MIT
 argument-hint: "[official|staging|beta] [--auto] [--merge] [--release] [--skip-tests] [--skip-review] [--skip-pr-comments] [--skip-screenshots] [--skip-journal] [--skip-docs] [--dry-run]"
 metadata:
   author: vanducng
-  version: "1.9.0"
+  version: "1.10.0"
 ---
 
 # Ship
@@ -120,6 +120,10 @@ Repository deployment policy and an explicitly named source/target branch take p
    `<owner>/<repo>` from `git -C <path> remote get-url origin` before the first
    write. Scope every command with `git -C <path>` and `gh -R <owner>/<repo>`
    (or `--repo`). Say that repo in each status line. Cwd is not the repo.
+12a. **GitLab.** When `origin` is a GitLab host, load `../git/references/gitlab.md`
+   before Step 1 and use its `glab` command wherever a step names `gh`. Every rule here
+   still holds for a merge request. No runner means no pipeline: say so, and never
+   report CI as green.
 12b. **PRs open as drafts and go ready when it is time for review.** Create with
     `--draft`. If a PR for this branch already exists, update it; do not open a
     second one. Keep the draft merge-ready: push new commits, refresh the body,
