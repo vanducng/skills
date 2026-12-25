@@ -69,7 +69,7 @@ When unsure between two *product* paths (behavior, UX, provider, public contract
 - Sketch the change in 3-5 lines (files touched, behavior change)
 - If who / why / success / out of scope are not confirmed and the task is not a typo/rename, **stop and run `vd:interview`** before editing
 - **Ask for confirmation** before editing if the change touches >1 file or >50 LOC
-- **Feature-first repos - claim a feature first.** If the hook context shows `Feature: none` (paths under `_global/scratch/`), run `workbench new <slug>` before writing artifacts so they land in `features/<slug>/` instead of scratch. Idempotent; skip when a feature is already active. (The plan-loading path inherits its plan's feature - nothing to do.)
+- **Feature-first repos - open a record first.** If the hook context shows `Feature: none` (paths under `_global/scratch/`), run `node <workbench>/scripts/records.cjs init --id <slug>` before writing artifacts (`<workbench>` is the `vd:workbench` skill's directory; in a rig run `resolve` instead, `init` refuses there). It prints the record folder: use its `reports/` as the `Reports:` path, because the injected one stays on scratch. Idempotent; skip when a feature is already active. (The plan-loading path inherits its plan's feature - nothing to do.)
 
 ### Sanity check (mandatory before any code edit)
 
@@ -151,7 +151,7 @@ If a success criterion fails: fix inside this phase. Don't tick it and move on.
 
 ### Step E - Review
 
-- One review pass of this phase's diff. Spawn a reviewer (`code-reviewer`, else `general-purpose`; Codex / no subagent tool: a separate fresh pass inline) with the diff + success criteria, **not** your account of why the code is correct. Check: bugs, missed edge cases, security, broken contracts, premature abstractions. Do **not** use `vd:code-review --ultra` or `--cross-model` unless the user asked or the phase is a migration/security/public-contract change. Product questions come back as questions to the user, not silent redesigns.
+- One review pass of this phase's diff. Spawn a reviewer (`code-reviewer`, else `general-purpose`; Codex / no subagent tool: a separate fresh pass inline) with the diff + success criteria, **not** your account of why the code is correct. Check: bugs, missed edge cases, security, broken contracts, premature abstractions. Do **not** add a second reviewer unless the user asked or the phase is a migration/security/public-contract change. Product questions come back as questions to the user, not silent redesigns.
 - Apply critical fixes inline before declaring the phase done.
 - Defer non-critical polish to a follow-up section in the phase's notes - don't let suggestions stall the phase. If the reviewer flags complexity (not bugs), run `vd:simplify` as a *separate* commit after the phase, never tangled into the feature diff.
 

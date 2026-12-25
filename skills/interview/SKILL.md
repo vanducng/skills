@@ -101,7 +101,7 @@ The gate is an explicit **yes**. These are not yes:
 
 ### 6. Write and hand off
 
-**Feature-first repos - claim a feature first.** If the hook context shows `Feature: none`, run `workbench new <slug>` once, then use the paths it prints. Skip when a feature is already active.
+**Feature-first repos - open a record first.** If the hook context shows `Feature: none`, run `node <workbench>/scripts/records.cjs init --id <slug>` once (`<workbench>` is the `vd:workbench` skill's directory; in a rig run `resolve` instead, `init` refuses there) and use the `reports/` of the record folder it prints as the `Reports:` path below. Skip when a feature is already active.
 
 Write to the injected `Reports:` path: `interview-{YYYYMMDD-HHMM}-{slug}.md`. Do not write the file before the yes.
 

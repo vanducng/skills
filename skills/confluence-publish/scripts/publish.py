@@ -53,10 +53,10 @@ def find(obj, *keys):
 
 
 def snapshot_token(page_id: str) -> str:
-    got = twg_json(["confluence", "content", "get", "--id", page_id])
+    got = twg_json(["confluence", "content", "get", "--id", page_id, "--draft"])
     token = find(got, "snapshotToken") or find(find(got, "snapshot") or {}, "token")
     if not token:
-        sys.exit(f"no snapshot token in `twg confluence content get --id {page_id}`")
+        sys.exit(f"no snapshot token in `twg confluence content get --id {page_id} --draft`")
     return token
 
 

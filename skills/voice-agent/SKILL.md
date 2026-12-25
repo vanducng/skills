@@ -152,7 +152,7 @@ Version-flag pairing rules (`--inbound-agent-version` requires `--inbound-agent`
 5. Use `calls update-live` only while ongoing.
 6. Retrieve and analyze after completion.
 
-`calls update-live` exposes only string dynamic-variable overrides. Report unsupported API fields instead of bypassing `vac`.
+`calls update-live` takes `--dynamic-variables`, `--metadata`, `--data-storage-setting`, `--additional-context` (injects context into the live call) and `--trigger-response` (makes the agent speak now). Report unsupported API fields instead of bypassing `vac`.
 
 ### Web call
 

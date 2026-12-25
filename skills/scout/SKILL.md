@@ -1,6 +1,6 @@
 ---
 name: scout
-description: "Fast, parallel codebase scouting across software, data-engineering, devops, and analytics surfaces. Use to locate files, dbt models, dashboards, IaC, pipeline DAGs, K8s manifests, secrets, and CI workflows before changes. Supports internal (Explore subagents) and external (Gemini/OpenCode CLI) modes."
+description: "Fast, parallel codebase scouting across software, data-engineering, devops, and analytics surfaces. Use to locate files, dbt models, dashboards, IaC, pipeline DAGs, K8s manifests, secrets, and CI workflows before changes, or to explain how a codebase fits together. Supports internal (Explore subagents) and external (Gemini/OpenCode CLI) modes."
 license: MIT
 argument-hint: "[search-target] [ext]"
 metadata:

@@ -93,7 +93,7 @@ Typically follows `vd:ship` (sync `./docs/` after the PR lands) or the end of `v
 2. **Never invent.** If the scout digest doesn't support a claim, the docs don't make it.
 3. **Never run `init` on a populated `./docs/`.** `update` is the right verb - `init` is for empty trees.
 4. **`--dry-run` before any big sync.** Especially on repos you don't own well.
-5. **One file write per doc.** No append-mode, no patch-on-patch. Subagent rewrites the file in full or not at all.
+5. **One file write per doc on `init`.** No append-mode, no patch-on-patch. Subagent writes the file in full or not at all. `update` edits in place and rewrites a file only when drift touches >50% of it.
 6. **Unslop every doc.** Final pass with `vd:unslop` before the file is written - no AI tells, no em dashes, no puffery.
 7. **Structure and style follow the prose standard.** Route each page by Diataxis (tutorial / how-to / reference / explanation) and apply the sentence rules in [references/technical-writing.md](references/technical-writing.md). That file owns structure and style; `vd:unslop` owns the de-AI final pass.
 8. **Illustrated how-tos.** A callout must sit on the named control. Prefer crop + legend. Else stamp live then capture, or SVG viewBox matched to the PNG. Never guess CSS px onto a scaled bitmap. Full rule: [references/annotated-screenshots.md](references/annotated-screenshots.md).

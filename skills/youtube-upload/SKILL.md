@@ -25,9 +25,9 @@ metadata:
 ```bash
 S=scripts                      # inside this skill
 cat > meta.json <<'EOF'
-{"channel": "UC...", "authuser": 1, "title": "Taiwan 2026 · Day 1 · Arrival",
- "description": "Landing at Taoyuan...\n\nMusic: \"...\" by ... (YouTube Audio Library)",
- "playlist": "Taiwan 2026", "privacy": "private"}
+{"channel": "UC...", "authuser": 1, "title": "Kyoto 2028 · Day 1 · Arrival",
+ "description": "Landing at the airport...\n\nMusic: \"...\" by ... (YouTube Audio Library)",
+ "playlist": "Kyoto 2028", "privacy": "private"}
 EOF
 $S/yt.sh check   video.mp4 thumb.jpg meta.json    # ok, or FAIL lines to fix
 $S/yt.sh publish video.mp4 thumb.jpg meta.json    # upload, details, playlist, privacy, read-back

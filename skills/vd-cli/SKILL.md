@@ -50,7 +50,7 @@ Dry-run output must not print `settings.json` or `hooks.json` contents because t
 
 ## Observability (`vd obs`)
 
-All commands accept `--agent claude-code|codex`, `--project <p>`, `--since 7d|30d|90d|0d`, and `--json` (the machine interface - prefer it). Costs are **API-equivalent estimates** from token counts, not a bill; unpriced models render `?`, never a fake `$0.00`.
+All commands accept `--agent claude-code|codex`, `--since 7d|30d|90d|0d`, and `--json` (the machine interface - prefer it); only `sessions`, `skills`, `hooks` and `health` accept `--project <p>`. Costs are **API-equivalent estimates** from token counts, not a bill; unpriced models render `?`, never a fake `$0.00`.
 
 ```sh
 vd obs sessions                  # one list across both agents: title, model, turns, tokens, est $

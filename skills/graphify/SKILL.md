@@ -1,6 +1,6 @@
 ---
 name: graphify
-description: "Use for any question about a codebase, its architecture, file relationships, or project content - especially when graphify-out/ exists, where the question should be treated as a graphify query first. Turns any input (code, docs, papers, images, videos) into a persistent knowledge graph with god nodes, community detection, and query/path/explain tools."
+description: "Use when graphify-out/ exists, where a question about the codebase, its architecture, file relationships, or project content should be treated as a graphify query first, or when a knowledge graph is wanted. Locating files is vd:scout. Turns any input (code, docs, papers, images, videos) into a persistent knowledge graph with god nodes, community detection, and query/path/explain tools."
 license: MIT
 metadata:
   author: vanducng

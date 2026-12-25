@@ -43,7 +43,7 @@ After writes complete:
 
 ## Phase 4: Validation
 
-1. `node $HOME/.claude/scripts/validate-docs.cjs docs/` - checks code refs, internal links, config keys
+1. Only if `$HOME/.claude/scripts/validate-docs.cjs` exists (this skill does not ship it; otherwise report "validation: not run"): `node $HOME/.claude/scripts/validate-docs.cjs docs/` - checks code refs, internal links, config keys
 2. Report findings inline. Non-blocking, but surface every warning - `init` is when these are cheapest to fix.
 
 ## Hard rules

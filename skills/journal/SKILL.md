@@ -1,6 +1,6 @@
 ---
 name: journal
-description: "Write a focused engineering journal entry - retrospective on what just shipped or post-mortem on what just broke. Use after vd:ship, vd:cook, or right after an incident while context is fresh. Saves to the injected Journals path (personal dev log, not project docs)."
+description: "Write a focused engineering journal entry - retrospective on what just shipped or post-mortem on what just broke. Use after vd:ship, vd:cook, right after an incident while context is fresh, or when the user says 'journal this'. Saves to the injected Journals path (personal dev log, not project docs)."
 license: MIT
 argument-hint: "[topic] [--incident] [--quick] [--since <ref>]"
 metadata:

@@ -25,7 +25,7 @@ Source: Chris Ashby, [Stop writing specs for agents, start prototyping first](ht
 
 ## Artifacts
 
-If hook context shows `Feature: none`, run `workbench new <slug>` first, then use the paths it prints. `{dir}` is `prototype-{YYYYMMDD-HHMM}-{slug}` on both roots. Announce paths in the first reply. If `Plans:` / `Visuals:` are missing, ask once where to put them.
+If hook context shows `Feature: none`, first run `node <workbench>/scripts/records.cjs init --id <slug>` (`<workbench>` is the `vd:workbench` skill's directory; in a rig run `resolve` instead, `init` refuses there), then use `reports/plans/` and `reports/visuals/` in the record folder it prints as `Plans:` and `Visuals:`. `{dir}` is `prototype-{YYYYMMDD-HHMM}-{slug}` on both roots. Announce paths in the first reply. If `Plans:` / `Visuals:` are missing, ask once where to put them.
 
 | Step | Root | File |
 | --- | --- | --- |

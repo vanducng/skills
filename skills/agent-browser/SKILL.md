@@ -1,6 +1,6 @@
 ---
 name: agent-browser
-description: Drive web pages with the agent-browser CLI (Playwright engine) - the primary local browser driver. Connect over CDP to the shared browser-profile Chrome (the hands of vd:web-e2e), or run standalone with --profile isolation. Snapshot with @e refs, fill/click, video recording, network mocking, deterministic batch replay. Use when the user says "agent-browser", "record a video of the flow", "mock that API call in the browser", or asks for browser automation with built-in waiting.
+description: Drive web pages with the agent-browser CLI (Playwright engine) - the default for local app testing and CDP automation. Connect over CDP to the shared browser-profile Chrome (the hands of vd:web-e2e), or run standalone with --profile isolation. Snapshot with @e refs, fill/click, video recording, network mocking, deterministic batch replay. Use when the user says "agent-browser", "record a video of the flow", "mock that API call in the browser", or asks for browser automation with built-in waiting. General or signed-in browsing is vd:aside-browser.
 license: MIT
 compatibility: Requires agent-browser pinned at 0.27.2 (`npm install -g agent-browser@0.27.2`) and a one-time `agent-browser install` for standalone Chromium. Connect mode needs a browser-profile Chrome with a live CDP port.
 argument-hint: "[url or flow description]"
@@ -12,7 +12,7 @@ metadata:
 
 # agent-browser
 
-The primary local browser driver in this catalog. In **connect mode** it attaches over CDP to the real Chrome launched by `vd:browser-profile` - persistent human-shared login, Google OAuth in a real browser, and `vd:browser-trace` observing the same session as a second CDP client (verified coexisting). That combination is the hands of `vd:web-e2e`. Its own **`--profile` mode** remains for standalone tasks that want isolation from the shared Chrome.
+The default in this catalog for local app testing and CDP automation; general or signed-in browsing is `vd:aside-browser`. In **connect mode** it attaches over CDP to the real Chrome launched by `vd:browser-profile` - persistent human-shared login, Google OAuth in a real browser, and `vd:browser-trace` observing the same session as a second CDP client (verified coexisting). That combination is the hands of `vd:web-e2e`. Its own **`--profile` mode** remains for standalone tasks that want isolation from the shared Chrome.
 
 | Need | Use |
 |---|---|
@@ -82,7 +82,7 @@ grep -v '^#' flow.batch | grep -v '^$' | tr '\n' '\0' | xargs -0 agent-browser b
 
 Rules for a deterministic batch:
 
-- Stable locators only: CSS selectors or `find role|text|label|testid <value>`. Never `@e` refs - they are snapshot-order-dependent and change across runs.
+- Stable locators only: CSS selectors or `find role|text|label|testid <value> <action>` (no action means click). Never `@e` refs - they are snapshot-order-dependent and change across runs.
 - Mechanical verdicts after the batch, jq-checkable: `agent-browser errors --json` must be `[]`; `agent-browser get url` must match the flow's terminal URL; failed requests via `network requests --json` or `network har stop <abs path>`.
 
 ## Auth persistence - standalone modes
@@ -119,10 +119,10 @@ agent-browser snapshot -i | -c | -d 3 | -s "nav"        # refs, compact, depth, 
 agent-browser click|dblclick|hover @e1 · fill|type @e2 "text" · press Enter
 agent-browser get text|html|value|attr|title|url|count|box [@ref|selector]
 agent-browser wait @e1 | --text "Done" | --load networkidle | --fn "() => window.ready"   # avoid --url on SPAs
-agent-browser find role|text|label|placeholder|testid <value>
+agent-browser find role|text|label|placeholder|testid <value> [click|fill|type|hover|focus|check|uncheck] [text]   # no action = CLICK, not a lookup
 agent-browser screenshot [selector] [path] [--full]    # positional path (NOT -o); pass an ABSOLUTE path
 agent-browser pdf /abs/path/page.pdf                   # positional path, same rule
-agent-browser record start [out.webm] · record stop · record restart [out.webm]   # works over CDP in 0.27.2 (screencast-based, undocumented upstream)
+agent-browser record start <out.webm> [url] · record stop · record restart <out.webm> [url]   # path required; works over CDP in 0.27.2 (screencast-based)
 agent-browser network route "**/api/*" --body '{"data":[]}' · --abort · network requests --json
 agent-browser network har start · network har stop /abs/path/trace.har        # NEVER har start <path>
 agent-browser errors --json · console --json
@@ -145,7 +145,7 @@ agent-browser record start flow.webm
 agent-browser record stop
 ```
 
-May regress on upgrade (screencast-based, undocumented upstream); do not build trace evidence on it - `vd:browser-trace` owns traces.
+The path is required. May regress on upgrade (screencast-based); do not build trace evidence on it - `vd:browser-trace` owns traces.
 
 **Mock a same-origin API during a flow** - "test the UI without hitting the real endpoint":
 
@@ -203,7 +203,7 @@ agent-browser screenshot /abs/path/drawer.png      # positional, ABSOLUTE path
 | `command not found` after install | Stale bin symlink from another tool's vendored copy | `rm $(which agent-browser); npm i -g agent-browser@0.27.2` |
 | `Unknown command: viewport` (or `device`/`media`) | Those are `set` subcommands | `agent-browser set viewport <w> <h>` - same for `set device`, `set media` |
 | Refs go stale | Page changed since snapshot | Re-run `snapshot -i` after every navigation/mutation; use CSS/`find` locators in batch files |
-| Batch flow passes locally, fails on replay | `@e` refs baked into the batch file | Rewrite with CSS or `find role|text|label|testid` locators - refs are non-deterministic |
+| Batch flow passes locally, fails on replay | `@e` refs baked into the batch file | Rewrite with CSS or `find role|text|label|testid <value> <action>` locators - refs are non-deterministic |
 | Can't trace a `--profile` session | Profile ⊕ CDP exclusivity (still true in 0.27.2) | Use connect mode against the browser-profile Chrome - `vd:browser-trace` attaches as a second CDP client there |
 | Logins vanish on real-Chrome profile reuse | macOS keychain cookie encryption | Dedicated automation profile, log in once there |
 | Sheet/Dialog drawer captured blank or right-clipped | Headless throttles the `slide-in` enter-animation; drawer stuck translated off-screen | Force `transform/animation/transition:none` on `[role=dialog]` via `eval` before `screenshot` (see Recipes) |

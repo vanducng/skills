@@ -74,7 +74,7 @@ Out-of-scope files - do **not** touch even if drift suggests them: `changelog.md
 
 ## Phase 4: Validation
 
-1. `node $HOME/.claude/scripts/validate-docs.cjs docs/` - code refs, internal links, config keys
+1. Only if `$HOME/.claude/scripts/validate-docs.cjs` exists (this skill does not ship it; otherwise report "validation: not run"): `node $HOME/.claude/scripts/validate-docs.cjs docs/` - code refs, internal links, config keys
 2. Report all warnings inline. Non-blocking but informational - a green run after `update` is the goal.
 
 ## Hard rules

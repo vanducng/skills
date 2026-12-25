@@ -193,7 +193,7 @@ After a valid fix:
 | Empty diff | Warn, abort |
 | Push rejected | `git pull --rebase`, resolve, retry |
 | `gh: not authenticated` | Surface `gh auth status`, ask user |
-| Existing open PR for this branch | Show URL, ask user: update vs create new |
+| Existing open PR for this branch | Update it with `gh -R <owner>/<repo> pr edit <n>`, show the URL; never open a second one |
 | `bad substitution: no closing ')'` | Rewrite with `--body-file` / `--body-file -`; do not retry the `$(cat <<` form |
 | `gh pr checks` exit 8 | Pending, not failure. Poll (`wait-for-checks.sh`) or queue `gh pr merge --auto` |
 

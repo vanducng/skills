@@ -81,7 +81,7 @@ Notes:
 - Skip live payment; mock or stop before the vendor call.
 ```
 
-Smallest assertion that proves the feature from the user's side. Optional `<name>.batch` only after the `.md` has been driven live, with CSS/`find role|text|label|testid` locators, never `@e` refs.
+Smallest assertion that proves the feature from the user's side. Optional `<name>.batch` only after the `.md` has been driven live, with CSS/`find role|text|label|testid <value> <action>` locators, never `@e` refs.
 
 ## Prove
 
