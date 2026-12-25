@@ -7,7 +7,8 @@
 //   private-terms.cjs scan-repo <git dir> [--history] [--own <org>] [--allow a,b] [--shapes] [--group] --json
 //                     the working tree (tracked and untracked, not ignored); --history adds every commit
 //
-// Exit 0 clean, 1 hits, 2 no records or a usage error (it fails closed).
+// Exit 0 clean, 1 hits, 2 no records or a usage error (it fails closed). scan-repo lists each file it did not read (binary
+// or unreadable; file@commit in history) in `skipped`; that changes neither `clean` nor the exit code.
 // Sources: orgs/<org>/ (dir, org.yaml id, name, github_owner); repos.yaml (repo ids, the owner and repo of each origin,
 // a project's host); project dirs and workspace.yaml ids; contacts.yaml (key, name, each name word of 3+ letters);
 // fleet/machines.yaml (machine key, ssh_alias, hostname, openrig_host, openrig_id, the host labels of its URLs); the
@@ -245,14 +246,14 @@ function scanText(text, t, { shapes = false } = {}) {
   return hits;
 }
 
-// The working tree: tracked and untracked files, not ignored ones. A file that cannot be read is listed in `skipped`.
+// The working tree: tracked and untracked files, not ignored ones. A binary or unreadable file is listed in `skipped`.
 function treeHits(repo, t, opts, skipped) {
   const ls = spawnSync("git", ["-C", repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 28 });
   if (ls.status !== 0) throw new Usage(`${repo} is not a git repository`);
   const hits = [];
   for (const file of [...new Set(ls.stdout.split("\0").filter(Boolean))]) {
     let buf; try { buf = fs.readFileSync(path.join(repo, file)); } catch { skipped.push(file); continue; }
-    if (buf.includes(0)) continue; // binary
+    if (buf.includes(0)) { skipped.push(file); continue; } // binary
     for (const h of scanText(buf.toString("utf8"), t, opts)) hits.push({ ...h, file });
     for (const h of scanText(file, t, opts)) hits.push({ ...h, file, line: 0 }); // the path itself
   }
@@ -260,7 +261,7 @@ function treeHits(repo, t, opts, skipped) {
 }
 
 // Every commit's added lines and message, streamed: one hit per term, file and commit.
-function historyHits(repo, t, opts) {
+function historyHits(repo, t, opts, skipped) {
   return new Promise((resolve, reject) => {
     const p = spawn("git", ["-C", repo, "log", "--all", "-p", "--no-color", "--no-ext-diff", "--format=%x00%H%n%B%x00"]);
     const hits = [], seen = new Set();
@@ -270,6 +271,8 @@ function historyHits(repo, t, opts) {
       if (inMsg && raw.endsWith("\0")) { inMsg = false; raw = raw.slice(0, -1); } // the message's closing NUL
       else if (raw.startsWith("\0")) { commit = raw.slice(1, 13); inMsg = true; file = "(message)"; return; }
       let text = null;
+      const binary = !inMsg && raw.match(/^Binary files .* and "?b\/(.*?)"? differ$/);
+      if (binary) skipped.push(`${binary[1]}@${commit}`);
       if (inMsg) text = raw;
       else if (raw.startsWith("+++ ")) { file = raw.replace(/^\+\+\+ (b\/)?/, ""); text = file; }
       else if (raw.startsWith("+") && !raw.startsWith("+++")) text = raw.slice(1);
@@ -331,7 +334,7 @@ async function main(argv) {
     const x = t();
     // --history covers every commit and the working tree as it is now.
     const skipped = [];
-    const hits = [...(o["--history"] ? await historyHits(o._[0], x, opts) : []), ...treeHits(o._[0], x, opts, skipped)];
+    const hits = [...(o["--history"] ? await historyHits(o._[0], x, opts, skipped) : []), ...treeHits(o._[0], x, opts, skipped)];
     const out = { repo: o._[0], history: !!o["--history"], clean: !hits.length, skipped, ...meta(x) };
     return { code: hits.length ? 1 : 0, out: o["--group"] ? { ...out, groups: group(hits) } : { ...out, hits } };
   }
