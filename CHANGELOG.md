@@ -2,6 +2,13 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.117.0](https://github.com/vanducng/skills/compare/v1.116.1...v1.117.0) (2026-12-25)
+
+
+### Features
+
+* **openrig-workspace:** the planning board look for tracking boards ([#788](https://github.com/vanducng/skills/issues/788)) ([e0a2459](https://github.com/vanducng/skills/commit/e0a24590ed52a4185d69cf116378317916455bae))
+
 ## [1.116.1](https://github.com/vanducng/skills/compare/v1.116.0...v1.116.1) (2026-12-25)
 
 
