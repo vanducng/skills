@@ -23,7 +23,7 @@ WORD = r"""(?:[^\s'"\\();<>|&]|\\.|'[^']*'|"(?:\\.|[^"\\])*")+"""
 TOKEN = re.compile(  # a redirection, a word or an operator
     rf"(?:(?<!\S)\d+|&)?[<>]{{1,3}}[&|-]?[ \t]*{WORD}|(?P<word>{WORD})|(?P<op>(?:&&|\|\|?|[();&\n])\s*)", re.S)
 # Substitutions, $'..', eval and a quoted ~ : only a shell can tell the words.
-RUNS_TEXT = re.compile(r"\b(?:ba|z|da)?sh\b|\bssh\b")
+SHELLS = {"sh", "bash", "zsh", "dash", "ssh"}
 NEEDS_SHELL = re.compile(r"""\$[('\"]|\$\{[^}]*\s|`|\beval\b|['"\\]~""")
 
 
@@ -98,7 +98,7 @@ def merges(cmd, cwd):
                 found.append((target, repo, cwd))
                 break
         else:
-            for word in words if RUNS_TEXT.search(cmd) else []:
+            for word in words if SHELLS & {os.path.basename(w) for w in words} else []:
                 if re.search(r"\bgh\s", word):  # bash -lc "gh pr merge 77"
                     found += merges(word, cwd)
     return found
@@ -150,7 +150,8 @@ def main():
         return 0
     if tool_name(data) != "Bash":
         return 0
-    cmd = (tool_input(data).get("command", "") or "").replace("\\\n", " ")
+    raw = tool_input(data).get("command", "") or ""
+    cmd = raw.replace("\\\n", " ")
     cwd = (data.get("cwd") or "").strip() or None
     try:
         found = merges(cmd, cwd)
@@ -165,7 +166,7 @@ def main():
         except Exception:
             unsure = True
     if unsure:
-        for candidate in merge_by_pattern(cmd, cwd):
+        for candidate in merge_by_pattern(raw, cwd):
             try:
                 if blocked(*candidate):
                     return 2
