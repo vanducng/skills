@@ -37,13 +37,13 @@ vd diff <skill>                  # upstream cache vs local edits
 
 Skills stay plain directories on disk - no lock-in. `vd doctor` before editing vendored skills; local edits are detected and never silently overwritten by sync.
 
-## Hook deployment (Claude only)
+## Hook deployment (Claude + Codex)
 
 ```sh
 vd install hooks --dry-run       # validate and preview hook-owned actions
-vd install hooks                 # deploy hooks.toml to $HOME/.claude/hooks
+vd install hooks                 # deploy hooks.toml to ~/.claude/hooks and codex.* rows to ~/.codex/hooks
 vd hooks rollback                # restore the most recent hook backup
-vd hooks uninstall               # remove managed hooks + settings.json entries
+vd hooks uninstall               # remove managed hooks + settings.json / hooks.json entries
 ```
 
 Dry-run output must not print `settings.json` or `hooks.json` contents because those files can contain credentials. If file contents appear, stop, do not copy the output, and run `vd upgrade` before retrying.
