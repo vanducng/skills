@@ -136,6 +136,8 @@ function streamFile(req, res, filePath, skipValidation = false) {
     return;
   }
 
+  // Without it a browser runs any file type, such as .env, from a <script src>.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   const total = stats.size;
   const mime = getMimeType(filePath);
   const range = req.headers.range;

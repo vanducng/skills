@@ -353,6 +353,19 @@ async function main() {
     if ((await get(port, '/file' + txtPath)).headers['content-security-policy']) throw new Error('CSP on a text file');
   });
 
+  await test('a file that is not a script cannot be loaded as one', async () => {
+    for (const name of ['.env', 'conf.toml', 'credentials', 'sibling.js']) {
+      const p = path.join(sandbox, name);
+      fs.writeFileSync(p, 'KEY = "x"\n');
+      for (const headers of [{}, { Range: 'bytes=0-3' }]) {
+        const h = (await get(port, '/file' + p, headers)).headers;
+        if (h['x-content-type-options'] !== 'nosniff') throw new Error(`${name}: no nosniff`);
+        if (h['content-type'].includes('javascript') !== name.endsWith('.js')) throw new Error(`${name}: ${h['content-type']}`);
+      }
+      fs.unlinkSync(p);
+    }
+  });
+
   await test('a markdown document cannot run a script', async () => {
     const p = path.join(sandbox, 'untrusted.md');
     fs.writeFileSync(p, [
