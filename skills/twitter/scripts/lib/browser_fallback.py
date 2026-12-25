@@ -37,18 +37,21 @@ def _ab(*args: str) -> str:
 
 def _inject_cookies() -> None:
     """Push gopass cookies into the named agent-browser session."""
-    cookies = auth.read_cookies()
-    for name, value in cookies.items():
-        _ab(
-            "cookies",
-            "set",
-            f"{name}={value}",
-            "--domain",
-            ".x.com",
-            "--path",
-            "/",
-            "--secure",
-            "--httpOnly",
+    commands = [
+        ["cookies", "set", name, value, "--domain", ".x.com", "--path", "/", "--secure", "--httpOnly"]
+        for name, value in auth.read_cookies().items()
+    ]
+    # stdin, because any process on the machine can read argv.
+    proc = subprocess.run(
+        ["agent-browser", "--session", SESSION_NAME, "batch", "--bail"],
+        input=json.dumps(commands),
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        raise BrowserUnavailable(
+            f"agent-browser failed to set the X cookies (exit {proc.returncode}); "
+            "its output is withheld because it can contain them"
         )
 
 

@@ -294,8 +294,8 @@ twitter thread "$(cat /tmp/devlog-1.txt)" "$(cat /tmp/devlog-2.txt)"
 ```
 
 If `twitter post` fails with automation/API drift, follow `vd:twitter` failure
-modes and retry with `--use-browser` when appropriate. With `--dry-run`, print
-the command that would run and stop.
+modes. `--use-browser` works for `fetch` only, so never retry a post with it.
+With `--dry-run`, print the command that would run and stop.
 
 After posting, return the X URL/ID from the command output. If the CLI posts but
 does not return a URL, fetch the latest user timeline and identify the matching

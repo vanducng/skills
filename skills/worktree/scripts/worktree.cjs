@@ -33,6 +33,7 @@
 
 const { execSync, execFileSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -298,11 +299,8 @@ function output(data) {
       if (data.portBase) {
         console.log(`\n🔌 Ports: ${data.portBase}-${data.portBase + 9} (PORT=${data.portBase}, in ${data.envWorktreeFile})`);
       }
-      if (data.mise && data.mise.ran) {
-        const miseBits = [];
-        if (data.mise.trusted) miseBits.push(`trusted ${(data.mise.configs || []).join(', ') || 'mise.toml'}`);
-        if (data.mise.installed) miseBits.push('installed tools');
-        if (miseBits.length) console.log(`\n🔧 mise: ${miseBits.join(', ')}`);
+      if (data.mise && data.mise.trusted && data.mise.trusted.length > 0) {
+        console.log(`\n🔧 mise: trusted ${data.mise.trusted.join(', ')}`);
       }
       if (data.suggestedInstalls && data.suggestedInstalls.length > 0) {
         console.log(`\n📦 Install dependencies:`);
@@ -414,27 +412,7 @@ function outputError(code, message, details = {}) {
   process.exit(exitCode);
 }
 
-// Git command wrapper with error handling
-function git(command, options = {}) {
-  try {
-    const result = execSync(`git ${command}`, {
-      encoding: 'utf-8',
-      stdio: options.silent ? 'pipe' : ['pipe', 'pipe', 'pipe'],
-      cwd: options.cwd || process.cwd()
-    });
-    return { success: true, output: result.trim() };
-  } catch (error) {
-    return {
-      success: false,
-      error: error.message,
-      stderr: error.stderr?.toString().trim() || '',
-      code: error.status
-    };
-  }
-}
-
-// Non-shell git for commands that interpolate disk-derived names - filenames
-// found in a cloned repo are attacker-controlled and must never hit a shell.
+// Never through a shell: branch, path and file names from a cloned repo are attacker-controlled.
 function gitArgs(argv, options = {}) {
   try {
     const result = execFileSync('git', argv, {
@@ -455,7 +433,7 @@ function gitArgs(argv, options = {}) {
 
 // Check if in git repo
 function checkGitRepo() {
-  const result = git('rev-parse --show-toplevel', { silent: true });
+  const result = gitArgs(['rev-parse', '--show-toplevel']);
   if (!result.success) {
     outputError('NOT_GIT_REPO', 'Not in a git repository', {
       suggestion: 'Run this command from within a git repository'
@@ -466,7 +444,7 @@ function checkGitRepo() {
 
 // Check git version supports worktree
 function checkGitVersion() {
-  const result = git('worktree list', { silent: true });
+  const result = gitArgs(['worktree', 'list']);
   if (!result.success && result.stderr.includes('not a git command')) {
     outputError('GIT_VERSION_ERROR', 'Git version too old (worktree requires git 2.5+)', {
       suggestion: 'Upgrade git to version 2.5 or newer'
@@ -477,16 +455,16 @@ function checkGitVersion() {
 // Detect base branch
 function detectBaseBranch(cwd) {
   const found = branch => {
-    const local = git(`show-ref --verify --quiet refs/heads/${branch}`, { silent: true, cwd });
+    const local = gitArgs(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { cwd });
     if (local.success) return branch;
-    const remote = git(`show-ref --verify --quiet refs/remotes/origin/${branch}`, { silent: true, cwd });
+    const remote = gitArgs(['show-ref', '--verify', '--quiet', `refs/remotes/origin/${branch}`], { cwd });
     return remote.success ? branch : null;
   };
   for (const branch of ['dev', 'develop']) {
     if (found(branch)) return branch;
   }
   // The remote's default branch is the repo's own choice (e.g. a staging integration branch).
-  const head = git('symbolic-ref -q --short refs/remotes/origin/HEAD', { silent: true, cwd });
+  const head = gitArgs(['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], { cwd });
   const remoteDefault = head.success && head.output.startsWith('origin/') ? head.output.slice('origin/'.length) : null;
   if (remoteDefault && sanitizeBaseBranch(remoteDefault) === remoteDefault) {
     const hasLocal = gitArgs(['show-ref', '--verify', '--quiet', `refs/heads/${remoteDefault}`], { cwd }).success;
@@ -510,7 +488,7 @@ function findTopmostSuperproject(gitRoot) {
 
   // Keep walking up while we find superprojects (with safety limit)
   while (depth < MAX_SUPERPROJECT_DEPTH) {
-    const result = git('rev-parse --show-superproject-working-tree', { silent: true, cwd: current });
+    const result = gitArgs(['rev-parse', '--show-superproject-working-tree'], { cwd: current });
     if (!result.success || !result.output) {
       break; // No more superprojects above
     }
@@ -534,8 +512,8 @@ function resolveMainWorktree(currentToplevel) {
     const abs = path.resolve(process.cwd(), out);
     try { return fs.realpathSync(abs); } catch { return abs; }
   };
-  const gitDir = git('rev-parse --git-dir', { silent: true });
-  const commonDir = git('rev-parse --git-common-dir', { silent: true });
+  const gitDir = gitArgs(['rev-parse', '--git-dir']);
+  const commonDir = gitArgs(['rev-parse', '--git-common-dir']);
   const linked = gitDir.success && commonDir.success &&
     resolveDir(gitDir.output) !== resolveDir(commonDir.output);
   if (!linked) {
@@ -543,7 +521,7 @@ function resolveMainWorktree(currentToplevel) {
   }
 
   // Inside a linked worktree: the main worktree is the first porcelain entry.
-  const list = git('worktree list --porcelain', { silent: true });
+  const list = gitArgs(['worktree', 'list', '--porcelain']);
   if (list.success) {
     const line = list.output.split('\n').find((l) => l.startsWith('worktree '));
     if (line) {
@@ -703,14 +681,14 @@ function ensureGitExcluded(repoCwd, line) {
 
 // Check for uncommitted changes
 function checkDirtyState(cwd = process.cwd()) {
-  const diff = git('diff --quiet', { silent: true, cwd });
-  const diffCached = git('diff --cached --quiet', { silent: true, cwd });
+  const diff = gitArgs(['diff', '--quiet'], { cwd });
+  const diffCached = gitArgs(['diff', '--cached', '--quiet'], { cwd });
   return !diff.success || !diffCached.success;
 }
 
 // Get dirty state details
 function getDirtyStateDetails(cwd = process.cwd()) {
-  const status = git('status --porcelain', { silent: true, cwd });
+  const status = gitArgs(['status', '--porcelain'], { cwd });
   if (!status.success) return null;
   const lines = status.output.split('\n').filter(Boolean);
   const modified = lines.filter(l => l.startsWith(' M') || l.startsWith('M ')).length;
@@ -911,55 +889,119 @@ function miseErr(err) {
   return raw.slice(0, 200);
 }
 
-function miseInstallSuggestions(configs, withTrust) {
-  const dirs = [...new Set(configs.map(rel => {
-    const d = path.dirname(rel);
-    return d === '.' ? '.' : d;
-  }))];
-  const command = withTrust ? 'mise trust && mise install -y' : 'mise install -y';
-  return dirs.map(dir => ({ dir, command }));
+function miseInstallSuggestions(configs) {
+  return [...new Set(configs.map(rel => path.dirname(rel)))].map(dir => ({ dir, command: 'mise install -y' }));
 }
 
-function runMiseSetup(worktreePath) {
+const MISE_EXEC = {
+  encoding: 'utf-8',
+  stdio: ['ignore', 'pipe', 'pipe'],
+  maxBuffer: 10 * 1024 * 1024,
+  timeout: 10 * 60 * 1000
+};
+
+// Submodules and every path mise can load, at any depth: trust on a monorepo root covers the configs below it.
+const MISE_ENTRY_RE = /^160000 |(^|[\t/])(\.?mise[^/]*|\.rtx[^/]*|\.tool-versions)(\/|$)|(^|[\t/])\.config\/?$/i;
+const MISE_CUSTOM_NAMES_RE = /(default|override)_\w*filename/i;
+
+// Read from every parent folder without needing trust, and able to rename the configs that a trusted folder loads.
+const MISE_RC_RE = /miserc/i;
+
+function listIndex(cwd, ...flags) {
+  return execFileSync('git', ['ls-files', '-z', '-s', ...flags], { ...MISE_EXEC, maxBuffer: Infinity, cwd }).split('\0');
+}
+
+// APFS opens a long-s or ligature spelling as the plain name, and HFS+ ignores zero-width characters.
+function plainName(entry) {
+  return entry.normalize('NFKC').replace(/\p{DI}/gu, '');
+}
+
+function splitEntry(entry) {
+  return entry.match(/^(\d{6} \w+ \d\t)?(.*)$/s).slice(1);
+}
+
+function miseFilesMatchSource(sourceRoot, worktreeRoot, pattern) {
+  const sourceIndex = new Set(listIndex(sourceRoot));
+  return listIndex(worktreeRoot, '-o').filter(entry => pattern.test(plainName(entry))).every(entry => {
+    const [indexed, file] = splitEntry(entry);
+    if (indexed && !sourceIndex.has(entry)) return false;
+    if (indexed && entry.startsWith('160000 ')) return true;
+    if (!fs.lstatSync(path.join(worktreeRoot, file)).isFile()) return false;
+    const content = fs.readFileSync(path.join(worktreeRoot, file));
+    return content.equals(fs.readFileSync(path.join(sourceRoot, file))) && !MISE_CUSTOM_NAMES_RE.test(content);
+  });
+}
+
+function sourceTrustsMiseConfig(sourceDir, worktreePath, rel) {
+  if (Object.keys(process.env).some(name => name.startsWith('MISE_') && MISE_CUSTOM_NAMES_RE.test(name))) return false;
+  const root = path.dirname(rel.replace(/(^|\/)(\.config\/mise\.toml|\.?mise\/config\.toml)$/, '$1mise.toml'));
+  try {
+    const sourceRoot = fs.realpathSync(path.join(sourceDir, root));
+    // One "<dir>: trusted" line per config directory, or per file in mise's paranoid mode.
+    const trusted = execFileSync('mise', ['trust', '--show'], { ...MISE_EXEC, cwd: sourceRoot })
+      .split('\n')
+      .filter(line => line.endsWith(': trusted'))
+      .map(line => fs.realpathSync(line.slice(0, -': trusted'.length).replace(/^~(?=\/|$)/, os.homedir())));
+    if (!trusted.includes(sourceRoot) && !trusted.includes(fs.realpathSync(path.join(sourceDir, rel)))) return false;
+    return miseFilesMatchSource(sourceDir, worktreePath, MISE_RC_RE)
+      && miseFilesMatchSource(sourceRoot, path.join(worktreePath, root), MISE_ENTRY_RE);
+  } catch {
+    return false;
+  }
+}
+
+function shellQuote(value) {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+// mise trusts by path, so a record left by a removed worktree would vouch for the next branch created there.
+function dropOldMiseTrust(worktreePath) {
+  try {
+    const dirs = listIndex(worktreePath, '-o').filter(entry => MISE_ENTRY_RE.test(plainName(entry)))
+      .flatMap(entry => splitEntry(entry)[1].split('/').slice(0, entry.startsWith('160000 ') ? undefined : -1).map((_, i, parents) => parents.slice(0, i + 1).join('/')));
+    new Set(['', ...dirs]).forEach(dir => {
+      const target = path.join(worktreePath, dir);
+      if (fs.existsSync(target)) execFileSync('mise', ['trust', '--untrust', target], MISE_EXEC);
+    });
+  } catch { /* no mise, so nothing trusts the path */ }
+}
+
+function runMiseSetup(sourceDir, worktreePath) {
+  dropOldMiseTrust(worktreePath);
   const configs = findMiseConfigs(worktreePath);
   if (configs.length === 0) return { ran: false };
 
+  const trusted = [];
+  let skipped = 'mise config not trusted: the source checkout does not trust it, or this branch changes or symlinks a mise file or submodule';
   try {
     execFileSync('mise', ['--version'], { stdio: 'ignore' });
-  } catch {
-    return {
-      ran: false,
-      configs,
-      skipped: 'mise not on PATH',
-      suggested: miseInstallSuggestions(configs, true)
-    };
-  }
-
-  const miseExec = {
-    encoding: 'utf-8',
-    stdio: ['ignore', 'ignore', 'pipe'],
-    maxBuffer: 10 * 1024 * 1024,
-    timeout: 10 * 60 * 1000
-  };
-  try {
     configs.forEach(rel => {
-      execFileSync('mise', ['trust', '-y', path.join(worktreePath, rel)], miseExec);
+      if (!sourceTrustsMiseConfig(sourceDir, worktreePath, rel)) return;
+      execFileSync('mise', ['trust', '-y', path.join(worktreePath, rel)], MISE_EXEC);
+      trusted.push(rel);
     });
   } catch (err) {
+    skipped = err.code === 'ENOENT' ? 'mise not on PATH' : `mise trust failed: ${miseErr(err)}`;
+  }
+
+  if (trusted.length < configs.length) {
+    const trustCommands = configs.filter(rel => !trusted.includes(rel))
+      .map(rel => `mise trust ${shellQuote(path.join(worktreePath, rel))}`);
     return {
       ran: false,
       configs,
-      skipped: `mise trust failed: ${miseErr(err)}`,
-      suggested: miseInstallSuggestions(configs, true)
+      trusted,
+      skipped: `${skipped}. A person should read the config, then run: ${trustCommands.join(' && ')}`,
+      trustCommands
     };
   }
 
   return {
     ran: true,
     configs,
-    trusted: true,
+    trusted,
     installed: false,
-    suggested: miseInstallSuggestions(configs, false)
+    suggested: miseInstallSuggestions(configs)
   };
 }
 
@@ -1170,18 +1212,18 @@ function removeWorktree(worktree, opts = {}) {
     if (preRemove && preRemove.warning) warnings.push(preRemove.warning);
   }
 
-  const removeResult = git(`worktree remove "${worktreePath}" --force`, { silent: true });
+  const removeResult = gitArgs(['worktree', 'remove', worktreePath, '--force']);
   if (!removeResult.success) {
     return { success: false, worktreePath, branch: branchName, sizeBytes, envBackup, warnings, error: removeResult.stderr || removeResult.error };
   }
 
   let branchDeleted = false;
   if (branchName && branchName !== 'detached' && branchName !== 'bare') {
-    const deleteResult = git(`branch -d "${branchName}"`, { silent: true });
+    const deleteResult = gitArgs(['branch', '-d', branchName]);
     if (deleteResult.success) {
       branchDeleted = true;
     } else if (opts.forceBranchDelete) {
-      branchDeleted = git(`branch -D "${branchName}"`, { silent: true }).success;
+      branchDeleted = gitArgs(['branch', '-D', branchName]).success;
     } else {
       warnings.push(`Branch kept: ${branchName} (${deleteResult.stderr || 'not fully merged'})`);
     }
@@ -1201,22 +1243,22 @@ function findMatchingProjects(projects, query) {
 
 // Check if branch is already checked out
 function isBranchCheckedOut(branchName, cwd) {
-  const result = git('worktree list --porcelain', { silent: true, cwd });
+  const result = gitArgs(['worktree', 'list', '--porcelain'], { cwd });
   if (!result.success) return false;
-  return result.output.includes(`branch refs/heads/${branchName}`);
+  return result.output.split('\n').includes(`branch refs/heads/${branchName}`);
 }
 
 // Check if branch exists
 function branchExists(branchName, cwd) {
-  const local = git(`show-ref --verify --quiet refs/heads/${branchName}`, { silent: true, cwd });
+  const local = gitArgs(['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`], { cwd });
   if (local.success) return 'local';
-  const remote = git(`show-ref --verify --quiet refs/remotes/origin/${branchName}`, { silent: true, cwd });
+  const remote = gitArgs(['show-ref', '--verify', '--quiet', `refs/remotes/origin/${branchName}`], { cwd });
   if (remote.success) return 'remote';
   return false;
 }
 
 function getGitCommonDir(cwd) {
-  const result = git('rev-parse --git-common-dir', { silent: true, cwd });
+  const result = gitArgs(['rev-parse', '--git-common-dir'], { cwd });
   if (!result.success || !result.output) return null;
   return path.resolve(cwd, result.output);
 }
@@ -1225,10 +1267,7 @@ function getMainWorktreePath(gitRoot, cwd) {
   const gitCommonDir = getGitCommonDir(cwd);
   if (!gitCommonDir) return gitRoot;
 
-  const configResult = git(`config --file "${gitCommonDir}/config" --get core.worktree`, {
-    silent: true,
-    cwd
-  });
+  const configResult = gitArgs(['config', '--file', path.join(gitCommonDir, 'config'), '--get', 'core.worktree'], { cwd });
   if (!configResult.success || !configResult.output) return gitRoot;
 
   return path.resolve(gitCommonDir, configResult.output);
@@ -1315,7 +1354,7 @@ function parseWorktreeListPorcelain(output, options = {}) {
 }
 
 function getWorktreeRecords(gitRoot, cwd) {
-  const result = git('worktree list --porcelain', { silent: true, cwd });
+  const result = gitArgs(['worktree', 'list', '--porcelain'], { cwd });
   if (!result.success) {
     outputError('WORKTREE_LIST_ERROR', 'Failed to list worktrees', {
       suggestion: 'Ensure you are in a git repository'
@@ -1333,7 +1372,7 @@ function getAheadBehind(branchName, baseBranch, cwd) {
     return { ahead: 0, behind: 0 };
   }
 
-  const result = git(`rev-list --left-right --count "${branchName}...${baseBranch}"`, { silent: true, cwd });
+  const result = gitArgs(['rev-list', '--left-right', '--count', `${branchName}...${baseBranch}`], { cwd });
   if (!result.success || !result.output) {
     return { ahead: 0, behind: 0 };
   }
@@ -1686,7 +1725,8 @@ function cmdCreate() {
 
   // Validate explicit base branch exists (auto-detected branches are already verified)
   if (explicitBase) {
-    const baseExists = branchExists(explicitBase, workDir);
+    const baseExists = branchExists(explicitBase, workDir) ||
+      gitArgs(['show-ref', '--verify', '--quiet', `refs/remotes/${explicitBase}`], { cwd: workDir }).success;
     if (!baseExists) {
       outputError('BASE_BRANCH_NOT_FOUND', `Base branch "${explicitBase}" does not exist`, {
         suggestion: 'Check branch name or use auto-detection by omitting --base',
@@ -1758,7 +1798,7 @@ function cmdCreate() {
   const portBase = assignPortBase(worktreeName, assignedBases);
   const miseConfigs = findMiseConfigs(gitRoot);
   const plannedMise = miseConfigs.length
-    ? { configs: miseConfigs, command: 'mise trust' }
+    ? { configs: miseConfigs, command: 'mise trust', when: 'the source checkout already trusts the same config' }
     : { ran: false };
 
   // Dry-run mode: show what would be done
@@ -1798,7 +1838,7 @@ function cmdCreate() {
 
   // Fetch remote branch if needed
   if (branchStatus === 'remote') {
-    const fetchResult = git(`fetch origin ${branchName}`, { silent: true, cwd: workDir });
+    const fetchResult = gitArgs(['fetch', 'origin', branchName], { cwd: workDir });
     if (!fetchResult.success) {
       outputError('FETCH_FAILED', `Failed to fetch branch from remote: ${branchName}`, {
         suggestion: 'Check network connection and remote repository access'
@@ -1809,10 +1849,10 @@ function cmdCreate() {
   // Create worktree
   let createResult;
   if (branchStatus) {
-    createResult = git(`worktree add "${worktreePath}" ${branchName}`, { cwd: workDir });
+    createResult = gitArgs(['worktree', 'add', worktreePath, branchName], { cwd: workDir });
   } else {
-    const noTrack = baseBranch.startsWith('origin/') ? ' --no-track' : '';
-    createResult = git(`worktree add${noTrack} -b ${branchName} "${worktreePath}" ${baseBranch}`, { cwd: workDir });
+    const noTrack = branchExists(baseBranch, workDir) === 'local' ? [] : ['--no-track'];
+    createResult = gitArgs(['worktree', 'add', ...noTrack, '-b', branchName, worktreePath, baseBranch], { cwd: workDir });
   }
 
   if (!createResult.success) {
@@ -1824,14 +1864,12 @@ function cmdCreate() {
 
   // Verify the checkout actually landed on the requested branch - guards
   // against silent attach-to-base incidents. Auto-rescue via git switch.
-  const actualBranchRes = git('rev-parse --abbrev-ref HEAD', { silent: true, cwd: worktreePath });
+  const actualBranchRes = gitArgs(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: worktreePath });
   const actualBranch = actualBranchRes.success ? actualBranchRes.output : null;
   if (actualBranch && actualBranch !== branchName) {
-    const switchCmd = branchExists(branchName, worktreePath) === 'local'
-      ? `switch "${branchName}"`
-      : `switch -c "${branchName}"`;
-    git(switchCmd, { silent: true, cwd: worktreePath });
-    const verify = git('rev-parse --abbrev-ref HEAD', { silent: true, cwd: worktreePath });
+    const createFlag = branchExists(branchName, worktreePath) === 'local' ? [] : ['-c'];
+    gitArgs(['switch', ...createFlag, branchName], { cwd: worktreePath });
+    const verify = gitArgs(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: worktreePath });
     if (!verify.success || verify.output !== branchName) {
       outputError('BRANCH_MISMATCH', `Worktree checked out "${actualBranch}" instead of "${branchName}"`, {
         suggestion: `cd ${worktreePath} && git switch -c ${branchName}`,
@@ -1843,10 +1881,10 @@ function cmdCreate() {
 
   // Warn when branching from a base that is behind its already-fetched remote
   if (!branchStatus && !baseBranch.includes('/')) {
-    const localBase = git(`show-ref --verify --quiet refs/heads/${baseBranch}`, { silent: true, cwd: workDir });
-    const remoteBase = git(`show-ref --verify --quiet refs/remotes/origin/${baseBranch}`, { silent: true, cwd: workDir });
+    const localBase = gitArgs(['show-ref', '--verify', '--quiet', `refs/heads/${baseBranch}`], { cwd: workDir });
+    const remoteBase = gitArgs(['show-ref', '--verify', '--quiet', `refs/remotes/origin/${baseBranch}`], { cwd: workDir });
     if (localBase.success && remoteBase.success) {
-      const behindRes = git(`rev-list --count ${baseBranch}..origin/${baseBranch}`, { silent: true, cwd: workDir });
+      const behindRes = gitArgs(['rev-list', '--count', `${baseBranch}..origin/${baseBranch}`], { cwd: workDir });
       const behind = Number.parseInt(behindRes.output, 10);
       if (behindRes.success && Number.isFinite(behind) && behind > 0) {
         warnings.push(`Base "${baseBranch}" is ${behind} commit(s) behind origin/${baseBranch} - stale base. Fetch first, or recreate with --base origin/${baseBranch}.`);
@@ -1910,10 +1948,7 @@ function cmdCreate() {
   if (envExclude.warning) warnings.push(envExclude.warning);
 
   if (checkoutSubmodules) {
-    const submoduleResult = git('submodule update --init --checkout --recursive', {
-      silent: true,
-      cwd: worktreePath
-    });
+    const submoduleResult = gitArgs(['submodule', 'update', '--init', '--checkout', '--recursive'], { cwd: worktreePath });
     if (!submoduleResult.success) {
       outputError('SUBMODULE_CHECKOUT_FAILED', 'Worktree created but submodule checkout failed', {
         suggestion: submoduleResult.stderr || submoduleResult.error || 'Inspect the new worktree and run git submodule update manually',
@@ -1922,7 +1957,7 @@ function cmdCreate() {
     }
   }
 
-  const mise = runMiseSetup(worktreePath);
+  const mise = runMiseSetup(sourceDir, worktreePath);
   if (mise.skipped) warnings.push(mise.skipped);
   const containerTooling = runsToolsInContainers(worktreePath);
   const suggestedInstalls = containerTooling ? [] : detectInstallCommands(worktreePath);
@@ -2048,13 +2083,24 @@ function resolvePostCreateHook(value, worktreePath, repoRoot) {
   return { command: value, display: value, explicit: true };
 }
 
-function runPostCreateHook(hook, worktreePath, worktreeEnv = {}) {
+// Like execvp, hand an executable without a shebang to sh.
+function runHookFile(file, options) {
   try {
-    const result = execSync(hook.command ? hook.command : `"${hook.path}"`, {
-      cwd: worktreePath,
-      stdio: jsonOutput ? 'pipe' : 'inherit',
-      env: { ...process.env, ...worktreeEnv, WORKTREE_PATH: worktreePath },
-    });
+    return execFileSync(file, options);
+  } catch (err) {
+    if (err.code !== 'ENOEXEC') throw err;
+    return execFileSync('/bin/sh', [file], options);
+  }
+}
+
+function runPostCreateHook(hook, worktreePath, worktreeEnv = {}) {
+  const options = {
+    cwd: worktreePath,
+    stdio: jsonOutput ? 'pipe' : 'inherit',
+    env: { ...process.env, ...worktreeEnv, WORKTREE_PATH: worktreePath },
+  };
+  try {
+    const result = hook.command ? execSync(hook.command, options) : runHookFile(hook.path, options);
     return { success: true, output: result ? result.toString().trim() : '', display: hook.display };
   } catch (err) {
     return {
@@ -2080,7 +2126,7 @@ function runPreRemoveHook(worktreePath) {
 
   const vars = parseEnvWorktree(worktreePath) || {};
   try {
-    execSync(`"${hookPath}"`, {
+    runHookFile(hookPath, {
       cwd: worktreePath,
       stdio: jsonOutput ? 'pipe' : 'inherit',
       env: { ...process.env, ...vars, WORKTREE_PATH: worktreePath },
@@ -2225,7 +2271,7 @@ function cmdClean() {
   const totalBytes = candidates.reduce((sum, c) => sum + (c.sizeBytes || 0), 0);
   // Stale admin metadata from worktrees whose dir was deleted manually -
   // clean subsumes the old `prune` command by handling these too.
-  const stalePrune = (git('worktree prune --dry-run --verbose', { silent: true }).output || '')
+  const stalePrune = (gitArgs(['worktree', 'prune', '--dry-run', '--verbose']).output || '')
     .split('\n').filter(Boolean);
 
   if (!willExecute) {
@@ -2266,7 +2312,7 @@ function cmdClean() {
     const res = removeWorktree(c.worktree, { noPreRemoveHook, forceBranchDelete: true });
     if (res.success) removed.push(res); else failed.push(res);
   });
-  git('worktree prune', { silent: true });
+  gitArgs(['worktree', 'prune']);
 
   const reclaimedBytes = removed.reduce((sum, r) => sum + (r.sizeBytes || 0), 0);
   if (jsonOutput) {
@@ -2332,7 +2378,7 @@ function cmdRepair() {
 
   // Always repair admin links first (safe, idempotent) - fixes gitdir pointers
   // left dangling by manual moves so subsequent `git worktree move` succeeds.
-  git('worktree repair', { silent: true });
+  gitArgs(['worktree', 'repair']);
 
   const moved = [];
   const failed = [];
@@ -2349,8 +2395,8 @@ function cmdRepair() {
     if (res.success) moved.push({ from: p.path, to: p.canonical });
     else failed.push({ path: p.path, error: res.stderr || res.error });
   }
-  git('worktree repair', { silent: true });
-  git('worktree prune', { silent: true });
+  gitArgs(['worktree', 'repair']);
+  gitArgs(['worktree', 'prune']);
 
   if (jsonOutput) {
     console.log(JSON.stringify({

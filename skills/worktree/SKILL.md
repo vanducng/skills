@@ -1,6 +1,6 @@
 ---
 name: worktree
-description: "Create, inspect, and clean isolated git worktrees for parallel feature development. Standardizes worktrees under a top-level .worktrees/ dir, copies env templates but never a secret file (it prints the run-time secrets line instead), assigns each worktree a deterministic port block, trusts mise configs in the new worktree when present, and runs lifecycle hooks for DB seed/teardown. Use for feature isolation, parallel-agent workflows, worktree health audits, stale cleanup, port conflicts, and monorepo or submodule setups. Hands Laravel Herd projects to herd-worktree for site/env/database setup. Runtime-agnostic: works in Claude Code, Codex CLI, and plain shell."
+description: "Create, inspect, and clean isolated git worktrees for parallel feature development. Standardizes worktrees under a top-level .worktrees/ dir, copies env templates but never a secret file (it prints the run-time secrets line instead), assigns each worktree a deterministic port block, trusts a mise config in the new worktree only when the source checkout already trusts the same one, and runs lifecycle hooks for DB seed/teardown. Use for feature isolation, parallel-agent workflows, worktree health audits, stale cleanup, port conflicts, and monorepo or submodule setups. Hands Laravel Herd projects to herd-worktree for site/env/database setup. Runtime-agnostic: works in Claude Code, Codex CLI, and plain shell."
 license: MIT
 argument-hint: "[feature-description] | [project] [feature] | status | list | ports | clean | repair | remove <name>"
 metadata:
@@ -135,7 +135,7 @@ After every successful non-dry-run create that returns `worktreePath`, if `REX_S
 3. Copies `.worktreeinclude` entries (see below).
 4. Assigns a deterministic 10-port block and writes `.env.worktree`.
 5. Verifies the checkout landed on the requested branch (auto-rescues via `git switch` if git silently attached elsewhere) and warns when the base branch is behind its fetched remote.
-6. If a mise config is present (`mise.toml`, `.mise.toml`, `.config/mise.toml`, `mise/config.toml`, `.mise/config.toml`) at the worktree root or one directory down, runs `mise trust` on each new path (mise trusts by path, so a new worktree is untrusted until this). `mise install -y` is returned in `suggestedInstalls` so it runs in the background like other package managers. Missing `mise` binary → `mise trust && mise install -y` in `suggestedInstalls`.
+6. If a mise config is present (`mise.toml`, `.mise.toml`, `.config/mise.toml`, `mise/config.toml`, `.mise/config.toml`) at the worktree root or one directory down, carries the source checkout's trust over (mise trusts by path, so a new worktree starts untrusted). It runs `mise trust` on the new path only when `mise trust --show` reports the source config as trusted and every mise path and submodule in that directory, at any depth, is the same in the source; a symlink or a custom config file name is never trusted. Scripts and files that a trusted config calls (`_.source`, `_.file`, hooks) are not compared, so a branch can change what they do. When every config is trusted, `mise.ran` is `true` and `mise install -y` is returned in `suggestedInstalls` so it runs in the background like other package managers. Otherwise (never trusted, different on this branch, no `mise` binary) `mise.ran` is `false`, `mise.trusted` lists the configs that were trusted, and the exact `mise trust '<path>'` commands for the rest are printed in `warnings` and `mise.trustCommands`.
 7. Detects lockfiles and returns `suggestedInstalls`. When a root compose file bind-mounts the repo (`- .:/app`), the repo runs its tools in containers, so host lockfile installs are left out (`containerTooling: true`); use the repo's own setup instead.
 
 **Flags:**
@@ -143,7 +143,7 @@ After every successful non-dry-run create that returns `worktreePath`, if `REX_S
 | Flag | Purpose |
 |---|---|
 | `--prefix <type>` | Branch type: `feat\|fix\|refactor\|docs\|test\|chore\|perf` |
-| `--base <branch>` | Override auto-detected base (default: `dev → develop → origin/HEAD → main → master`; `origin/HEAD` is the remote's default branch, set it with `git remote set-head origin --auto`) |
+| `--base <branch>` | Override auto-detected base; a local branch or a fetched remote one such as `origin/main` (default: `dev → develop → origin/HEAD → main → master`; `origin/HEAD` is the remote's default branch, set it with `git remote set-head origin --auto`) |
 | `--no-prefix` | Preserve original case + slashes (Jira keys, `user/type/feature`); attaches if branch exists |
 | `--skip-repo-task` | Create a plain worktree even though the repo declares its own worktree task |
 | `--no-copy-env` | Skip copying the `.env*.example` templates |
@@ -162,7 +162,7 @@ Exit codes and the remaining env overrides are printed by `worktree.cjs --help`;
 
 ### Step 6 - Install deps
 
-Mise configs are already trusted when create reports `mise.ran: true`; the tool install still arrives via `suggestedInstalls` (`mise install -y`). Run the `suggestedInstalls` from the create output in the new worktree (background bash, don't block):
+Mise configs are already trusted when create reports `mise.ran: true`; the tool install still arrives via `suggestedInstalls` (`mise install -y`). When it reports `mise.trustCommands`, show them to the user and do not run them: a trusted config can run code, so a person reads it first. Run `mise install -y` only after they have. Run the `suggestedInstalls` from the create output in the new worktree (background bash, don't block):
 
 ```json
 "suggestedInstalls": [
