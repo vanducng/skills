@@ -6,20 +6,20 @@ Use it when one attempt could lock in the wrong shape: a new page, an API, a dat
 
 ## Set a rig up
 
-Run this from the operator session or the rig's human seat, in the task dir. The rig must be a team rig: a lead, a build seat and a review seat.
+Run this from the operator session or the rig's human seat, in the task dir. The rig must be a running team rig: a lead, a build seat and a review seat.
 
 ```bash
 A="$HOME/skills/skills/openrig-workspace/scripts/rig-arena.cjs"
-node "$A" plan rig.yaml                 # what it would add; writes nothing
-node "$A" apply rig.yaml                # adds the seats and edges, live and in rig.yaml
+node "$A" plan rig.yaml                 # what is missing; writes nothing
+node "$A" apply rig.yaml                # starts the seats, wires the edges, records both in rig.yaml
 "$PROJECTS_ROOT/bin/fleet" rig-lint rig.yaml
 node "$A" section rig.yaml              # the Arena section for the task AGENTS.md
 ```
 
-1. **Plan.** By default the rig ends with three writers and one judge. `--writers <n>` sets the number of writers (2 to 6). `--model <id>` gives the first added writer another model, so the candidates differ by more than chance. `--no-judge` adds writers only. A rig that already has two review seats gets no new judge.
-2. **Apply.** Each new seat is a copy of the rig's first build or review seat: same runtime, role, model and edges, so it works for a native rig and a Pi rig alike. The script checks the memory budget itself (`fleet launch-check` does not count `rig add`), writes `rig.yaml`, validates it, then starts the seats. A seat the rig refuses is taken out of `rig.yaml` again and the run exits 1. A second run adds nothing.
-3. **Lint.** A judge cloned from the reviewer keeps the reviewer's model family, so a rig whose reviewer is outside the builders' family stays clean. Where the reviewer holds a family waiver in `rig.lint.yaml`, the judge needs its own entry, in the operator's words. A writer given `--model` must not land in the review seats' family without one.
-4. **Brief.** Paste the output of `section` into the task `AGENTS.md`, above any OpenRig managed block, and add the new seats to its seat table. Running seats do not read the file again: name the section in every arena item.
+1. **Plan.** By default the rig ends with three writers and one judge. `--writers <n>` sets the number of writers (2 to 6). `--model <id>` puts one new writer on another model, so the candidates differ by more than chance; when a writer already runs that model it is not used again. `--rig <name>` names the running rig when the spec's `name:` is not its name. `--no-judge` adds writers only. A rig that already has two review seats gets no new judge.
+2. **Apply.** Each new seat is a copy of the rig's first build or review seat: same runtime, role, model and edges, so it works for a native rig and a Pi rig alike. A writer or reviewer the rig already has, in the first one's pod, also gets any edge of the first one it lacks; one in another pod is named and left alone. The script validates the new spec on a copy, checks the memory budget itself (`rig-launch` does not count `rig add`), then starts each seat and wires each edge, and writes one into `rig.yaml` only once the rig has it. A refusal exits 1 with `rig.yaml` still true to the rig; run `apply` again and it adds only what is missing. A seat that already runs but is missing from `rig.yaml` is written in when its runtime and model are the clone's. One that differs or is stopped is refused: write it into `rig.yaml` or remove it by hand first. A spec it cannot read safely (an inline edge list, a pod that does not start with `- id:`) is refused before anything changes.
+3. **Lint.** After `--no-judge` the rig has no judge: its one reviewer keeps the verdict only, the lead scores alone, and the rest of this step about a judge does not apply. Otherwise the judge is the rig's last review seat: the new clone, or the second reviewer the rig already had. A judge cloned from the reviewer keeps the reviewer's model family, so a rig whose reviewer is outside the builders' family stays clean. Where the reviewer holds a family waiver in `rig.lint.yaml`, the judge needs its own entry, in the operator's words. A writer given `--model` must not land in the review seats' family without one.
+4. **Brief.** Paste the output of `section` into the task `AGENTS.md`, above any OpenRig managed block, and add the new seats to its seat table. Running seats do not read the file again: name the section in every arena item. The judge scores each arena in a new conversation, so nothing from an earlier arena or from a candidate's build colours the score.
 5. **Tell the lead.** One queue row signed `captain@global` to the lead seat, saying which slices run as arenas, how many candidates by default, until when, and what stays unchanged (who merges, that candidates never push, the hotspot rule). Record the operator's ask in the mission `PROGRESS.md`.
 6. **Check.** `rig ps --nodes --rig <rig>` shows every seat `run`; on a Pi rig also `fleet/bin/pi-rig-check <rig>`.
 
@@ -48,4 +48,8 @@ When the reason is an allowance that resets at a known time, say the time in the
 
 ## Undo
 
-Stop routing arenas, let the ones in flight finish, then for each added seat with no open queue row: `rig remove <rig id> <pod.member>`, delete its member block and its edge rows from `rig.yaml`, and delete the Arena section from the task `AGENTS.md`.
+Stop routing arenas and let the ones in flight finish. Then:
+
+1. For each added seat with no open queue row: `rig remove <rig id> <pod.member>` (`--fallback <seat>` moves its open rows first), then delete its member block and every edge row that names it from `rig.yaml`.
+2. `apply` may also have given a seat the rig already had an edge of the first writer or reviewer. Its output listed each one under `edges added`, and they stay after step 1. Keep one that seat should have had anyway. To take one out: `rig edge add <rig> <from> <to> --kind <kind> --plan --json` prints its id without writing, `rig edge remove <rig> <edge id>` removes it, then delete its row from `rig.yaml`.
+3. Delete the Arena section from the task `AGENTS.md` and the seats from its seat table.
