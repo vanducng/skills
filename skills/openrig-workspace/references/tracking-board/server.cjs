@@ -207,7 +207,8 @@ function staticFile(req, res, url, p) {
   const zip = /^(text\/|application\/(json|javascript)|image\/svg)/.test(type) && /\bgzip\b/.test(req.headers["accept-encoding"] || "");
   res.writeHead(200, zip ? { ...headers, "Content-Encoding": "gzip" } : headers);
   if (req.method === "HEAD") return res.end();
-  (zip ? fs.createReadStream(file).pipe(zlib.createGzip()) : fs.createReadStream(file)).pipe(res);
+  const body = fs.createReadStream(file).on("error", () => res.destroy());
+  (zip ? body.pipe(zlib.createGzip()) : body).pipe(res);
 }
 
 http.createServer((req, res) => {

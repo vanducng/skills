@@ -1836,3 +1836,13 @@ test("server: a path that cannot be parsed answers 400 and the server stays up",
     assert.equal((await fetch(`${s.base}/board.json`)).status, 200);
   } finally { s.stop(); }
 });
+
+test("server: an unreadable file does not stop the server", async () => {
+  const s = await server();
+  try {
+    const locked = path.join(s.root, "demo/audit/sample/locked.txt");
+    fs.writeFileSync(locked, "x"); fs.chmodSync(locked, 0);
+    await fetch(`${s.base}/locked.txt`).then(r => r.text()).catch(() => {});
+    assert.equal((await fetch(`${s.base}/board.json`)).status, 200);
+  } finally { s.stop(); }
+});
