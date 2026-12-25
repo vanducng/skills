@@ -1,10 +1,10 @@
 ---
 name: openrig-workspace
-description: Work inside the org/project/task projects workspace (`$PROJECTS_ROOT`) across harnesses and fleet hosts. Use whenever the cwd is under it or a task touches a project, mission, slice, task dir, worktree, rig or seat there, such as rig kind (`--kind feature --profile low|medium|high`, `--kind bugfix|sop|content`), slice and worktree names, starting or finishing a task, restarting or moving a rig, seat effort and quota, captain-signed messages, a classifier refusal read as a ban, Rex upgrades, recovering a host whose rigs died, and workspace sync across macOS and Linux ('sync fleet', 'fleet sync'). Also owns resources.yaml and contacts.yaml ('update resources.yaml', 'collect resources for <project>', 'add this channel/thread/person', 'refresh contacts', 'who do we talk to about <topic>') and tracking boards ('track this on a board'). Defers OpenRig itself to `rig context get openrig-skills`, worktrees to the repo's command or vd:worktree, artifacts to vd:workbench, panes to Rex's rex skill.
+description: Work inside the org/project/task projects workspace (`$PROJECTS_ROOT`) across harnesses and hosts. Use whenever the cwd is under it or a task touches a project, mission, slice, task dir, worktree, rig or seat there, such as rig kind (`--kind feature|bugfix|sop|content`, `--profile low|medium|high`), slice and worktree names, starting or finishing a task, restarting or moving a rig, seat effort and quota, arena mode ('run as an arena', 'token max'), captain-signed messages, a classifier refusal read as a ban, Rex upgrades, recovering a host whose rigs died, and workspace sync across hosts ('sync fleet', 'fleet sync'). Also owns resources.yaml and contacts.yaml ('update resources.yaml', 'collect resources for <project>', 'add this channel/thread/person', 'refresh contacts', 'who do we talk to about <topic>') and tracking boards ('track this on a board'). Defers OpenRig itself to `rig context get openrig-skills`, worktrees to the repo's command or vd:worktree, artifacts to vd:workbench, panes to the rex skill.
 license: MIT
 metadata:
   author: vanducng
-  version: "0.30.1"
+  version: "0.31.0"
 ---
 
 # OpenRig workspace
@@ -127,7 +127,7 @@ A hand run with no OpenRig seats still uses the same kind. Low, bugfix, and sop 
 
 - **Slice** is the unit of work: one outcome, one SPEC, one file territory, one owner seat from dispatch to cleanup. A seat is a role, not a unit. Keeping a slice on one seat reuses the context that built it; a relaunched seat re-reads the slice SPEC and PROGRESS.
 - **Worktree** belongs to the slice, not to a seat or a PR: one per repo the slice touches, created at dispatch, removed by the cleanup gate. One writer at a time; hand it over with the queue line `worktree_path=<real path>`.
-- **PR** is a shipping step of the slice. One by default, carrying code, tests and docs. A follow-up (a finding after merge, a staging defect) is a new branch from the updated base in the same worktree, with the same slice tag. A slice's PRs run one after another; work that needs two writers at once is two slices. Never merge one feature branch into another.
+- **PR** is a shipping step of the slice. One by default, carrying code, tests and docs. A follow-up (a finding after merge, a staging defect) is a new branch from the updated base in the same worktree, with the same slice tag. A slice's PRs run one after another; work that needs two writers at once is two slices, except an arena (below). Never merge one feature branch into another.
 - Work that ships several PRs, each with its own outcome (a stream of items, a fix list), is one slice per PR, each with its own proof contract: rig proof reads one contract per slice SPEC. A follow-up above stays in its slice.
 - A slice that spans repos gets one worktree and PR per repo, merged in the order its SPEC names. Past about 800 changed lines in one PR, split the slice.
 - Every PR belongs to a slice. A defect found during a slice is fixed in it; one with no slice gets its own small slice, so tags stay true.
@@ -136,6 +136,18 @@ A hand run with no OpenRig seats still uses the same kind. Low, bugfix, and sop 
 - A switch that differs by environment (a test window, a flag) belongs in per-environment config, not in a PR per flip.
 - The slice SPEC names the smallest local setup that proves the change (for example `Local stack: tests only`, `data`, `backend` or `ui`, as the repo's docs define them). Run a stack only while proving something, then stop it.
 - Cleanup is part of done: after the merge and the post-merge verification, remove the worktree with the repo's remove command (it must stop the worktree's containers and drop only that worktree's databases, buckets and keys), delete its task-dir link (if any) and the branch, and record one `cleaned` line in the slice PROGRESS.
+
+## Arena: several writers on one slice
+
+For a slice where one attempt could lock in the wrong shape, or when an allowance would go unused before it resets, a team rig can build the slice with several writers at once: a judge scores the candidates, the lead picks a base, its writer grafts in the best of the others, and one branch ships. Candidates use `<repo>-<slice-id>-c<n>` worktrees and never push.
+
+```bash
+A="$HOME/skills/skills/openrig-workspace/scripts/rig-arena.cjs"
+node "$A" plan rig.yaml && node "$A" apply rig.yaml   # writers and a judge, cloned from the rig's own seats
+node "$A" section rig.yaml                            # the Arena section for the task AGENTS.md
+```
+
+Do not add the seats or write the section by hand. The full procedure (lint, the lead's row, a token window, undo) is in [references/arena.md](references/arena.md).
 
 ## Start a task
 
@@ -201,6 +213,7 @@ OpenRig's own procedures come from the installed CLI, so they always match the r
 | A seat misbehaves, a relaunch or resume looks wrong, permissions, `rig send` identity | [references/openrig-ops.md](references/openrig-ops.md), Gotchas |
 | Restarting a team rig, moving a task dir or project to another cwd or host | [references/openrig-ops.md](references/openrig-ops.md), Restart or move a team rig |
 | Changing a seat's effort or model, quota running hot | [references/openrig-ops.md](references/openrig-ops.md), Tune seat effort |
+| Running a slice with several writers, or using an allowance before it resets | [references/arena.md](references/arena.md) |
 | Upgrading or restarting the Rex server on a host with rigs | [references/rex-upgrade.md](references/rex-upgrade.md) |
 | A host's rigs, daemon or Rex died together (memory kill, reboot), or `rig` says the daemon is not running | [references/host-recovery.md](references/host-recovery.md) |
 | Where an org's decisions and escalations go (its org seat), reaching it across hosts, desk state, retiring the old conductor rig | [references/org-seats.md](references/org-seats.md) |
