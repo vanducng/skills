@@ -184,8 +184,7 @@ function events(req, res, dir) {
   req.on("close", () => { clearInterval(beat); clients.get(dir).delete(res); });
 }
 
-function staticFile(req, res, url) {
-  const p = decodeURIComponent(url.pathname);
+function staticFile(req, res, url, p) {
   if (url.searchParams.get("k") === token) {
     // Set the cookie, then drop the token from the address bar and history.
     res.writeHead(302, { "Set-Cookie": `board_k=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, Location: p.endsWith("/") ? "./" : path.basename(p) });
@@ -212,9 +211,10 @@ function staticFile(req, res, url) {
 }
 
 http.createServer((req, res) => {
-  const url = new URL(req.url, "http://board.local");
-  const m = decodeURIComponent(url.pathname).match(boardRoute);
-  if (!m) return req.method === "GET" || req.method === "HEAD" ? staticFile(req, res, url) : end(res, 405, "Method not allowed");
+  let url, pathname;
+  try { url = new URL(req.url, "http://board.local"); pathname = decodeURIComponent(url.pathname); } catch { return end(res, 400, "Bad request"); }
+  const m = pathname.match(boardRoute);
+  if (!m) return req.method === "GET" || req.method === "HEAD" ? staticFile(req, res, url, pathname) : end(res, 405, "Method not allowed");
   const dir = path.join(root, m[1], m[2], m[3]);
   if (!fs.existsSync(path.join(dir, "board.json"))) return end(res, 404, "No such board");
   if (m[4] === "events" && req.method === "GET") return events(req, res, dir);

@@ -1827,3 +1827,12 @@ test("server: pages go out gzipped to a browser that accepts it, and an unchange
     assert.equal(plain.headers["content-encoding"], undefined, "no gzip without Accept-Encoding");
   } finally { s.stop(); }
 });
+
+test("server: a path that cannot be parsed answers 400 and the server stays up", async () => {
+  const s = await server();
+  try {
+    const origin = new URL(s.base).origin;
+    for (const p of ["/%ff", "/demo/audit/sample/%ff", "//"]) assert.equal((await fetch(origin + p)).status, 400, p);
+    assert.equal((await fetch(`${s.base}/board.json`)).status, 200);
+  } finally { s.stop(); }
+});
