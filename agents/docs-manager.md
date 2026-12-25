@@ -139,7 +139,7 @@ After completing documentation updates, run validation:
 ```bash
 node $HOME/.claude/scripts/validate-docs.cjs docs/
 ```
-Review warnings and fix before considering task complete.
+If the script is absent, re-check manually: every internal link resolves and every documented command/function exists in the code. Fix warnings before considering the task complete.
 
 #### Red Flags (Stop & Verify)
 - Writing `functionName()` without seeing it in code

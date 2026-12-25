@@ -19,7 +19,7 @@ PR titles are **past tense (v-ed)** - describe what the PR did. Commit messages 
 
 ```bash
 # Basic
-gh pr create --base main --head feature-branch \
+gh -R <owner>/<repo> pr create --draft --base main --head feature-branch \
   --title "feat(auth): added OAuth" \
   --body "Summary"
 
@@ -28,7 +28,7 @@ gh pr create --base main --head feature-branch \
 #   /bin/bash: bad substitution: no closing ')'
 # --body-file - reads the heredoc on stdin (no temp file). A pre-written
 # file works the same: gh pr create --body-file "$BODY"
-gh pr create --base main \
+gh -R <owner>/<repo> pr create --draft --base main \
   --title "feat(auth): added OAuth" \
   --body-file - <<'EOF'
 Why: Replace home-rolled session middleware with OAuth2. Closes #42.
@@ -41,13 +41,13 @@ Risks: Breaking - sessions invalidated on deploy.
 EOF
 
 # Draft
-gh pr create --draft --title "WIP: new feature"
+gh -R <owner>/<repo> pr create --draft --title "WIP: new feature"
 
 # Reviewers + labels
-gh pr create --reviewer user1,user2 --label "needs-review,priority:high"
+gh -R <owner>/<repo> pr create --draft --reviewer user1,user2 --label "needs-review,priority:high"
 
 # Auto-fill (uses commit messages - imperative!)
-gh pr create --fill
+gh -R <owner>/<repo> pr create --draft --fill
 # After --fill, re-edit the title to past tense (v-ed) so it matches our convention:
 gh pr edit --title "feat(auth): added OAuth"
 ```
@@ -343,8 +343,8 @@ gh run list --json conclusion,name --jq '.[] | select(.conclusion=="failure")'
 ## Common one-liners
 
 ```bash
-# Create PR then *queue* merge (GitHub waits for required checks)
-gh pr create --fill && gh pr merge --auto --squash
+# On an explicit merge ask: create the PR, mark it ready, then *queue* merge (GitHub waits for required checks)
+url=$(gh -R <owner>/<repo> pr create --draft --fill) && gh pr ready "$url" && gh pr merge "$url" --auto --squash
 
 # Wait for this PR's checks, then merge immediately (pending = retry)
 scripts/wait-for-checks.sh && gh pr merge --squash

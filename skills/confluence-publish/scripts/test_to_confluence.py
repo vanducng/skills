@@ -11,10 +11,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 EVALS = HERE.parent / "evals"
 sys.path.insert(0, str(HERE))
+import publish  # noqa: E402
 from to_confluence import convert, lint  # noqa: E402
 
 NEW_ID = "c3e1f9a7-6b2d-4e8f-a1c4-5d7b9e0f2a02"
@@ -200,6 +202,13 @@ class Checks(unittest.TestCase):
         self.assertEqual(check("04-rename-only", {"rename.sh": sh}), 0)
         resend = sh.replace(" -y", " --body-file body.html --format html --ack-body-formats -y")
         self.assertEqual(check("04-rename-only", {"rename.sh": resend}), 1)
+
+
+class SnapshotToken(unittest.TestCase):
+    def test_the_token_comes_from_the_draft(self):
+        with mock.patch.object(publish, "twg_json", return_value={"data": {"snapshotToken": "snap-1"}}) as twg:
+            self.assertEqual(publish.snapshot_token("42"), "snap-1")
+        twg.assert_called_once_with(["confluence", "content", "get", "--id", "42", "--draft"])
 
 
 TRAP = """import socket, os

@@ -55,7 +55,7 @@ Analyze content and optimize for conversion based on user-reported issues.
 
 ## CRO Plan Creation Workflow
 
-Use when creating a structured CRO optimization plan (e.g., via `vd:plan --hard` with CRO-specific requirements).
+Use when creating a structured CRO optimization plan (e.g., via `vd:plan --deep` with CRO-specific requirements).
 
 ### Steps
 

@@ -92,7 +92,7 @@ Sketch the dependency graph in your reply (text or mermaid) before writing files
 
 ## Phase 4 - Write plan files
 
-**Feature-first repos - claim a feature first.** If the hook context shows `Feature: none` (paths resolve under `_global/scratch/`), run `workbench new <slug>` (kebab summary of the task) before writing, then use the paths it prints - the plan lands in `features/<slug>/plans/` instead of the shared scratch bin. Idempotent: skip when a feature is already active (a `feat/*` branch, an active plan, or a prior `workbench new`).
+**Feature-first repos - open a record first.** If the hook context shows `Feature: none` (paths resolve under `_global/scratch/`), run `node <workbench>/scripts/records.cjs init --id <slug>` (kebab summary of the task) before writing. `<workbench>` is the `vd:workbench` skill's directory; in a rig run `resolve` instead, `init` refuses there. It prints the record folder: use its `reports/plans/` as the `Plans:` path below, because the injected one stays on scratch, and hand `vd:cook` the full plan path. Idempotent; skip when a feature is already active (a `feat/*` branch or an active plan).
 
 Write to the injected `Plans:` path, using the date/slug pattern injected by session hooks (`## Naming` block).
 

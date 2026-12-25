@@ -62,8 +62,8 @@ Repository deployment policy and an explicitly named source/target branch take p
 7c. **Changed-behaviour sweep before push.** For each name, flag, default, message or behaviour the diff renames, removes or changes, search the whole repo, not only the diff (`rg -n -F -- '<old term>'`, so a term that starts with `-` is not read as a flag), including code comments, docstrings, `README`s, `docs/` and skill text. Update every line that still describes the old behaviour in the same commit, or say why it stays (a changelog entry, a migration note). A hit left as it was is a finding, as in Rule 7.
 8. **`--auto` has a safety floor.** Even in auto mode, **abort** on: critical review issues, **unresolved PR review comments**, secret-scan hits, test failures, merge conflicts, push rejections, ambiguous mode (no branch-name match). **Still prompt (do not silent-post)** for tracker writes that need `vd:jira` (or equivalent) show-before-execute (Step 12b ticket mirror) - if declined, skip the ticket post and continue the ship. Auto suppresses *judgement-call* prompts (issue creation, version bump level, no-test-runner, journal/docs skip) **and recoverable preflight conditions** (on-target-branch → auto-create feature branch per Rule 1). Auto NEVER suppresses safety violations or direct-push-to-target.
 9. **Ticket branch/title invariant.** Use the repository's ticket naming convention
-   and title `KEY-123: <past-tense description>`. In a workspace task with a
-   milestone and slice, title `type(scope): [KEY|M<n>|S<n>] <description>`
+   and title `KEY-123: <past-tense description>`. For a workspace slice, the title is
+   the one `vd:openrig-workspace`'s `slice-names.cjs` prints, with no bracket tag
    (see `../git/references/pr-template.md` → *Title*). With no repository convention,
    start new branches with the ticket key. Preserve an existing branch explicitly
    named by the user or already backing a PR; do not rename or delete it merely
@@ -103,7 +103,7 @@ Repository deployment policy and an explicitly named source/target branch take p
      A path-filtered `skipping` is fine; a `fail` is not, required or not. (This exact
      trap merged a PR whose whole test matrix was red.)
    - **A red check must be *addressed*, not just reported.** On any `fail`, open the failing
-     job's log (`gh run view --log-failed` / the job URL), diagnose the root cause, fix it
+     job's log (`gh run view <run-id> --log-failed` / the job URL), diagnose the root cause, fix it
      (kick back to `vd:cook`/`vd:fix` if non-trivial), commit + push, and let Step 15 re-watch
      the new run. Never leave a ship "done" with red CI. The only non-fix exits are an explicit
      user *"Merge anyway"* or a deliberate `--skip-tests`/documented flake - both stated out loud.
@@ -156,7 +156,7 @@ Repository deployment policy and an explicitly named source/target branch take p
 12b. Before/after → for user-visible UI: embed before/after in PR (+ ticket comment when linked); skip for non-visual / `--skip-screenshots` - see `references/before-after.md`; a change to text or a layout a person sees (post, email, notification, report) carries a live capture or real-data dry run for the owner's yes before switch-on
 13. PR comments   → fetch review threads + human/bot reviews + top-level comments; triage, fix/reply/resolve (re-run Step 4 after any fix); repair silently-resolved threads; re-trigger bot re-reviews and loop until 0 unresolved - see `references/bot-reviewers.md`
 14. Release       → `--release` only: detect auto-release tool; tag + push if manual
-15. CI watch      → wait for PR checks; on failure prompt user (every mode)
+15. CI watch      → wait for PR checks; on failure diagnose, fix, push and re-watch (every mode, Rule 11)
 15b. Re-check comments → RE-RUN Step 13 before any handoff or merge, **whatever CI did** (green, red, still pending, never triggered). Review bots post inline comments on their own schedule - typically 1-5 min after the PR opens - so Step 13's fetch almost always precedes them. Block merge on any unresolved actionable thread (Rule 11). Not suppressed by `--auto`.
 16. Merge         → **only** with `--auto`/`--merge` (or an explicit "merge anyway"): `gh pr merge` once Step 15 green AND 15b clear. **A bare ship stops at Step 15b and hands off the PR URL - no merge** (Hard rule 0).
 ```

@@ -192,7 +192,7 @@ Notes: tab screenshots cannot see OS-level popups - verify via state changes
 in the page, not by looking for the popup. OS input goes to the FOCUSED
 window; activate or focus the right window first. A real Return may also hit
 whatever is frontmost if the window changed - re-check the active tab
-(`bsk tab list --scope agent`) after any focus doubt. Mind the 5-minute
+(`bsk tab list --scope agent --session <id>`) after any focus doubt. Mind the 5-minute
 session idle timeout during long human detours; re-start the session if
 stopped.
 

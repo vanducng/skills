@@ -9,7 +9,7 @@ Validate-only. No writes. No subagents. Run this before `update` on an unfamilia
 | **Required files present** | `ls docs/*.md README.md` | All required files from canonical set exist |
 | **Size budget** | `wc -l docs/*.md README.md \| sort -rn` | All files ≤ `docs.maxLoc` (default 800) |
 | **Freshness** | `git log -1 --format=%cI -- <file>` per doc | No file older than 90 days when code has changed since |
-| **Internal links** | `node $HOME/.claude/scripts/validate-docs.cjs docs/` | No broken `[link](./file.md)` references |
+| **Internal links** | Step 4 script, only when it exists | No broken `[link](./file.md)` references |
 | **Code references** | same script | Cited paths (e.g. `src/foo.ts:42`) still exist |
 | **Config keys** | same script | Referenced config keys present in config files |
 
@@ -49,6 +49,8 @@ A doc is "stale" if:
 Report each stale file with last-edit date and commit count since.
 
 ### Step 4 - Validation script
+
+Only if `$HOME/.claude/scripts/validate-docs.cjs` exists (this skill does not ship it). Otherwise skip the step and write "not run" under Validation:
 
 ```
 node $HOME/.claude/scripts/validate-docs.cjs docs/

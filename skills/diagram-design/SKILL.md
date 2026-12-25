@@ -233,7 +233,7 @@ Structural geometry sits on a 4px grid: node origins, widths, heights, gaps, and
 | Max annotation callouts | 2 |
 | Max motion (optional) | 8 steps, 12 marked items, 2 simultaneous items - see [animation.md](references/animation.md) |
 
-Per-type limits (lifelines, lanes, series, bars, stages, and the rest): [layout-budget.md § Complexity budget](references/layout-budget.md#complexity-budget-per-diagram). Check your type's row before drawing.
+Per-type limits (lifelines, lanes, series, bars, stages, and the rest): [layout-budget.md § Complexity budget](references/layout-budget.md#complexity-budget-per-diagram). Check your type's row before drawing: where it sets a limit named above, the row wins.
 
 If you exceed, split into two diagrams (overview + detail).
 
@@ -291,7 +291,7 @@ Run before producing any diagram.
 - [ ] **`min-width` equals the viewBox width, and the SVG sits in a local `overflow-x: auto` wrapper? (Otherwise a phone scrolls the whole page - or an `overflow: hidden` ancestor clips the diagram with no scrollbar at all. See [output-spec.md](references/output-spec.md).)**
 - [ ] Node origins, dimensions, gaps, padding on the 4px grid; type sizes on the role ramp?
 - [ ] Did `python3 <skill-dir>/scripts/self_check.py <file>` pass? (Accessible-SVG contract, single-file safety, motion basics.)
-- [ ] Type references that cite a per-type `scripts/verify-<type>.py` (waterfall, heatmap, treemap, marimekko, bubble, beeswarm, slopegraph, ridgeline, bump, streamgraph, dumbbell, block registry) describe upstream repository gates that are not vendored here; check those rules by hand.
+- [ ] Type references that cite a per-type `scripts/verify-<type>.py` (waterfall, heatmap, treemap, marimekko, bubble, beeswarm, slopegraph, ridgeline, bump, streamgraph, dumbbell, block registry), and references to `lint-render.py`, `verify-skin-polarity.py` or `verify-docs-sync.py`, describe upstream repository gates that are not vendored here; check those rules by hand.
 - [ ] If animated, does the complete static/no-JS frame work, does reduced motion hide/disable playback, and is the controller copied verbatim from `assets/template-motion.html`? Run `python3 <skill-dir>/scripts/verify-motion.py <file>` plus the skin linter; manually check print and static-query states on top of the self-check.
 
 **Typography:**
@@ -314,7 +314,7 @@ Every diagram ships in three variants (see `assets/`):
 | **Minimal light** (default) | `assets/template.html`, `example-<type>.html` | Screenshot-ready. Diagram + title. Warm paper. |
 | **Minimal dark** | `assets/template-dark.html`, `example-<type>-dark.html` | Dark mode sites, slides, high-contrast posts. |
 | **Full editorial** | `assets/template-full.html`, `example-<type>-full.html` | Long-form posts where the diagram is the hero. |
-| **Consultant special** (quadrant only) | `example-quadrant-consultant.html` | BCG/McKinsey-style 2×2 scenario matrix. See [type-quadrant.md](references/type-quadrant.md#consultant-special-2x2-scenario-matrix). |
+| **Consultant special** (quadrant only) | `example-quadrant-consultant.html` | BCG/McKinsey-style 2×2 scenario matrix. See [type-quadrant.md](references/type-quadrant.md#consultant-special-22-scenario-matrix). |
 
 **Sketchy variant** (optional, applied to any of the above): a hand-drawn stroke filter for essays, not technical docs. See [primitive-sketchy.md](references/primitive-sketchy.md).
 

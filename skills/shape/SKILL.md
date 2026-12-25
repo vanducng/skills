@@ -1,6 +1,6 @@
 ---
 name: shape
-description: "Shapes a work item's record before it is built: the intent in plain words, numbered mini-requirements anyone can check, and a checkbox proof contract, in the record's SPEC.md. A thin router: --grill walks an existing plan one question at a time; --options lays out two or three approaches and picks one. Use when asked to 'shape this', 'spec this', 'write the requirements', 'what is the proof contract', 'grill me', 'stress-test this plan', 'what are our options', 'how should we approach this', or 'plan the build'. Long multi-session decision maps stay with vd:interview --wayfinder."
+description: "Shapes an existing work item's record before it is built: the intent in plain words, numbered mini-requirements anyone can check, and a checkbox proof contract, in the record's SPEC.md. On that record, --grill walks its plan one question at a time and --options lays out two or three approaches and picks one. Use when a record exists and the ask is 'shape this', 'spec this', 'write the requirements' or 'what is the proof contract', or to grill it, weigh its options or sequence its build. With no record, hand over: a new ask to vd:intake, 'grill me' or 'stress-test this plan' to vd:interview --grill, 'what are our options' or 'how should we approach this' to vd:brainstorm, 'plan the build' to vd:plan. Long multi-session decision maps stay with vd:interview --wayfinder."
 license: MIT
 argument-hint: "[--grill | --options] [record dir]"
 metadata:
@@ -12,14 +12,14 @@ metadata:
 
 The second gate. A record leaves it with an intent, mini-requirements and a proof contract a reviewer can check without asking you. It does not build.
 
-**The record:** in an OpenRig rig, the slice folder. Elsewhere, the bench record the workbench skill resolves (`records.cjs resolve`).
+**The record:** in an OpenRig rig, the slice folder. Elsewhere, the bench record the workbench skill resolves (`records.cjs resolve`). No record: do not start one here; hand over as the description says.
 
 ## Modes
 
 | Mode | When | Reads | Writes |
 |---|---|---|---|
 | default | the record exists, and its requirements or contract are thin or missing | `references/sequencing.md` when the build takes more than one sitting | `SPEC.md`, plus `PROGRESS.md` `## Plan` if sequenced |
-| `--grill` | a plan or idea exists and has to be stress-tested | `references/grill.md` | nothing until the answers are in, then `SPEC.md` |
+| `--grill` | the record's plan or idea has to be stress-tested | `references/grill.md` | nothing until the answers are in, then `SPEC.md` |
 | `--options` | the approach is not obvious | `references/options.md`, `references/red-flags.md` | `reports/options.md` |
 
 ## Default steps

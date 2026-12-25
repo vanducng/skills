@@ -1,6 +1,6 @@
 ---
 name: opendesign
-description: "Generate polished single-file HTML design artifacts using the nexu-io/open-design catalog of production skills and brand-grade design systems. Use when the user asks to design, mock up, prototype, draft, build, or render a visual web artifact, chooses a brand/style direction, requests a deck/PPT, hero, section, component, marketing page, dashboard, email, doc page, or GitHub README/repo banner. Auto-opens the result for review. Produces editable HTML/CSS; use vd:marketing-design for AI-generated raster brand imagery."
+description: "Generate polished single-file HTML design artifacts using the nexu-io/open-design catalog of production skills and brand-grade design systems. Use when the user asks to design, mock up, prototype, draft, build, or render a visual web artifact, chooses a brand/style direction, requests a deck/PPT, hero, section, component, marketing page, dashboard, email, doc page, or GitHub README/repo banner. Auto-opens the result for review. Produces editable HTML/CSS; a BI or KPI dashboard starts at vd:bi-dash; use vd:marketing-design for AI-generated raster brand imagery."
 license: MIT
 argument-hint: "<design prompt> [--style <design-system>] [--no-open]"
 metadata:
@@ -121,8 +121,8 @@ User: *"design a landing page for an indie task tracker, in Linear's style"* →
 
 ## Hard rules
 
-- **Never invent CSS classes** the upstream `template.html` doesn't define. If a class is missing, add it to `<style>` once, never inline.
-- **Never write a section from scratch.** Use `layouts.md` skeletons. If none fit, pick the closest and adapt copy.
+- **Path A: never invent CSS classes** the upstream `template.html` doesn't define. If a class is missing, add it to `<style>` once, never inline.
+- **Path A: never write a section from scratch.** Use `layouts.md` skeletons. If none fit, pick the closest and adapt copy.
 - **Never use design tokens not in the chosen `DESIGN.md`.** No off-palette colors, no off-stack fonts.
 - **One accent per screen, used at most twice** (per upstream convention).
 - **Single self-contained HTML file.** No external CSS/JS imports, no build step. Inline SVGs, base64 images only if the user provides them.

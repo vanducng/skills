@@ -1,6 +1,6 @@
 ---
 name: retro
-description: "Learns from finished or failed work and fixes the cause at the highest layer that holds: architecture or types, then a script or lint, then a test, and prose last. Runs only on a trigger: slice close (one retro line), an escape after merge, a finding class seen twice, a review past round 3, or the weekly rollup. Counts review outcomes from the verdict files. Use when asked to 'retro', 'what did we learn', 'post-mortem', 'why did this escape', 'close the slice', 'weekly rollup' or 'journal this'. One finding seen once is a note, never a rule."
+description: "Learns from finished or failed work and fixes the cause at the highest layer that holds: architecture or types, then a script or lint, then a test, and prose last. Runs only on a trigger: slice close (one retro line), an escape after merge, a finding class seen twice, a review past round 3, or the weekly rollup. Counts review outcomes from the verdict files. Use when asked to 'retro', 'what did we learn', 'post-mortem', 'why did this escape', 'close the slice' or 'weekly rollup'. One finding seen once is a note, never a rule. A personal journal entry is vd:journal."
 license: MIT
 argument-hint: "[close | escape | weekly] [record dir...]"
 metadata:
@@ -44,7 +44,7 @@ No trigger, no retro: write nothing and say why.
 
 ## Journal
 
-For a personal "what I learned" entry, write `reports/journal-<YYYYMMDD-HHMM>-<slug>.md` in the record: what happened, the decision, what to do next time. A journal, not a rule.
+A personal "what I learned" entry is a journal, not a retro: use `vd:journal`.
 
 ## Rules
 

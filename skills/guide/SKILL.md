@@ -21,10 +21,12 @@ One path: **interview → brainstorm → plan → cook → ship**.
 | Who / why / success / out of scope is missing | `vd:interview` |
 | A plan or idea needs its decisions walked | `vd:interview --grill` |
 | Deciding will not fit one session | `vd:interview --wayfinder` |
+| New ask needs a record and a proof contract | `vd:intake` → `vd:shape` |
 | Want is clear, how is not | `vd:brainstorm` |
 | New app/product/feature, before a spec | `vd:prototype` → `vd:cook` (phase 0 of the design-derived plan) |
 | Approach is picked | `vd:plan` → `vd:cook` → `vd:code-review` → `vd:ship` |
 | Something is broken | `vd:debug` → `vd:fix` |
+| Stopping mid-task, a fresh session continues | `vd:session-handoff` |
 
 ## Three "just get it done" paths
 
@@ -39,7 +41,8 @@ If two apply, prefer `vd:fix` for failures and `vd:cook --quick` for small build
 
 | Question | Skill |
 |---|---|
-| Ready to land? | `vd:code-review` (posts on a PR) |
+| Ready to land? | `vd:code-review` (posts on a PR only with `--post`) |
+| Does the change work, proven before and after? | `vd:verify` |
 | Does it fit the codebase / is it slop? | `vd:code-review --refactor` (local) |
 | Can it read easier with behavior frozen? | `vd:simplify` |
 | What shape should this have had from day one? | `vd:simplify --aggressive` |
@@ -64,6 +67,9 @@ If two apply, prefer `vd:fix` for failures and `vd:cook --quick` for small build
 | Explain the current topic in chat | `vd:show-me` |
 | ASCII sketch | `vd:text-diagram` |
 | Polished, accessible HTML/SVG with layout guidance | `vd:diagram-design` |
+| AWS or Kubernetes architecture in draw.io | `vd:architecture-diagrams` |
+| Any other editable draw.io diagram | `vd:drawio-skill` |
+| Model-checked states: can this flow break a rule? | `vd:statechart` |
 
 ## Interface
 
