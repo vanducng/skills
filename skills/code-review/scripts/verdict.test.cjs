@@ -105,6 +105,15 @@ test("round counts a verdict once when rig proof add left a wrapped copy beside 
   assert.equal(r.json().round, 3);
 });
 
+test("round keeps old verdicts with the same axes apart, and a copy with trailing spaces together", () => {
+  const dir = repo({ "a.js": "x\n" });
+  const w = (name, text) => { fs.mkdirSync(path.join(dir, "proof"), { recursive: true }); fs.writeFileSync(path.join(dir, "proof", name), text); };
+  const old = body => `---\naxes: {spec: fail, standards: pass}\n---\n${body}\n`;
+  w("r1.md", old("first")); w("r2.md", old("second"));
+  w("r2-proof.md", `---\nslice: s\n---\n\n${old("second").replace("pass}", "pass}  ").replace(/\n/g, "\r\n").replace(/\r/g, " ")}\n`);
+  assert.equal(run(dir, "round", "proof").json().round, 3);
+});
+
 test("--help prints the usage, and a commit this checkout lacks says where to run", () => {
   const dir = repo({ "a.js": "x\n" });
   for (const args of [["--help"], ["round", "--help"], ["write", "-h"]]) {
@@ -112,6 +121,7 @@ test("--help prints the usage, and a commit this checkout lacks says where to ru
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /verdict\.cjs round <proof-dir>/);
   }
+  assert.equal(run(dir, "tier", "--base", ":/base").json().tier, "Quick");
   const r = run(dir, "tier", "--base", "main", "--head", "0123456789012345678901234567890123456789");
   assert.equal(r.code, 2);
   assert.match(r.err, /no commit 0123456789\w+ in .*git fetch origin/);

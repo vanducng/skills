@@ -55,9 +55,11 @@ function git(args, opts = {}) {
 }
 
 function keys(base, head) {
-  for (const ref of [base, head])
-    if (spawnSync("git", ["cat-file", "-e", `${ref}^{commit}`]).status !== 0)
+  for (const ref of [base, head]) {
+    const sha = spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { encoding: "utf8" }).stdout.trim();
+    if (!sha || spawnSync("git", ["cat-file", "-e", `${sha}^{commit}`]).status !== 0)
       throw new Fail(`no commit ${ref} in ${process.cwd()}: run this inside a checkout of the PR's repo, after git fetch origin`);
+  }
   const mergeBase = git(["merge-base", base, head]).trim();
   const headSha = git(["rev-parse", head]).trim();
   const plain = git(["diff", `${mergeBase}..${headSha}`], { binary: true });
@@ -103,6 +105,13 @@ function prNumber(v) {
   return n;
 }
 
+// The verdict's own block, the same in a file and its copy. An old block with no reviewed_at can repeat, so its body counts too.
+function verdictKey(text) {
+  const block = blocks(text).find(b => AXES_BLOCK.test(b));
+  const key = /^reviewed_at:/m.test(block) ? block : text.slice(text.indexOf(block));
+  return key.replace(/\s+$/gm, "").trim();
+}
+
 // With a PR number, only that PR's verdicts count (any seat: a rename does not reset the rounds); else the seat's.
 function priorVerdicts(dir, seat, pr) {
   if (!fs.existsSync(dir)) return [];
@@ -115,7 +124,7 @@ function priorVerdicts(dir, seat, pr) {
   const verdicts = fs.readdirSync(dir).filter(n => n.endsWith(".md")).map(n => fs.readFileSync(path.join(dir, n), "utf8"))
     .filter(text => same(text) && isVerdict(text));
   // `rig proof add` copies the file it attaches into proof/, so one verdict can sit there twice: count it once.
-  return [...new Set(verdicts.map(text => blocks(text).find(b => AXES_BLOCK.test(b))))];
+  return [...new Set(verdicts.map(verdictKey))];
 }
 
 function parseFinding(s) {
