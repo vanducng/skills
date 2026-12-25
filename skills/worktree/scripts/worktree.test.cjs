@@ -1570,6 +1570,29 @@ test('integration: a branch or path holding $(...) never reaches a shell', () =>
   assert(removed.branchDeleted === branch && !fs.existsSync(worktree), `remove: ${JSON.stringify(removed)}`);
 });
 
+test('integration: hook files run without a shell parsing their path', () => {
+  const repo = setupPlainRepo('hook-$(touch PWNED)-repo', {
+    '.worktree/hooks/post-create': '#!/bin/sh\ntouch "$WORKTREE_SOURCE/post-ran"\n',
+    '.worktree/hooks/pre-remove': 'touch "$(git rev-parse --git-common-dir)/../pre-ran"\n',
+  });
+  ['post-create', 'pre-remove'].forEach(h => fs.chmodSync(path.join(repo, '.worktree', 'hooks', h), 0o755));
+  sh('git add -A && git commit -qm hooks', repo);
+  const pwned = () => execFileSync('find', [TMP_BASE, '-name', 'PWNED'], { encoding: 'utf-8' }).trim();
+  const created = run('create hooked --json', { cwd: repo });
+  assert(!pwned(), `create ran the hook path: ${pwned()}`);
+  assert(created.success && fs.existsSync(path.join(repo, 'post-ran')), `post-create hook ran: ${created.output}`);
+  const removed = run('remove hooked --json', { cwd: repo });
+  assert(!pwned(), `remove ran the hook path: ${pwned()}`);
+  assert(removed.success && fs.existsSync(path.join(repo, 'pre-ran')), `pre-remove hook without a shebang ran: ${removed.output}`);
+});
+
+test('integration: a --post-create-hook command still runs in a shell', () => {
+  const repo = setupPlainRepo('hook-command');
+  const result = run(`create cmd --json --post-create-hook 'echo one > hook-out && echo two >> hook-out'`, { cwd: repo });
+  assert(result.success, `create failed: ${result.output}`);
+  assert(fs.readFileSync(path.join(assertJSON(result.output).worktreePath, 'hook-out'), 'utf-8') === 'one\ntwo\n', 'both commands ran');
+});
+
 test('create refuses an option-looking name before any side effect', () => {
   const repo = setupMiseRepo('option-name-repo');
   fs.writeFileSync(path.join(repo, '.env'), 'SECRET=1\n');

@@ -2057,13 +2057,24 @@ function resolvePostCreateHook(value, worktreePath, repoRoot) {
   return { command: value, display: value, explicit: true };
 }
 
-function runPostCreateHook(hook, worktreePath, worktreeEnv = {}) {
+// Like execvp, hand an executable without a shebang to sh.
+function runHookFile(file, options) {
   try {
-    const result = execSync(hook.command ? hook.command : `"${hook.path}"`, {
-      cwd: worktreePath,
-      stdio: jsonOutput ? 'pipe' : 'inherit',
-      env: { ...process.env, ...worktreeEnv, WORKTREE_PATH: worktreePath },
-    });
+    return execFileSync(file, options);
+  } catch (err) {
+    if (err.code !== 'ENOEXEC') throw err;
+    return execFileSync('/bin/sh', [file], options);
+  }
+}
+
+function runPostCreateHook(hook, worktreePath, worktreeEnv = {}) {
+  const options = {
+    cwd: worktreePath,
+    stdio: jsonOutput ? 'pipe' : 'inherit',
+    env: { ...process.env, ...worktreeEnv, WORKTREE_PATH: worktreePath },
+  };
+  try {
+    const result = hook.command ? execSync(hook.command, options) : runHookFile(hook.path, options);
     return { success: true, output: result ? result.toString().trim() : '', display: hook.display };
   } catch (err) {
     return {
@@ -2089,7 +2100,7 @@ function runPreRemoveHook(worktreePath) {
 
   const vars = parseEnvWorktree(worktreePath) || {};
   try {
-    execSync(`"${hookPath}"`, {
+    runHookFile(hookPath, {
       cwd: worktreePath,
       stdio: jsonOutput ? 'pipe' : 'inherit',
       env: { ...process.env, ...vars, WORKTREE_PATH: worktreePath },
