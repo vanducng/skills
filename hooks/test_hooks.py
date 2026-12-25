@@ -1073,6 +1073,10 @@ except Exception:
             (f'bash -lc "cd {there} && gh pr merge 77"', ['cwd/there#77']),
             ("cat > n <<'EOF'\nit's\nEOF\ngh pr merge 77", ['cwd/here#77']),
             ('gh pr view 77 && git merge 12', []),
+            ('gh pr merge 77 --squash\n# next: gh pr merge 78', ['cwd/here#77']),
+            ('gh pr merge 77 && echo "next: gh pr merge 78"', ['cwd/here#77']),
+            ('echo "Merging with gh pr merge"; gh pr merge 77 --squash', ['cwd/here#77']),
+            ('gh pr merge fix/ABC-123-login --body "one"', ['cwd/here#41']),
             ('gh pr merge 77 -R o/r && gh pr merge 78 -R o/r', ['o/r#77', 'o/r#78']),
             (f'cd {there} && gh pr merge 77 && cd ../here && gh pr merge 78', ['cwd/there#77', 'cwd/here#78']),
             (f'cd {there}; gh pr merge fix/ABC-123-login --subject "x (#9)" | tail -1', ['cwd/there#41']),
@@ -1122,6 +1126,15 @@ except Exception:
             with self.subTest(command):
                 self.assertEqual(
                     [self.guard(command, pr, script)[0] for script in (self.first_version, PR_MERGE_GUARD)], [2, 2])
+
+    def test_a_multi_line_body_keeps_the_parsed_target(self):
+        for command, pr in [
+            ('gh pr merge fix/ABC-123-login --squash --body "one\ntwo"', 'cwd/here#41'),
+            ('gh pr merge --body "one\n12 things" 77', 'cwd/here#77'),
+            ('/usr/bin/xargs gh pr merge --squash <<< 77', 'cwd/here#77'),
+        ]:
+            with self.subTest(command):
+                self.assertEqual(self.guard(command, pr)[0], 2)
 
     def test_blocks_on_unresolved_threads_and_names_the_pr(self):
         code, _, err = self.guard('gh pr merge 77 -R o/r', 'o/r#77')

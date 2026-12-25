@@ -23,6 +23,7 @@ WORD = r"""(?:[^\s'"\\();<>|&]|\\.|'[^']*'|"(?:\\.|[^"\\])*")+"""
 TOKEN = re.compile(  # a redirection, a word or an operator
     rf"(?:(?<!\S)\d+|&)?[<>]{{1,3}}[&|-]?[ \t]*{WORD}|(?P<word>{WORD})|(?P<op>(?:&&|\|\|?|[();&\n])\s*)", re.S)
 # Substitutions, $'..', eval and a quoted ~ : only a shell can tell the words.
+RUNS_TEXT = re.compile(r"\b(?:ba|z|da)?sh\b|\bssh\b")
 NEEDS_SHELL = re.compile(r"""\$[('\"]|\$\{[^}]*\s|`|\beval\b|['"\\]~""")
 
 
@@ -56,7 +57,7 @@ def merges(cmd, cwd):
 
     Raises ValueError when the text alone does not tell them.
     """
-    cmd = cmd.replace("\\\n", " ").strip()
+    cmd = re.sub(r"(?m)^\s*#.*$", "", cmd.replace("\\\n", " ")).strip()
     if NEEDS_SHELL.search(cmd) or TOKEN.sub("", cmd).strip():
         raise ValueError(cmd)
     commands, ops, found = [[]], [], []
@@ -65,7 +66,7 @@ def merges(cmd, cwd):
             ops.append(tok["op"].strip() or ";")
             commands.append([])
         elif tok["word"]:
-            if tok["word"] == "xargs" or "\n" in tok["word"]:  # the number may come from stdin, or sit after a stray quote
+            if os.path.basename(tok["word"]) == "xargs":  # the number may come from stdin
                 raise ValueError(cmd)
             commands[-1] += shlex.split(tok["word"])
     for i, words in enumerate(commands):
@@ -97,7 +98,7 @@ def merges(cmd, cwd):
                 found.append((target, repo, cwd))
                 break
         else:
-            for word in words:
+            for word in words if RUNS_TEXT.search(cmd) else []:
                 if re.search(r"\bgh\s", word):  # bash -lc "gh pr merge 77"
                     found += merges(word, cwd)
     return found
@@ -155,7 +156,8 @@ def main():
         found = merges(cmd, cwd)
     except ValueError:
         found = []
-    unsure = not found
+    # A quoted word over several lines is a long body, or stray quotes that hide the merge.
+    unsure = not found or any("\n" in (tok["word"] or "") for tok in TOKEN.finditer(cmd))
     for candidate in found:
         try:
             if blocked(*candidate):
