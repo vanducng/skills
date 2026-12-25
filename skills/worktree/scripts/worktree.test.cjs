@@ -90,13 +90,6 @@ test('info detects repo type', () => {
   assert(['standalone', 'monorepo'].includes(json.repoType), 'Should detect repo type');
 });
 
-test('info detects base branch', () => {
-  const result = run('info --json');
-  const json = assertJSON(result.output);
-  assert(json.baseBranch, 'Should detect base branch');
-  assert(['dev', 'develop', 'main', 'master'].includes(json.baseBranch), 'Should be valid branch');
-});
-
 test('info finds env files', () => {
   const result = run('info --json');
   const json = assertJSON(result.output);
@@ -284,16 +277,6 @@ test('create dry-run surfaces checkout-submodules flag', () => {
   assert(result.success, 'Should succeed');
   const json = assertJSON(result.output);
   assert(json.wouldCreate.checkoutSubmodules === true, 'Should show checkoutSubmodules flag');
-});
-
-test('create dry-run shows explicit base branch source', () => {
-  const infoJson = assertJSON(run('info --json').output);
-  const base = infoJson.baseBranch;
-  const result = run(`create test-explicit-base --dry-run --json --base ${base}`);
-  assert(result.success, 'Should succeed with explicit base');
-  const json = assertJSON(result.output);
-  assert(json.wouldCreate.baseBranch === base, 'Should use explicit base branch');
-  assert(json.wouldCreate.baseBranchSource === 'explicit', 'Should mark baseBranchSource as explicit');
 });
 
 test('create rejects invalid explicit base branch input', () => {
@@ -1420,6 +1403,20 @@ test('integration: base follows origin/HEAD, after dev/develop and before main',
   sh('git branch dev HEAD', repo);
   json = assertJSON(run('create "b3" --dry-run --json', { cwd: repo }).output);
   assert(json.wouldCreate.baseBranch === 'dev', `got ${json.wouldCreate.baseBranch}`);
+});
+
+test('integration: info detects base branch', () => {
+  const json = assertJSON(run('info --json', { cwd: setupPlainRepo('base-info') }).output);
+  assert(json.baseBranch === 'main', `Should detect main, got ${json.baseBranch}`);
+});
+
+test('integration: create dry-run shows explicit base branch source', () => {
+  const repo = setupPlainRepo('base-explicit');
+  const result = run('create test-explicit-base --dry-run --json --base main', { cwd: repo });
+  assert(result.success, 'Should succeed with explicit base');
+  const json = assertJSON(result.output);
+  assert(json.wouldCreate.baseBranch === 'main', 'Should use explicit base branch');
+  assert(json.wouldCreate.baseBranchSource === 'explicit', 'Should mark baseBranchSource as explicit');
 });
 
 test('integration: --base accepts a remote-qualified branch', () => {
