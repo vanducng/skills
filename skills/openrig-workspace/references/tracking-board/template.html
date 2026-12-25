@@ -607,6 +607,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
   .stat::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 2px; background: var(--tb-k-todo); }
   .stat.blocked::before { background: var(--tb-k-blocked); } .stat.decide::before { background: var(--tb-k-decide); } .stat[data-f="doing"]::before { background: var(--tb-k-seat); }
   .stat b, .stat.hot b { font-size: var(--tb-fs-lg); color: var(--tb-text); } .stat span, .stat.hot span { font-size: var(--tb-fs-sm); color: var(--tb-muted); }
+  .stat .sshort { display: none; } @media (max-width: 699.98px) { .stat .sshort { display: inline; } }
   .stat.blocked.hot, .stat.decide.hot { background: var(--tb-surface); } .stat.blocked.hot { border-color: var(--tb-k-blocked); } .stat.decide.hot { border-color: var(--tb-k-decide); }
   .stat.blocked.hot b, .stat.blocked.hot span, .stat.decide.hot b, .stat.decide.hot span { color: var(--tb-text); }
 
@@ -633,6 +634,7 @@ function tbRailMax() { return Math.max(200, Math.min(480, Math.floor(innerWidth 
     .khead { grid-row: auto; flex-direction: row; align-items: baseline; gap: var(--tb-sp-2); padding: 5px var(--tb-sp-3); }
     .need { grid-template-areas: none; } .need .ntext, .need .nact { grid-area: auto; }
     .lead .stats { display: flex; flex-wrap: wrap; gap: 6px; } .lead .stats .stat { flex: 0 1 auto; padding: 5px 8px; gap: 6px; } .lead .stats .overall { flex: 1 1 100%; }
+    .stat:has(.sshort) > span:not(.sshort) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .stat b, .stat.hot b { font-size: var(--tb-fs-md); } .stat span, .stat.hot span { font-size: var(--tb-fs-xs); } .stat::before { width: 10px; height: 10px; }
     .lead { gap: var(--tb-sp-3); } .hero h1 { font-size: var(--tb-fs-xl); } .hero .headline { font-size: var(--tb-fs-sm); }
     .need .ntext, .need .nact, .waitq li > a, .waitq li > .meta, #decisions .drow > details, #decisions .drow > .dsum, #decisions .drow > .dquick { grid-column: 1; }
@@ -1419,8 +1421,8 @@ function build() {
       ${changedN ? `<p><button class="changed" type="button" id="changedbtn"><span class="newdot"></span>${changedN} changed since your last visit${sinceT ? ` · ${esc(sinceT)}` : ""}</button></p>` : ""}</section>
     <section class="stats" aria-label="Counts">
       <a class="stat blocked${count("blocked") ? " hot" : ""}" href="#missions" data-f="blocked"><b>${count("blocked")}</b><span>Blocked</span></a>
-      <a class="stat decide${openDec.length ? " hot" : ""}" href="${openDec.length ? "#decisions" : "#needs"}"><b>${openDec.length}</b><span>Open decisions</span></a>
-      <a class="stat" href="#missions" data-f="doing"><b>${count("doing")}</b><span>In progress</span></a>
+      <a class="stat decide${openDec.length ? " hot" : ""}" href="${openDec.length ? "#decisions" : "#needs"}"><b>${openDec.length}</b><span>Open decisions</span><span class="sshort" aria-hidden="true">Decide</span></a>
+      <a class="stat" href="#missions" data-f="doing"><b>${count("doing")}</b><span>In progress</span><span class="sshort" aria-hidden="true">Doing</span></a>
       <div class="overall"><div class="row"><span><b>${doneN} of ${total}</b> slices done</span><span>${total ? Math.round(doneN / total * 100) : 0}%</span></div>${total ? `<div class="bartrack" role="progressbar" aria-valuenow="${doneN}" aria-valuemin="0" aria-valuemax="${total}" aria-label="Slices done"><i style="width:${doneN / total * 100}%"></i></div>` : ""}</div></section>
     ${safeRun("Waiting on you", waitingHtml)}</div>`;
   const chip = (f, t2, n) => `<button class="chip" type="button" data-f="${f}" aria-pressed="${f === "all"}">${t2} <span class="n">${n}</span></button>`;
