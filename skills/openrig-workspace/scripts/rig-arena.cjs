@@ -2,16 +2,18 @@
 // Adds arena seats to a running team rig: writers cloned from its first build seat, a judge cloned from its first
 // review seat. A clone keeps that seat's runtime, model, role and edges. The method is in references/arena.md.
 //
-//   rig-arena.cjs plan <rig.yaml> [--writers <n>] [--model <id>] [--no-judge] [--rig <name|id>] [--json]
+//   rig-arena.cjs plan <rig.yaml> [--writers <n>] [--model <id>] [--no-judge] [--rig <name>] [--json]
 //   rig-arena.cjs apply <rig.yaml> [the same flags] [--skip-memory-check]
 //   rig-arena.cjs section <rig.yaml>
 //
 // plan prints what is missing and writes nothing. apply validates the new spec on a copy, then starts each seat
 // (`rig add`) and wires each edge (`rig edge add`), and writes a seat or an edge into rig.yaml only once the rig has
 // it. So a refused or interrupted run leaves rig.yaml true, and running apply again adds only what is missing.
+// A seat that already runs is written in when its runtime and model are the clone's, and refused when they are not.
 // section prints the Arena section for the task AGENTS.md with this rig's seat names.
-// --writers is the number of writers the rig ends with (2 to 6, default 3). --model gives the first new writer
-// another model. A rig that already has two review seats gets no new judge.
+// --writers is the number of writers the rig ends with (2 to 6, default 3). --model puts one new writer on another
+// model, unless a writer already runs it. --rig names the rig when the spec's name: is not the running rig's.
+// A rig that already has two review seats gets no new judge.
 // Exit 0 done or nothing to add, 1 refused or something failed, 2 usage error.
 "use strict";
 const fs = require("node:fs");
@@ -23,7 +25,7 @@ const { Refused, BUILD, REVIEW, parse, plan, render } = require("./rig-arena-spe
 class Usage extends Error {}
 const LEAD = /^(?:lead|owner)$/, QA = /^qa\d*$/;
 const VALUE = new Set(["--writers", "--model", "--rig"]), FLAG = new Set(["--json", "--no-judge", "--skip-memory-check"]);
-const HELP = "usage: rig-arena.cjs plan|apply|section <rig.yaml> [--writers <n>] [--model <id>] [--no-judge] [--rig <name|id>] [--json] [--skip-memory-check]";
+const HELP = "usage: rig-arena.cjs plan|apply|section <rig.yaml> [--writers <n>] [--model <id>] [--no-judge] [--rig <name>] [--json] [--skip-memory-check]";
 
 function args(argv) {
   const o = { _: [] };
@@ -52,8 +54,8 @@ function rig(argv) {
 function liveSeats(name) {
   try {
     const j = JSON.parse(rig(["ps", "--nodes", "--json", "--rig", name]).out);
-    return new Set((Array.isArray(j) ? j : j.entries || []).map(n => n.logicalId));
-  } catch { return new Set(); }
+    return new Map((Array.isArray(j) ? j : j.entries).map(n => [n.logicalId, n]));
+  } catch { return null; }
 }
 
 function workspaceRoot(from) {
@@ -79,20 +81,26 @@ function memory(dir, seats, session) {
   return `${n[0]} GB available, ${after.toFixed(1)} GB after ${seats} seats, headroom ${n[2]} GB`;
 }
 
-function apply(file, p, o) {
-  const dir = path.dirname(file), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rig-arena-")), notes = [], failed = [];
+function apply(file, dir, text, p, o) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rig-arena-")), notes = [...p.notes], failed = [], mode = fs.statSync(file).mode & 0o777;
   const seats = new Set(), edges = new Set(), lost = id => p.adds.some(a => a.seat === id) && !seats.has(id);
-  const save = () => { fs.writeFileSync(`${file}.rig-arena`, render(p, seats, edges)); fs.renameSync(`${file}.rig-arena`, file); };
+  const write = body => { fs.writeFileSync(`${file}.rig-arena`, body); fs.chmodSync(`${file}.rig-arena`, mode); fs.renameSync(`${file}.rig-arena`, file); };
+  const save = () => write(render(p, seats, edges));
   try {
     if (!p.rig) throw new Refused("cannot tell the rig: no name: in the spec; pass --rig");
     fs.writeFileSync(path.join(tmp, "rig.yaml"), render(p, new Set(p.adds.map(a => a.seat)), new Set(p.edges)));
     const check = rig(["spec", "validate", path.join(tmp, "rig.yaml")]);
     if (!check.ok) throw new Refused(`the new spec does not validate, nothing written: ${check.said}`);
-    const live = liveSeats(p.rig), fresh = p.adds.filter(a => !live.has(a.seat));
+    const read = liveSeats(p.rig), live = read || new Map(), fresh = p.adds.filter(a => !live.has(a.seat));
+    if (!read) notes.push("the rig's running seats could not be read: a seat that already runs will be refused by rig add");
     if (fresh.length && !o["--skip-memory-check"]) notes.push(`memory: ${memory(dir, fresh.length, `${fresh[0].clonedFrom.replace(".", "-")}@${p.rig}`)}`);
+    try { write(text); } catch (e) { throw new Refused(`cannot write ${file}, nothing started: ${e.message}`); }
     for (const a of p.adds) {
+      const row = live.get(a.seat), differs = row ? ["runtime", "model"].filter(k => row[k] && a[k] && row[k] !== a[k]) : [];
       let r = { ok: true };
-      if (live.has(a.seat)) notes.push(`${a.seat} already runs: written into rig.yaml, not started again`);
+      if (row && row.sessionStatus && row.sessionStatus !== "running") r = { ok: false, said: `it is in the rig but ${row.sessionStatus}: start or remove it, then run apply again` };
+      else if (differs.length) r = { ok: false, said: `a seat of that name runs with ${differs.map(k => `${k} ${row[k]}`).join(", ")}, so it is not a copy of ${a.clonedFrom}: write it into rig.yaml by hand, then run apply again` };
+      else if (row) notes.push(`${a.seat} already runs: written into rig.yaml, not started again`);
       else if (failed.length) r = { ok: false, said: "skipped after an earlier failure" };
       else {
         const cut = a.block[0].indexOf("- ") + 2, f = path.join(tmp, `${a.id}.member.yaml`);
@@ -122,15 +130,16 @@ function section(text) {
 function main(argv) {
   const o = args(argv);
   if (!fs.existsSync(o._[1]) || !fs.statSync(o._[1]).isFile()) throw new Usage(`no rig spec file at ${o._[1]}`);
-  const file = fs.realpathSync(o._[1]), text = fs.readFileSync(file, "utf8");
+  // A symlinked spec is written at its target; the seats still run in the folder the link is in, as `rig up` has it.
+  const file = fs.realpathSync(o._[1]), dir = path.dirname(path.resolve(o._[1])), text = fs.readFileSync(file, "utf8");
   if (o._[0] === "section") return { code: 0, text: section(text) };
   const p = plan(text, o), edge = e => ({ kind: e.kind, from: e.from, to: e.to }), arrow = e => `${e.kind} ${e.from} -> ${e.to}`;
-  const out = { rig: p.rig, add: p.adds.map(a => ({ seat: a.seat, clonedFrom: a.clonedFrom, role: a.role, model: a.model })), edges: p.edges.map(edge), applied: false };
-  if (!p.adds.length && !p.edges.length) return { code: 0, text: o["--json"] ? JSON.stringify(out, null, 2) : "nothing to add: the rig already has the writers, the judge and their edges" };
+  const out = { rig: p.rig, add: p.adds.map(a => ({ seat: a.seat, clonedFrom: a.clonedFrom, role: a.role, model: a.model })), edges: p.edges.map(edge), notes: p.notes, applied: false };
+  if (!p.adds.length && !p.edges.length) return { code: 0, text: o["--json"] ? JSON.stringify(out, null, 2) : ["nothing to add: the rig already has the writers, the judge and their edges", ...p.notes].join("\n") };
   const seat = a => `${a.seat} (${a.role}, cloned from ${a.clonedFrom}, ${a.model || "model unset"})`;
-  let lines = [...out.add.map(a => `would add ${seat(a)}`), `would add edges: ${p.edges.map(arrow).join("; ") || "none"}`, "nothing written: run apply to add them"];
+  let lines = [...out.add.map(a => `would add ${seat(a)}`), `would add edges: ${p.edges.map(arrow).join("; ") || "none"}`, ...p.notes, "nothing written: run apply to add them"];
   if (o._[0] === "apply") {
-    const done = apply(file, p, o);
+    const done = apply(file, dir, text, p, o);
     Object.assign(out, { applied: true, added: done.added, wired: done.wired.map(edge), failed: done.failed, notes: done.notes });
     lines = [...out.add.map(a => `${done.added.includes(a.seat) ? "added" : "NOT ADDED"} ${seat(a)}`), `edges added: ${done.wired.map(arrow).join("; ") || "none"}`, ...done.notes, ...done.failed.map(f => `FAILED ${f}`),
       done.failed.length ? "rig.yaml holds only what the rig took. Fix the failure and run apply again: it adds what is missing" : "next: fleet rig-lint, then `rig-arena.cjs section` into the task AGENTS.md, then brief the lead (references/arena.md)"];

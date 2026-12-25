@@ -7,6 +7,7 @@ const BUILD = /^(?:build|impl)\d*$/, REVIEW = /^(?:review|r)\d*$/;
 const indentOf = line => line.length - line.trimStart().length;
 const bare = v => String(v).trim().replace(/^["']|["']$/g, "");
 const skip = line => !line.trim() || line.trim().startsWith("#");
+const value = (block, pad, key) => { const l = block.find(x => x.startsWith(`${pad}${key}:`)); return l ? bare(l.slice(pad.length + key.length + 1).replace(/\s+#.*$/, "")) : ""; };
 
 // One edge list: its `edges:` line, the indent of its items, the last line of its last item, and the items.
 function edgeList(lines, key, end, pod) {
@@ -93,12 +94,15 @@ function dropComments(block) {
 
 // What to add so the rig has o.writers writers and a judge, and every writer and reviewer has the edges of the
 // first one. Edges are planned for seats the rig already has too, so a second run adds an edge an earlier run lost.
+// A seat in another pod than the first one is left alone: its edges would not keep the list they belong to.
 function plan(text, o) {
   const spec = parse(text);
   const writers = spec.members.filter(m => BUILD.test(m.id)), reviewers = spec.members.filter(m => REVIEW.test(m.id));
   if (!writers.length) throw new Refused("no build seat (build*, impl*) to clone a writer from");
   if (o.judge && !reviewers.length) throw new Refused("no review seat (review*, r<n>) to clone the judge from; pass --no-judge to add writers only");
-  const taken = new Set(spec.members.map(m => m.id)), adds = [];
+  const taken = new Set(spec.members.map(m => m.id)), adds = [], notes = [];
+  const pads = m => " ".repeat(m.indent + 2), used = o.model && writers.some(w => value(spec.lines.slice(w.start, w.end), pads(w), "model") === o.model);
+  if (used) notes.push(`a writer already runs ${o.model}: --model is not used again`);
   const clone = (from, role) => {
     const base = from.id.replace(/\d+$/, ""), pad = " ".repeat(from.indent + 2);
     let n = 2;
@@ -107,19 +111,20 @@ function plan(text, o) {
     taken.add(id);
     block[0] = `${" ".repeat(from.indent)}- id: ${id}`;
     const at = key => block.findIndex(l => l.startsWith(`${pad}${key}:`));
-    const set = (key, value) => { if (at(key) >= 0) block[at(key)] = `${pad}${key}: ${value}`; else block.push(`${pad}${key}: ${value}`); };
+    const set = (key, to) => { if (at(key) >= 0) block[at(key)] = `${pad}${key}: ${to}`; else block.push(`${pad}${key}: ${to}`); };
     if (role === "judge") set("restore_policy", "relaunch_fresh");
-    if (role === "writer" && o.model && !adds.length) set("model", o.model);
-    adds.push({ id, pod: from.pod, seat: `${from.pod}.${id}`, clonedFrom: from.seat, role, block, model: at("model") < 0 ? "" : bare(block[at("model")].slice(pad.length + 6)) });
+    if (role === "writer" && o.model && !used && !adds.length) set("model", o.model);
+    adds.push({ id, pod: from.pod, seat: `${from.pod}.${id}`, clonedFrom: from.seat, role, block, model: value(block, pad, "model"), runtime: value(block, pad, "runtime") });
   };
   for (let n = writers.length; n < o.writers; n++) clone(writers[0], "writer");
-  if (o.model && !adds.length) throw new Refused(`--model has no new writer to go on: the rig already has ${writers.length} writers`);
+  if (o.model && !used && !adds.length) throw new Refused(`--model has no new writer to go on: the rig already has ${writers.length} writers`);
   if (o.judge && reviewers.length < 2) clone(reviewers[0], "judge");
   // Lists grow as each seat is mirrored, so the judge also gets an edge to every new writer.
   const lists = spec.lists.map(l => ({ ...l, all: l.items.map(e => ({ ...e })) })), edges = [];
   const mirror = (seat, from) => {
+    if (seat.pod !== from.pod) return notes.push(`${seat.seat} is in another pod than ${from.seat}: its edges are left as they are`);
     for (const l of lists) {
-      if (l.pod && (l.pod !== from.pod || l.pod !== seat.pod)) continue;
+      if (l.pod && l.pod !== from.pod) continue;
       const [was, now] = l.pod ? [from.id, seat.id] : [from.seat, seat.seat], full = id => (l.pod ? `${l.pod}.${id}` : id);
       for (const e of [...l.all]) {
         const row = e.from === was ? { kind: e.kind, from: now, to: e.to } : e.to === was ? { kind: e.kind, from: e.from, to: now } : null;
@@ -131,7 +136,7 @@ function plan(text, o) {
   };
   for (const w of [...writers.slice(1), ...adds.filter(a => a.role === "writer")]) mirror(w, writers[0]);
   if (o.judge) for (const r of [...reviewers.slice(1), ...adds.filter(a => a.role === "judge")]) mirror(r, reviewers[0]);
-  return { spec, rig: o.rig || spec.name, adds, edges };
+  return { spec, rig: o.rig || spec.name, adds, edges, notes };
 }
 
 // The spec text with these clones (a Set of pod.member ids) and these planned edges (a Set of them) written in.

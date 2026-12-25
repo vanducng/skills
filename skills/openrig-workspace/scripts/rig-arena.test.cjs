@@ -172,6 +172,7 @@ test("refusals write nothing and start nothing", () => {
   assert.match(refused(TEAM.replace("    edges:\n      - {kind: can_observe, from: review, to: build}\n", "    edges: [{kind: can_observe, from: review, to: build}]\n"), {}, "apply"), /line \d+: an inline edges list/);
   assert.match(refused(TEAM.replace("  - id: dev\n    label: Development\n", "  - label: Development\n    id: dev\n"), {}, "apply"), /a pod that does not start with "- id:"/);
   assert.match(refused(TEAM.replace("- {kind: escalates_to, from: dev.review, to: orch.lead}", "- {kind: escalates_to, from: dev.review}"), {}, "apply"), /an edge this tool cannot read/);
+  assert.match(refused(TEAM.replace('      - id: qa\n        agent_ref: "local:agents/qa"\n', '      - agent_ref: "local:agents/qa"\n        id: qa\n'), {}, "apply"), /a member that does not start with "- id:"/);
   assert.match(refused(TEAM, { fleet: { ...BUDGET, available_gb: 4 } }, "apply"), /not enough memory for 3 seats: 4 GB available, 2\.5 GB after, headroom 3 GB/);
   assert.match(refused(TEAM, { fleet: { ...BUDGET, ok: false, reasons: ["swap 6.2/8.0 GB, at or over the 4 GB ceiling"] } }, "apply"), /over its memory budget: swap 6\.2\/8\.0 GB/);
   assert.match(refused(TEAM, { noFleet: true }, "apply"), /cannot check memory: no bin\/fleet/);
@@ -212,16 +213,16 @@ test("a seat the rig refuses is not written, and the next apply adds the rest", 
 test("edges the rig refuses are not written, and the next apply wires them", () => {
   const clean = setup(TEAM);
   clean.run("apply");
-  const s = setup(TEAM, { refuse: ["edge add demo-rig dev.review2 dev.build3", "edge add demo-rig orch.lead dev.review2"] }), r = s.run("apply");
+  const s = setup(TEAM, { refuse: ["edge add demo-rig dev.review2 dev.build3", "edge add demo-rig orch.lead dev.review2", "edge add demo-rig orch.lead dev.build2"] }), r = s.run("apply");
   assert.equal(r.status, 1);
   assert.match(r.stdout, /FAILED edge can_observe dev\.review2 -> dev\.build3: .*refused/);
   assert.match(r.stdout, /FAILED edge delegates_to orch\.lead -> dev\.review2: .*refused/);
-  assert.doesNotMatch(s.spec(), /from: review2, to: build3|from: orch\.lead, to: dev\.review2/);
+  assert.doesNotMatch(s.spec(), /from: review2, to: build3|from: orch\.lead, to: dev\.(review2|build2)/);
   assert.match(s.spec(), /from: review2, to: build2/);
   s.put("refuse", "\n");
   s.forget();
   assert.equal(s.run("apply").status, 0);
-  assert.deepEqual(s.changes(), edgeCalls(["dev.review2 dev.build3 --kind can_observe", "orch.lead dev.review2 --kind delegates_to"]));
+  assert.deepEqual(s.changes(), edgeCalls(["orch.lead dev.build2 --kind delegates_to", "dev.review2 dev.build3 --kind can_observe", "orch.lead dev.review2 --kind delegates_to"]));
   assert.deepEqual(rows(s.spec()), rows(clean.spec()));
 });
 
@@ -267,6 +268,84 @@ test("section names this rig's seats: the last reviewer judges, the first keeps 
   const solo = setup(TEAM.replace("- id: review\n", "- id: critic\n"));
   solo.run("apply", "--no-judge");
   assert.match(solo.run("section").stdout, /\| Cross-judge \| none: this rig has one review seat/);
+});
+
+test("a running seat that is not a copy of its model, or is stopped, is refused and not written", () => {
+  const s = setup(TEAM);
+  s.put("live.json", JSON.stringify([{ logicalId: "dev.build2", runtime: "claude-code", model: "model-b", sessionStatus: "stopped" }, { logicalId: "dev.review2", runtime: "codex", model: "model-q", sessionStatus: "running" }]));
+  const r = s.run("apply");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAILED dev\.build2: it is in the rig but stopped: start or remove it/);
+  assert.match(r.stdout, /FAILED dev\.review2: a seat of that name runs with runtime codex, model model-q, so it is not a copy of dev\.review: write it into rig\.yaml by hand/);
+  assert.equal(s.spec(), TEAM);
+  assert.deepEqual(s.changes(), []);
+  const same = setup(TEAM);
+  same.put("live.json", JSON.stringify([{ logicalId: "dev.build2", runtime: "claude-code", model: "model-b", sessionStatus: "running" }]));
+  assert.equal(same.run("apply").status, 0);
+  assert.match(same.spec(), /- id: build2\n/);
+  assert.deepEqual(same.changes().filter(c => c.startsWith("add")), [addCall(same, "demo-rig", "dev", "build3"), addCall(same, "demo-rig", "dev", "review2")]);
+  const junk = setup(TEAM);
+  junk.put("live.json", "not json");
+  assert.match(junk.run("apply").stdout, /running seats could not be read/);
+});
+
+test("--model lands on one writer, also when the run is repeated", () => {
+  const clean = setup(TEAM);
+  clean.run("apply", "--model", "model-z");
+  const s = setup(TEAM, { refuse: ["/build3.member.yaml"] });
+  assert.equal(s.run("apply", "--model", "model-z").status, 1);
+  s.put("refuse", "\n");
+  const again = s.run("apply", "--model", "model-z");
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.match(again.stdout, /a writer already runs model-z: --model is not used again/);
+  assert.equal(s.spec().split("model: model-z").length, 2, "one writer on the other model");
+  assert.deepEqual(rows(s.spec()), rows(clean.spec()));
+  assert.equal(s.run("apply", "--model", "model-z").status, 0, "the same command once more is still fine");
+  const none = s.run("plan", "--model", "model-y");
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /--model has no new writer to go on/);
+});
+
+test("a symlinked spec is written at its target, and the seats run in the folder of the link", () => {
+  const s = setup(TEAM), target = path.join(s.root, "shared.yaml");
+  fs.renameSync(s.file, target);
+  fs.symlinkSync(target, s.file);
+  assert.equal(s.run("apply").status, 0);
+  assert.ok(fs.lstatSync(s.file).isSymbolicLink(), "the link is still a link");
+  assert.match(fs.readFileSync(target, "utf8"), /- id: review2\n/);
+  assert.equal(s.read("fleet.calls").trim(), `launch-check --json --cwd ${s.task} -- seat launch dev-build@demo-rig --fresh`);
+  assert.deepEqual(s.changes().filter(c => c.startsWith("add")), ["build2", "build3", "review2"].map(id => addCall(s, "demo-rig", "dev", id)));
+  assert.ok(s.read("build2.member.yaml").includes(`cwd: ${JSON.stringify(s.task)}\n`));
+});
+
+test("a seat is never wired to itself, and a seat in another pod than the first keeps its edges", () => {
+  const two = setup(TEAM), row = "      - {kind: can_observe, from: review, to: build2}\n";
+  two.run("apply", "--writers", "2", "--no-judge");
+  assert.ok(two.spec().includes(row));
+  fs.writeFileSync(two.file, two.spec().replace(row, `${row}      - {kind: collaborates_with, from: build, to: build2}\n`));
+  const pair = json(two.run("plan", "--writers", "2", "--no-judge", "--json"));
+  assert.deepEqual([pair.add, pair.edges], [[], []]);
+  const split = PI.replace("    edges: []\n  - id: review\n    label: Review", `${pi("review", "gw/model-c:high", "review")}    edges: []\n  - id: review\n    label: Review`) + "  - kind: escalates_to\n    from: dev.review\n    to: lead.owner\n";
+  const out = json(setup(split).run("plan", "--json"));
+  assert.deepEqual(out.add.map(a => a.seat), ["dev.impl2", "dev.impl3"], "two reviewers already: no new judge");
+  assert.deepEqual(out.notes, ["review.r1 is in another pod than dev.review: its edges are left as they are"]);
+  assert.deepEqual(out.edges.filter(e => e.from === "review.r1").map(e => e.to), ["dev.impl2", "dev.impl3"]);
+});
+
+test("the spec keeps its file mode, and a folder that cannot be written stops the run before a seat starts", { skip: process.getuid && process.getuid() === 0 ? "runs as root" : false }, () => {
+  const s = setup(TEAM);
+  fs.chmodSync(s.file, 0o600);
+  assert.equal(s.run("apply").status, 0);
+  assert.equal(fs.statSync(s.file).mode & 0o777, 0o600);
+  assert.equal(fs.existsSync(`${s.file}.rig-arena`), false);
+  const locked = setup(TEAM);
+  fs.chmodSync(locked.task, 0o555);
+  const r = locked.run("apply");
+  fs.chmodSync(locked.task, 0o755);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /cannot write .*rig\.yaml, nothing started/);
+  assert.deepEqual(locked.changes(), []);
+  assert.equal(locked.spec(), TEAM);
 });
 
 const realRig = spawnSync("rig", ["spec", "validate", "--help"], { encoding: "utf8" }).status === 0;
