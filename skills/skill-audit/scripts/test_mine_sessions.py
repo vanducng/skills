@@ -7,12 +7,16 @@ import os
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location(
     "mine_sessions", pathlib.Path(__file__).with_name("mine-sessions.py")
 )
 m = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(m)
+F_SPEC = importlib.util.spec_from_file_location("failed_calls", pathlib.Path(__file__).with_name("failed-calls.py"))
+f = importlib.util.module_from_spec(F_SPEC)
+F_SPEC.loader.exec_module(f)
 
 REGISTRY = {"scout", "cook", "ship"}
 PREFIXED_INVOKE = "$" + "vd:ship it"  # split: scripts/validate.sh rejects the literal prefixed ID
@@ -462,16 +466,16 @@ class Normalization(unittest.TestCase):
         (flat_dir / "cook").mkdir(parents=True)
         (flat_dir / "cook" / "SKILL.md").write_text("x")
         marketplace_root = self.root / "marketplaces"
-        (marketplace_root / "some-marketplace" / "skills" / "retell-dev").mkdir(parents=True)
-        (marketplace_root / "some-marketplace" / "skills" / "retell-dev" / "SKILL.md").write_text("x")
+        (marketplace_root / "some-marketplace" / "skills" / "voice-dev").mkdir(parents=True)
+        (marketplace_root / "some-marketplace" / "skills" / "voice-dev" / "SKILL.md").write_text("x")
         synced_root = self.root / "synced"
-        (synced_root / "session-id" / "transferai" / "skills" / "twilio").mkdir(parents=True)
-        (synced_root / "session-id" / "transferai" / "skills" / "twilio" / "SKILL.md").write_text("x")
+        (synced_root / "session-id" / "sample-plugin" / "skills" / "sms-dev").mkdir(parents=True)
+        (synced_root / "session-id" / "sample-plugin" / "skills" / "sms-dev" / "SKILL.md").write_text("x")
 
         registry = m.load_registry(dirs=(str(flat_dir),), plugin_roots=(str(marketplace_root), str(synced_root)))
 
-        self.assertEqual(registry, {"cook", "retell-dev", "twilio"})
-        self.assertEqual(m.normalize("transferai:retell-dev", registry), "retell-dev")
+        self.assertEqual(registry, {"cook", "voice-dev", "sms-dev"})
+        self.assertEqual(m.normalize("sample-plugin:voice-dev", registry), "voice-dev")
 
     def test_php_variables_in_a_codex_message_are_not_skills(self):
         path = write(self.root / "rollout-z.jsonl", [
@@ -822,6 +826,41 @@ class Outcomes(unittest.TestCase):
             fh.write("not json\n")
         self.assertEqual(m.write_outcomes(path, []), 2)  # a bad line is dropped, the rest kept
         self.assertFalse(os.path.exists(path + ".tmp"))
+
+    def test_coverage_leaves_out_skills_a_marketplace_only_offers(self):
+        flat, offered = self.root / "flat", self.root / "marketplaces"
+        for d in (flat / "cook", offered / "shop" / "skills" / "never-installed"):
+            d.mkdir(parents=True)
+            (d / "SKILL.md").write_text("x")
+        with mock.patch.multiple(m, PLUGIN_SYNCED_ROOT=str(self.root / "synced"), discover=lambda *a, **k: []), \
+                mock.patch.object(m.load_registry, "__defaults__", ((str(flat),), (str(offered),))):
+            m.main(["--out", str(self.root / "out")])
+        report = json.loads((self.root / "out" / "skill-aggregates.json").read_text())
+        self.assertEqual(report["registry_skills"], 2)
+        self.assertEqual(report["coverage"]["never_used"], ["cook"])
+
+
+class FailedCallsTest(unittest.TestCase):
+    def test_clusters_failures_by_skill_file_and_masks_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def pi(call_id, command, error, out):
+                return [
+                    {"timestamp": "2026-01-02T00:00:00Z", "message": {"role": "assistant", "content": [
+                        {"type": "toolCall", "id": call_id, "name": "bash", "arguments": {"command": command}}]}},
+                    {"timestamp": "2026-01-02T00:00:01Z", "message": {"role": "toolResult", "toolCallId": call_id,
+                        "isError": error, "content": [{"type": "text", "text": out}]}}]
+            run_it = "node ~/.agents/skills/cook/scripts/x.cjs"
+            path = write(pathlib.Path(tmp) / "s.jsonl", [
+                *pi("a", run_it, True, "x: --help needs a value\n\nCommand exited with code 2"),
+                *pi("b", run_it, True, "error: token=abc123secret at /home/someone/private/file.txt\n\nCommand exited with code 1"),
+                *pi("c", run_it, False, "ok"),
+                *pi("d", "grep nothing ~/.agents/skills/cook/SKILL.md", True, "\n\nCommand exited with code 1"),
+                *pi("e", "ls /tmp", True, "error: unrelated"),
+            ])
+            calls, failures = f.scan([path])
+        self.assertEqual(calls["cook/scripts/x.cjs"], 3)
+        self.assertEqual(dict(failures), {"cook/scripts/x.cjs": {
+            "x: --help needs a value": 1, "error: token=<masked> at ~/.../file.txt": 1}})
 
 
 if __name__ == "__main__":

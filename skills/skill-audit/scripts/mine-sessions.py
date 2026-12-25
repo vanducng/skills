@@ -36,10 +36,8 @@ REGISTRY_DIRS = (
 )
 # Plugin-installed skills sit two-plus levels deep (<root>/.../skills/<name>/SKILL.md),
 # unlike REGISTRY_DIRS' flat <root>/<name>/SKILL.md layout, so they need their own recursive scan.
-PLUGIN_REGISTRY_ROOTS = (
-    os.path.join(HOME, ".claude", "plugins", "marketplaces"),
-    os.path.join(HOME, ".claude", "plugins", "synced"),
-)
+PLUGIN_SYNCED_ROOT = os.path.join(HOME, ".claude", "plugins", "synced")
+PLUGIN_REGISTRY_ROOTS = (os.path.join(HOME, ".claude", "plugins", "marketplaces"), PLUGIN_SYNCED_ROOT)
 
 NONE = "(none)"
 MAX_LINE = 4_000_000
@@ -1000,6 +998,8 @@ def main(argv=None):
         "registry_skills": len(registry),
         "runtimes": {},
     }
+    # A marketplace clone lists every skill it offers, installed or not: good for validating an ID, wrong for coverage.
+    installed = load_registry(plugin_roots=(PLUGIN_SYNCED_ROOT,))
     used = set()
     outcomes = []
     for runtime in runtimes:
@@ -1013,10 +1013,10 @@ def main(argv=None):
         summarize(runtime, skills, base)
 
     report["coverage"] = {
-        "installed": len(registry),
-        "used": len(used & registry),
-        "activation_rate": round(len(used & registry) / len(registry), 4) if registry else None,
-        "never_used": sorted(registry - used),
+        "installed": len(installed),
+        "used": len(used & installed),
+        "activation_rate": round(len(used & installed) / len(installed), 4) if installed else None,
+        "never_used": sorted(installed - used),
     }
     agg_path = os.path.join(args.out, "skill-aggregates.json")
     with open(agg_path, "w") as fh:
