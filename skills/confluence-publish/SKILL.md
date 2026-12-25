@@ -53,7 +53,7 @@ To find your personal space, run `twg confluence space me`. Read its instruction
    - A detailed diagram can break out to 960px: `![alt](a.png){data-layout=wide}`, or `data-layout="wide"` on the `<img>`. Simple diagrams stay at the text width.
    - A diagram that needs more room than that goes in an appendix, or attached as a file.
 6. **A re-upload under the same file name gets a new `fileId`.** Rebuild the body and update the page, or the page keeps the old picture. `publish.py` does both on every run.
-7. **Updates need a fresh snapshot token from `get --draft`, taken just before the update.** twg requires the draft read before updating a classic page. It nests the token differently per command, so search for it: `jq -r '[.. | objects | (.snapshotToken? // .snapshot?.token?) | select(. != null)] | first'`. A rename is `update --title` alone: don't resend the body.
+7. **Updates need a fresh snapshot token from `get --draft`, taken just before the update.** twg requires the draft read before updating a classic page; `--draft` covers pages and blogposts only, so read a live doc with a plain `get`. It nests the token differently per command, so search for it: `jq -r '[.. | objects | (.snapshotToken? // .snapshot?.token?) | select(. != null)] | first'`. A rename is `update --title` alone: don't resend the body.
 8. **twg rejects some HTML:** `id` attributes and `<ac:...>` storage XML. The converter drops ids. A `validation_failed` reply names the offending tag.
 9. **A write is not proof.** Measure the live page (`references/verify.md`) before saying it's published.
 10. **Read twg JSON with `$S/twgj.sh <twg args>`.** twg may print a YAML summary whose `output_files.stdout` points to the JSON.

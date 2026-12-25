@@ -68,6 +68,7 @@ If two apply, prefer `vd:fix` for failures and `vd:cook --quick` for small build
 | ASCII sketch | `vd:text-diagram` |
 | Polished, accessible HTML/SVG with layout guidance | `vd:diagram-design` |
 | AWS or Kubernetes architecture in draw.io | `vd:architecture-diagrams` |
+| Any other editable draw.io diagram | `vd:drawio-skill` |
 | Model-checked states: can this flow break a rule? | `vd:statechart` |
 
 ## Interface

@@ -387,7 +387,7 @@ Runs after PR creation in **every** mode. Distinguishes pass / fail / pending so
 3. Branch on `$STATE`:
    - **All `SUCCESS` / `COMPLETED+SUCCESS`** → output `CI: green`, refresh the selected PR template with the latest verification status. For canonical fallback bodies, update the verification block (`**Tests:** …` / `**Docs:** …` / `**Breaking:** …`, one field per line). For repo-template bodies, update the appropriate checklist or notes field without changing section names. **Preserve any Step 12b before/after HTML table** - edit verification lines in place; never regenerate the whole body from a blank template. Continue to **Step 15b**, then Step 16.
    - **Any `FAILURE` / `CANCELLED` / `TIMED_OUT`** → fix it, in every mode (SKILL.md Hard rule 11). Never report the ship as done with red CI:
-     - list the failing checks via `gh pr checks "$PR_NUMBER" --json name,state,link -q '.[]|select(.state!="SUCCESS")'` and open the failing job's log (`gh run view --log-failed` / the job URL)
+     - list the failing checks via `gh pr checks "$PR_NUMBER" --json name,state,link -q '.[]|select(.state!="SUCCESS")'` and open the failing job's log (`gh run view <run-id> --log-failed`, the id is in the check's `link`)
      - diagnose the root cause, fix it (kick back to `vd:cook`/`vd:fix` if non-trivial), commit + push, then run this step again on the new run
      - the only non-fix exits, stated out loud: the user explicitly says `Merge anyway` (proceed to Step 16 noting CI was red), or a deliberate `--skip-tests`/documented flake
    - **Still pending after timeout** → in `--auto` mode rely on `gh pr merge --auto` (Step 16 queues until green); in interactive mode print "CI still running" with the PR URL and exit cleanly.

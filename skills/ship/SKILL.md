@@ -103,7 +103,7 @@ Repository deployment policy and an explicitly named source/target branch take p
      A path-filtered `skipping` is fine; a `fail` is not, required or not. (This exact
      trap merged a PR whose whole test matrix was red.)
    - **A red check must be *addressed*, not just reported.** On any `fail`, open the failing
-     job's log (`gh run view --log-failed` / the job URL), diagnose the root cause, fix it
+     job's log (`gh run view <run-id> --log-failed` / the job URL), diagnose the root cause, fix it
      (kick back to `vd:cook`/`vd:fix` if non-trivial), commit + push, and let Step 15 re-watch
      the new run. Never leave a ship "done" with red CI. The only non-fix exits are an explicit
      user *"Merge anyway"* or a deliberate `--skip-tests`/documented flake - both stated out loud.

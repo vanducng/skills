@@ -57,6 +57,7 @@ These are the per-type limits. A row here overrides the universal limit it names
 | Max classes / relationships (UML class) | 7 / 8, 5 members per compartment |
 | Max activities / slices / cards (story map) | 5 / 3 / 12 |
 | Max tables / columns / FKs (db schema) | 5 / 8 shown / 6 |
+| Max nodes (dp-integration) | 20, one labelled arrow per wire |
 
 If you exceed, split into two diagrams (overview + detail).
 

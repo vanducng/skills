@@ -114,7 +114,7 @@ grep -v '^#' .e2e/flows/smoke.batch | grep -v '^$' | tr '\n' '\0' | xargs -0 age
 # stops on first failing step; nonzero exit is the verdict
 ```
 
-- **Stable locators only** - CSS selectors or `find role|text|label|testid`. Never `@e` refs: they are snapshot-order-dependent and change across runs.
+- **Stable locators only** - CSS selectors or `find role|text|label|testid <value> <action>`. Never `@e` refs: they are snapshot-order-dependent and change across runs.
 - **Mechanical verdicts, jq-checkable** - after the batch: `agent-browser errors --json` must be `[]`; `agent-browser get url` must match the flow's terminal URL; failed/first-party requests via `agent-browser network requests --json`, or `network har start` before the batch and `network har stop /abs/path.har` after. Never `network har start <path>` - that form misparses, saves to a temp dir, and opens a surprise auto-navigated tab in the shared authenticated Chrome.
 - **Hosts assertions take an allowlist** - legit external hosts (font CDNs like `fonts.bunny.net`) appear in real traffic; assert against a per-app allowlist, never hard own-origin-only.
 - **Same batch, two substrates** - locally, connected to the browser-profile Chrome (human-established session). In CI, agent-browser's own headless Chromium with `--state auth.json`, exported via `profile-export.sh <profile>`. OAuth storage-state expiry/refresh in CI is out of scope for now.
