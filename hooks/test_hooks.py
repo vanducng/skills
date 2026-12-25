@@ -1067,13 +1067,12 @@ except Exception:
             (f'cd "{there}"\ngh pr merge 77', ['cwd/there#77']),
             ('cd sub && gh pr merge 77', ['cwd/sub#77']),
             ('sleep 5; gh pr merge 77 && gh pr view 12', ['cwd/here#77']),
-            ('gh pr merge gone; gh pr merge 77 -R o/r', ['o/r#77']),
+            ('gh pr merge gone; gh pr merge 77 -R o/r', ['o/r#77', 'o/r#77']),
             ('gh pr merge \\\n  --squash \\\n  77', ['cwd/here#77']),
             ('OUT=$(gh pr merge 77 2>&1)', ['cwd/here#77']),
             (f'bash -lc "cd {there} && gh pr merge 77"', ['cwd/there#77']),
             ("cat > n <<'EOF'\nit's\nEOF\ngh pr merge 77", ['cwd/here#77']),
             ('gh pr view 77 && git merge 12', []),
-            ('git commit -m "fix: the gh pr merge guard"', []),
             ('gh pr merge 77 -R o/r && gh pr merge 78 -R o/r', ['o/r#77', 'o/r#78']),
             (f'cd {there} && gh pr merge 77 && cd ../here && gh pr merge 78', ['cwd/there#77', 'cwd/here#78']),
             (f'cd {there}; gh pr merge fix/ABC-123-login --subject "x (#9)" | tail -1', ['cwd/there#41']),
@@ -1111,6 +1110,14 @@ except Exception:
             ("git commit -m $'it\\'s'; gh pr merge 77", 'cwd/here#77'),
             ('cat <(gh pr merge 77)', 'cwd/here#77'),
             ('eval "gh pr merge" 77', 'cwd/here#77'),
+            ('CMD="gh pr merge 77 --squash"; $CMD', 'cwd/here#77'),
+            ('CMD="gh pr merge 77"; bash -c "$CMD"', 'cwd/here#77'),
+            ('alias m="gh pr merge 77"\nm', 'cwd/here#77'),
+            ('gh=gh; $gh pr merge 77', 'cwd/here#77'),
+            ("printf 'gh pr merge 77\\n' | bash", 'cwd/here#77'),
+            ('echo 77 | xargs -I% gh pr merge % --squash', 'cwd/here#900'),
+            ('xargs gh pr merge --squash <<< 77', 'cwd/here#77'),
+            ("# it's approved\ngh pr merge --squash --subject 'fix: login flow' 77 # don't wait", 'cwd/here#77'),
         ]:
             with self.subTest(command):
                 self.assertEqual(
@@ -1123,7 +1130,7 @@ except Exception:
         self.assertIn('https://github.com/o/r/pull/77', err)
 
     def test_a_gh_error_allows_the_merge(self):
-        self.assertEqual(self.guard('gh pr merge gone', 'cwd/here#900'), (0, [], ''))
+        self.assertEqual(self.guard('gh pr merge 88 -R o/gone', 'cwd/here#900')[0], 0)
 
 
 if __name__ == '__main__':

@@ -65,6 +65,8 @@ def merges(cmd, cwd):
             ops.append(tok["op"].strip() or ";")
             commands.append([])
         elif tok["word"]:
+            if tok["word"] == "xargs" or "\n" in tok["word"]:  # the number may come from stdin, or sit after a stray quote
+                raise ValueError(cmd)
             commands[-1] += shlex.split(tok["word"])
     for i, words in enumerate(commands):
         if words[:1] == ["cd"]:
@@ -102,7 +104,7 @@ def merges(cmd, cwd):
 
 
 def merge_by_pattern(cmd, cwd):
-    """The fallback for `merges`: the first number after `gh pr merge`, else the current branch."""
+    """What to check when `merges` or gh cannot tell: the first number after `gh pr merge`, else the current branch."""
     if not re.search(r"\bgh\s+pr\s+merge\b", cmd):
         return []
     repo = re.search(r"(?:-R|--repo)[=\s]+([^\s|;&]+/[^\s|;&]+)", cmd)
@@ -111,6 +113,31 @@ def merge_by_pattern(cmd, cwd):
         cwd = os.path.join(cwd or "", os.path.expanduser(cd.group(1).strip("'\"")))
     num = re.search(r"\bgh\s+pr\s+merge\b[^|;&\n]*?\b(\d+)\b", cmd)
     return [(num and num.group(1), repo and repo.group(1), cwd)]
+
+
+def blocked(target, repo, cwd):
+    """Say why and return True when the PR gh would merge has unresolved threads. Raises when gh cannot tell."""
+    if repo and not target:  # gh refuses -R without a PR
+        target = str(json.loads(gh(["pr", "view", "--json", "number"], cwd))["number"])
+    # gh resolves the target, so the PR checked is the one it would merge.
+    pr = json.loads(gh(["pr", "view"] + ([target] if target else []) + (["-R", repo] if repo else [])
+                       + ["--json", "number,url"], cwd))
+    num = pr["number"]
+    host, owner, name = re.match(r"https?://([^/]+)/([^/]+)/([^/]+)/pull/", pr["url"]).groups()
+    q = ("query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"
+         "pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved isOutdated}}}}}")
+    n = gh(["api", "graphql", "--hostname", host, "-f", "query=" + q, "-f", "o=" + owner, "-f", "r=" + name,
+            "-F", "n=" + str(num),
+            "--jq", "[.data.repository.pullRequest.reviewThreads.nodes[]"
+                    "|select(.isResolved==false and .isOutdated==false)]|length"], cwd)
+    unresolved = int(n or 0)
+    if unresolved > 0:
+        sys.stderr.write(
+            f"\nBLOCKED: PR #{num} has {unresolved} unresolved review thread(s).\n"
+            f"  Review:  gh pr view {pr['url']} --comments\n"
+            f"           gh api repos/{owner}/{name}/pulls/{num}/comments --jq '.[].body'\n"
+            f"  Then resolve every thread before merging.\n")
+    return unresolved > 0
 
 
 def main():
@@ -127,33 +154,21 @@ def main():
     try:
         found = merges(cmd, cwd)
     except ValueError:
-        found = merge_by_pattern(cmd, cwd)
-    for target, repo, cwd in found:
+        found = []
+    unsure = not found
+    for candidate in found:
         try:
-            if repo and not target:  # gh refuses -R without a PR
-                target = str(json.loads(gh(["pr", "view", "--json", "number"], cwd))["number"])
-            # gh resolves the target, so the PR checked is the one it would merge.
-            pr = json.loads(gh(["pr", "view"] + ([target] if target else []) + (["-R", repo] if repo else [])
-                               + ["--json", "number,url"], cwd))
-            num = pr["number"]
-            host, owner, name = re.match(r"https?://([^/]+)/([^/]+)/([^/]+)/pull/", pr["url"]).groups()
-            q = ("query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"
-                 "pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved isOutdated}}}}}")
-            n = gh(["api", "graphql", "--hostname", host, "-f", "query=" + q, "-f", "o=" + owner, "-f", "r=" + name,
-                    "-F", "n=" + str(num),
-                    "--jq", "[.data.repository.pullRequest.reviewThreads.nodes[]"
-                            "|select(.isResolved==false and .isOutdated==false)]|length"], cwd)
-            unresolved = int(n or 0)
+            if blocked(*candidate):
+                return 2
         except Exception:
-            continue  # fail-open
-
-        if unresolved > 0:
-            sys.stderr.write(
-                f"\nBLOCKED: PR #{num} has {unresolved} unresolved review thread(s).\n"
-                f"  Review:  gh pr view {pr['url']} --comments\n"
-                f"           gh api repos/{owner}/{name}/pulls/{num}/comments --jq '.[].body'\n"
-                f"  Then resolve every thread before merging.\n")
-            return 2
+            unsure = True
+    if unsure:
+        for candidate in merge_by_pattern(cmd, cwd):
+            try:
+                if blocked(*candidate):
+                    return 2
+            except Exception:
+                pass  # fail-open
     return 0
 
 
