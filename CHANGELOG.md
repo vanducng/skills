@@ -2,6 +2,17 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.115.3](https://github.com/vanducng/skills/compare/v1.115.2...v1.115.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **code-review:** count a review round once, and cluster failed skill calls ([#777](https://github.com/vanducng/skills/issues/777)) ([e421db1](https://github.com/vanducng/skills/commit/e421db105458fadd7e2942c379446fce1cfb9f43))
+* **fastreact:** refuse a placeholder JWT secret, and use drawn clips in travel-vlog evals ([#781](https://github.com/vanducng/skills/issues/781)) ([23d6543](https://github.com/vanducng/skills/commit/23d6543d6669d005298c7f29959582afaf23a065))
+* **file-browser:** isolate opened files, and check the PR that gh would merge ([#779](https://github.com/vanducng/skills/issues/779)) ([9dd5bec](https://github.com/vanducng/skills/commit/9dd5bec7402e40158c28edaa335feab26bf0f923))
+* route asks to the skill that owns them and match commands to live help ([#780](https://github.com/vanducng/skills/issues/780)) ([adad393](https://github.com/vanducng/skills/commit/adad393fa6c774a7906dcff75b2068ee2f205d36))
+* **worktree:** keep branch names out of the shell and trust mise configs only when they match ([#778](https://github.com/vanducng/skills/issues/778)) ([b1a17e2](https://github.com/vanducng/skills/commit/b1a17e2d8391d2a73690f4da41fcb2bd86ff086e))
+
 ## [1.115.2](https://github.com/vanducng/skills/compare/v1.115.1...v1.115.2) (2026-12-20)
 
 
