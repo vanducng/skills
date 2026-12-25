@@ -1,11 +1,11 @@
 ---
 name: git
-description: "Granular git operations with conventional commits - stage, commit, push, PR, merge. Auto-splits commits by type/scope, blocks on secrets, delegates verbose work to git-manager subagent. GitHub CLI conventions: --body-file for PR bodies, treat gh pr checks exit 8 (pending) as retry not failure, guard run-id assignment before gh run view. Use when you want explicit control; for full ship-it pipeline use vd:ship."
+description: "Granular git operations with conventional commits - stage, commit, push, PR, merge. Auto-splits commits by type/scope, blocks on secrets, delegates verbose work to git-manager subagent. GitHub CLI conventions: --body-file for PR bodies, treat gh pr checks exit 8 (pending) as retry not failure, guard run-id assignment before gh run view. GitLab merge requests use glab (references/gitlab.md). Use when you want explicit control; for full ship-it pipeline use vd:ship."
 license: MIT
 argument-hint: "cm|cp|pr|merge [args] [--inline]"
 metadata:
   author: vanducng
-  version: "1.2.2"
+  version: "1.3.0"
 ---
 
 # Git
@@ -23,6 +23,7 @@ Low-level git toolkit for the moments when you don't want the full `vd:ship` pip
 | (conflicts) | `references/conflict-resolution.md` | Load when rebase/merge stops on conflict markers |
 | (branches) | `references/branch-management.md` | Branch naming, lifecycle, strategies |
 | (gh usage) | `references/gh-cli-guide.md` | `gh` CLI command cheat sheet |
+| (GitLab) | `references/gitlab.md` | **Load first when `origin` is a GitLab host**: the `glab` command for each `gh` one, merge states, and why `glab mr merge` needs `--auto-merge=false` |
 
 Parse `$ARGUMENTS` first word (runtimes without argument substitution: the text following the skill name in the user's message) and load the matching reference above. Empty / unclear → `AskUserQuestion` with the four options (plain-text question outside Claude Code). Don't auto-run `cp` - it pushes.
 

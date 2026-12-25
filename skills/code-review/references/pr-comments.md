@@ -2,6 +2,8 @@
 
 The verdict file is the record, and `**Critical:**` is an Important finding whose failure mode is an incident; this is how to also post it on the PR when the seat's role or the user asks for it (`--post`). One review per push, findings inline, the severity prefix mapped from the verdict tags: Important -> `**Important - <topic>**:`, Nit -> `**Nit:**`, Pre-existing -> `**Suggestion:**` naming it pre-existing. Keep the finding ids (F1, F2) in each comment so the outcome counts join.
 
+On GitLab the commands differ: use the table in `../../git/references/gitlab.md`. The voice, severity prefixes and one-review-per-push rule are the same.
+
 ## Targets without a slice
 
 | Target | `--base` / `--head` for `verdict.cjs` | Spec axis |
