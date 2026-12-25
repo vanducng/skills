@@ -18,7 +18,7 @@ terraform destroy                 # tear down (confirm scope - irreversible)
 ## State
 
 - **State is sensitive and authoritative** - it can contain secrets in plaintext. Never commit `terraform.tfstate` to git.
-- Use a **remote backend with locking** (S3 + DynamoDB, GCS, Terraform Cloud) so concurrent runs don't corrupt state.
+- Use a **remote backend with locking** (S3 with `use_lockfile = true`, GCS, Terraform Cloud; DynamoDB locks for S3 are deprecated) so concurrent runs don't corrupt state.
 - Inspect/repair, don't hand-edit: `terraform state list`, `state show <addr>`, `state mv` (rename without destroy/recreate), `state rm` (drop from state without destroying the resource), `import` (adopt existing infra).
 - Detect **drift** with `terraform plan` (or `plan -refresh-only`) - a non-empty plan on unchanged code means something changed out of band.
 
@@ -46,3 +46,12 @@ terraform destroy                 # tear down (confirm scope - irreversible)
 - `lifecycle { prevent_destroy = true }` on stateful resources (databases, buckets).
 - `create_before_destroy` for zero-downtime replacement.
 - Run `tflint` and `tfsec`/`checkov` (or `trivy config`) in CI to catch misconfig and security issues before apply.
+
+## Terragrunt
+
+- One folder per unit, one state per unit. Settle folder names before the first apply: the state key usually follows the path, so a rename moves state.
+- Environment values live in one file per environment, read by every unit. Never type an account id, range or name in a unit.
+- Pass values between units with `dependency` blocks. Limit `mock_outputs` to `validate` and `plan` (`mock_outputs_allowed_terraform_commands`), so a mock never reaches an apply.
+- Apply one unit at a time, in dependency order, from a saved plan somebody read. Never `run --all apply`.
+- Set `allowed_account_ids` in the generated provider, so the wrong sign-in stops before it changes anything.
+- After an apply, plan again: anything but "No changes" is a finding.
