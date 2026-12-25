@@ -958,9 +958,10 @@ function shellQuote(value) {
 function dropOldMiseTrust(worktreePath) {
   try {
     const dirs = listIndex(worktreePath, '-o').filter(entry => MISE_ENTRY_RE.test(plainName(entry)))
-      .flatMap(entry => splitEntry(entry)[1].split('/').slice(0, -1).map((_, i, parents) => parents.slice(0, i + 1).join('/')));
+      .flatMap(entry => splitEntry(entry)[1].split('/').slice(0, entry.startsWith('160000 ') ? undefined : -1).map((_, i, parents) => parents.slice(0, i + 1).join('/')));
     new Set(['', ...dirs]).forEach(dir => {
-      execFileSync('mise', ['trust', '--untrust', path.join(worktreePath, dir)], MISE_EXEC);
+      const target = path.join(worktreePath, dir);
+      if (fs.existsSync(target)) execFileSync('mise', ['trust', '--untrust', target], MISE_EXEC);
     });
   } catch { /* no mise, so nothing trusts the path */ }
 }
