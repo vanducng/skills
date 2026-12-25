@@ -263,7 +263,7 @@ function treeHits(repo, t, opts, skipped) {
 // Every commit's added lines and message, streamed: one hit per term, file and commit.
 function historyHits(repo, t, opts, skipped) {
   return new Promise((resolve, reject) => {
-    const p = spawn("git", ["-C", repo, "log", "--all", "-p", "--no-color", "--no-ext-diff", "--format=%x00%H%n%B%x00"]);
+    const p = spawn("git", ["-C", repo, "log", "--all", "-p", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--format=%x00%H%n%B%x00"]);
     const hits = [], seen = new Set();
     let commit = "", file = "(message)", inMsg = false;
     const rl = readline.createInterface({ input: p.stdout, crlfDelay: Infinity });

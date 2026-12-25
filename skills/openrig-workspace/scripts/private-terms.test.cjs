@@ -230,7 +230,10 @@ test("scan-repo lists the binaries it did not read, in the tree and in history, 
   git(repo, "rm", "-q", "old.bin"); git(repo, "commit", "-q", "-m", "b");
   const scanRepo = (...a) => { const r = run(["scan-repo", repo, ...a, "--json"], { env: { PROJECTS_ROOT: root } }); return [r.code, r.json().clean, r.json().skipped]; };
   assert.deepEqual(scanRepo(), [0, true, ["logo.png"]]);
-  assert.deepEqual(scanRepo("--history"), [0, true, [`logo.png@${commit}`, `old.bin@${commit}`, "logo.png"]]);
+  for (const noprefix of ["false", "true"]) {
+    git(repo, "config", "diff.noprefix", noprefix);
+    assert.deepEqual(scanRepo("--history"), [0, true, [`logo.png@${commit}`, `old.bin@${commit}`, "logo.png"]], `diff.noprefix=${noprefix}`);
+  }
 });
 
 test("a repo id that is exactly a generic word is dropped and listed; a longer one and an org name are kept", () => {
