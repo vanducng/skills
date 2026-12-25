@@ -8,7 +8,7 @@
  * Smoke checks against this repo (standalone mode) run without changes.
  */
 
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
@@ -1241,18 +1241,37 @@ function setupMiseRepo(name) {
   return repo;
 }
 
-test('integration: mise.toml is trusted on create', () => {
-  const repo = setupMiseRepo('mise-repo');
-  const bin = path.join(TMP_BASE, 'mise-bin');
-  const log = path.join(TMP_BASE, 'mise-calls.log');
+function stubMise(name, state = 'trusted') {
+  const bin = path.join(TMP_BASE, name);
+  const log = path.join(TMP_BASE, `${name}.log`);
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'mise'), `#!/bin/sh\nprintf '%s\n' "$*" >> "${log}"\ncase "$1" in --version|trust|install) exit 0 ;; *) exit 1 ;; esac\n`);
+  fs.writeFileSync(path.join(bin, 'mise'), `#!/bin/sh
+printf '%s\\n' "$*" >> "${log}"
+case "$*" in
+  'trust --show') echo "$(pwd -P): ${state}" ;;
+  --version|'trust -y '*) ;;
+  *) exit 1 ;;
+esac
+`);
   fs.chmodSync(path.join(bin, 'mise'), 0o755);
+  return { log, env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } };
+}
 
-  const result = run('create "mise feat" --json', {
-    cwd: repo,
-    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }
-  });
+function assertMiseLeftToPerson(result, log, rel) {
+  assert(result.success, `create failed: ${result.output} ${result.stderr}`);
+  const json = assertJSON(result.output);
+  const command = `mise trust '${json.worktreePath}/${rel}'`;
+  assert(!fs.readFileSync(log, 'utf-8').includes('trust -y'), 'mise trust must not run');
+  assert(json.mise.ran === false && json.mise.trustCommands.includes(command), `expected ${command}, got ${JSON.stringify(json.mise)}`);
+  assert(json.warnings.some(w => w.includes(command)), 'prints the exact command');
+  assert(!json.suggestedInstalls.some(s => s.command.includes('mise')), 'no mise command among the ones an agent runs');
+}
+
+test('integration: a mise config the source checkout trusts is trusted on create', () => {
+  const repo = setupMiseRepo('mise-repo');
+  const { env, log } = stubMise('mise-bin');
+
+  const result = run('create "mise feat" --json', { cwd: repo, env });
   assert(result.success, `create failed: ${result.output} ${result.stderr}`);
   const json = assertJSON(result.output);
   assert(json.mise && json.mise.ran === true, 'mise setup ran');
@@ -1262,13 +1281,13 @@ test('integration: mise.toml is trusted on create', () => {
   assert((json.suggestedInstalls || []).some(s => s.dir === '.' && s.command === 'mise install -y'),
     'suggests mise install');
   const calls = fs.readFileSync(log, 'utf-8');
-  const trustLine = calls.split('\n').find(l => l.startsWith('trust '));
+  const trustLine = calls.split('\n').find(l => l.startsWith('trust -y'));
   assert(trustLine && trustLine.includes('-y') && trustLine.includes(`${json.worktreePath}/mise.toml`),
     `expected trust -y <worktree>/mise.toml, got: ${calls}`);
   assert(!calls.split('\n').some(l => l.startsWith('install ')), `install should not run, got: ${calls}`);
 });
 
-test('integration: mise.toml without mise on PATH suggests trust+install', () => {
+test('integration: mise.toml without mise on PATH prints the trust command', () => {
   const repo = setupMiseRepo('mise-nopath');
   const extraBin = path.join(TMP_BASE, 'nopath-bin');
   fs.mkdirSync(extraBin, { recursive: true });
@@ -1282,8 +1301,25 @@ test('integration: mise.toml without mise on PATH suggests trust+install', () =>
   const json = assertJSON(result.output);
   assert(json.mise && json.mise.ran === false, 'mise setup skipped');
   assert(/mise not on PATH/.test(json.mise.skipped || ''), 'explains missing mise');
-  assert((json.suggestedInstalls || []).some(s => s.command === 'mise trust && mise install -y'),
-    'suggests mise trust && install');
+  assert(json.mise.skipped.includes(`mise trust '${json.worktreePath}/mise.toml'`), 'prints the trust command');
+});
+
+test('integration: a never-trusted mise config is left to the person', () => {
+  const { env, log } = stubMise('mise-untrusted-bin', 'untrusted');
+  assertMiseLeftToPerson(run('create "mise untrusted" --json', { cwd: setupMiseRepo('mise-untrusted'), env }), log, 'mise.toml');
+});
+
+test('integration: a trusted source does not vouch for a branch with other mise files', () => {
+  const repo = setupMiseRepo('mise-differs');
+  const { env, log } = stubMise('mise-differs-bin');
+  const extra = { edited: 'mise.toml', local: 'mise.local.toml', confd: '.config/mise/conf.d/x.toml' };
+  Object.entries(extra).forEach(([branch, file]) => {
+    sh(`git switch -q -c ${branch} main`, repo);
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), '[env]\nX = "1"\n');
+    sh(`git add -A && git commit -qm ${branch} && git switch -q main`, repo);
+    assertMiseLeftToPerson(run(`create ${branch} --no-prefix --json`, { cwd: repo, env }), log, 'mise.toml');
+  });
 });
 
 test('integration: nested mise.toml is trusted on create', () => {
@@ -1291,16 +1327,9 @@ test('integration: nested mise.toml is trusted on create', () => {
   fs.mkdirSync(path.join(repo, 'backend'));
   fs.writeFileSync(path.join(repo, 'backend', 'mise.toml'), '[tools]\n');
   sh('git add -A && git commit -qm nested', repo);
-  const bin = path.join(TMP_BASE, 'mise-nested-bin');
-  const log = path.join(TMP_BASE, 'mise-nested-calls.log');
-  fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'mise'), `#!/bin/sh\nprintf '%s\n' "$*" >> "${log}"\ncase "$1" in --version|trust|install) exit 0 ;; *) exit 1 ;; esac\n`);
-  fs.chmodSync(path.join(bin, 'mise'), 0o755);
+  const { env, log } = stubMise('mise-nested-bin');
 
-  const result = run('create "mise nested" --json', {
-    cwd: repo,
-    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }
-  });
+  const result = run('create "mise nested" --json', { cwd: repo, env });
   assert(result.success, `create failed: ${result.output} ${result.stderr}`);
   const json = assertJSON(result.output);
   assert((json.mise.configs || []).includes('backend/mise.toml'), 'finds nested mise.toml');
@@ -1391,6 +1420,40 @@ test('integration: base follows origin/HEAD, after dev/develop and before main',
   sh('git branch dev HEAD', repo);
   json = assertJSON(run('create "b3" --dry-run --json', { cwd: repo }).output);
   assert(json.wouldCreate.baseBranch === 'dev', `got ${json.wouldCreate.baseBranch}`);
+});
+
+test('integration: --base accepts a remote-qualified branch', () => {
+  const repo = setupPlainRepo('base-remote-qualified');
+  sh('git update-ref refs/remotes/origin/main HEAD && git update-ref refs/remotes/upstream/next HEAD', repo);
+  sh('git remote add origin . && git remote add upstream .', repo);
+  for (const base of ['origin/main', 'upstream/next']) {
+    const result = run(`create "from ${base}" --base ${base} --json`, { cwd: repo });
+    assert(result.success, `${base}: ${result.output}`);
+    const json = assertJSON(result.output);
+    assert(json.baseBranch === base, `${base}: got ${json.baseBranch}`);
+    assert(!sh('git config --get-regexp "^branch\\." || true', repo).includes(json.branch), `${base}: new branch must not track the base`);
+  }
+  const missing = run('create "from missing" --base origin/missing --json', { cwd: repo });
+  assert(assertJSON(missing.output).error.code === 'BASE_BRANCH_NOT_FOUND', 'a missing remote branch is still refused');
+});
+
+test('integration: a branch or path holding $(...) never reaches a shell', () => {
+  const repo = setupPlainRepo('shell-chars');
+  const branch = 'x$(touch${IFS}PWNED)';
+  const git = (...argv) => execFileSync('git', argv, { cwd: repo, encoding: 'utf-8' });
+  const ran = () => execFileSync('find', [TMP_BASE, '-name', 'PWNED'], { encoding: 'utf-8' }).trim();
+  const worktree = path.join(TMP_BASE, 'shell-$(touch PWNED)-wt');
+  git('worktree', 'add', '-q', '-b', branch, worktree);
+
+  const status = assertJSON(run('status --json', { cwd: repo }).output);
+  assert(!ran(), `status ran the branch name: ${ran()}`);
+  assert(status.worktrees.some(w => w.branch === branch && w.branchExists), 'status resolves the real branch');
+  const clean = assertJSON(run('clean --dry-run --json', { cwd: repo }).output);
+  assert(!ran(), `clean ran the branch name: ${ran()}`);
+  assert(clean.candidates.some(c => c.branch === branch && c.reasons.includes('merged into main')), 'clean sees the merged branch');
+  const removed = assertJSON(run("remove 'x$(touch' --json", { cwd: repo }).output);
+  assert(!ran(), `remove ran the branch name: ${ran()}`);
+  assert(removed.branchDeleted === branch && !fs.existsSync(worktree), `remove: ${JSON.stringify(removed)}`);
 });
 
 test('create refuses an option-looking name before any side effect', () => {
