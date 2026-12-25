@@ -95,7 +95,16 @@ await item.click(); await sleep(3000);
 const m = page.url().match(/vault\\/([^/]+)\\/.*item\\/([^/?#]+)/); if (!m) { say('ABORT: item url'); throw new Error('url'); }
 await openTab(`https://app.rippling.com/rpass/share/vault/${m[1]}/item/${m[2]}?rpassId=${EXT}`); await sleep(8000);
 const table = () => page.evaluate(() => { const s = (document.querySelector('main') || document.body).innerText; const i = s.indexOf('People with access'); const j = s.indexOf('Preview people'); return s.slice(i, j > i ? j : i + 800).replace(/\\s+/g, ' '); });
-const row = who => page.locator('tr,[role=row]').filter({ hasText: who }).first();
+const norm = s => s.replace(/→/g, '>').replace(/\\s+/g, ' ').trim();
+// A row may show a group by its full path or only its last part ("Teams > Org > Team" or "Team").
+const isNamed = (shown, who) => !!norm(shown) && ` > ${norm(who)}`.endsWith(` > ${norm(shown)}`);
+async function row(who) {
+  const rows = await page.evaluate(() => [...document.querySelectorAll('tr,[role=row]')]
+    .map(r => [r, ...r.querySelectorAll('*')].flatMap(e => (e.innerText || '').split(/[\\n\\t]+/))));
+  const hits = rows.flatMap((texts, i) => texts.some(t => isNamed(t, who)) ? [i] : []);
+  if (hits.length !== 1) { say('ABORT:', JSON.stringify(who), 'is the exact name of', hits.length, 'rows, nothing saved;', await table()); throw new Error('ambiguous row'); }
+  return page.locator('tr,[role=row]').nth(hits[0]);
+}
 for (const who of ADD) {
   const box = page.getByPlaceholder('Search for people or groups');
   await box.click(); await sleep(600); await box.fill(''); await box.type(who.split(/ [>→] /).pop(), { delay: 70 }); await sleep(3500);
@@ -104,9 +113,9 @@ for (const who of ADD) {
   if (n !== 1) { say('ABORT:', JSON.stringify(who), 'matched', n, 'entries'); throw new Error('ambiguous'); }
   await opts.first().click(); await sleep(1500);
 }
-for (const who of REMOVE) { await row(who.split(/ [>→] /).pop()).getByTestId('remove-recipient-icon').click(); await sleep(1200); }
+for (const who of REMOVE) { await (await row(who)).getByTestId('remove-recipient-icon').click(); await sleep(1200); }
 if (LEVEL) for (const who of [...ADD, ...CHANGE]) {
-  await row(who.split(/ [>→] /).pop()).locator('[role=combobox]').first().click(); await sleep(1200);
+  await (await row(who)).locator('[role=combobox]').first().click(); await sleep(1200);
   await page.locator('[role=option],li').filter({ hasText: new RegExp('^' + LEVEL) }).first().click(); await sleep(1200);
 }
 say('pending:', await table());

@@ -33,7 +33,7 @@ python3 $S remove --account <id> --name <note-name> --yes
 rm -f /tmp/note.env
 ```
 
-Each command exits 1 and prints `ABORT: ...` when a check fails: a name that matches several picker entries, a personal vault, or a field that did not take the value.
+Each command exits 1 and prints `ABORT: ...` when a check fails: a name that matches several picker entries, a `--remove`, `--set` or `--add` name that is not the exact displayed name of exactly one row on the share page (nothing is saved), a personal vault, or a field that did not take the value.
 
 ## What the page looks like
 
