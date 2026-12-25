@@ -1,6 +1,6 @@
 {
- "stem": "tw26-d02-01-market",
- "title": "Taiwan 2026 · Day 2 · Market",
+ "stem": "kt28-d02-01-market",
+ "title": "Kyoto 2028 · Day 2 · Market",
  "description": "Morning at the market.",
  "output_dir": ".",
  "size": [
@@ -10,7 +10,7 @@
  "fps": 25,
  "shots": [
   {
-   "src": "tw26-d02-01-market.mp4",
+   "src": "kt28-d02-01-market.mp4",
    "in": 0,
    "out": 20,
    "title": {

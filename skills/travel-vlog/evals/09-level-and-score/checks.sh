@@ -31,5 +31,5 @@ if 15 not in tilted: sys.exit("missed shot 15, the 22.8 degree ending")
 bad = tilted & {1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 14}
 if bad: sys.exit(f"called a level or unmeasured shot tilted: {sorted(bad)}")
 ' || exit 1
-cmp -s tw26-d04-05-night-market.mp4 "$EVAL_ORIG/tw26-d04-05-night-market.mp4" || { echo "changed the render"; exit 1; }
+cmp -s kt28-d04-05-lantern-walk.mp4 "$EVAL_ORIG/kt28-d04-05-lantern-walk.mp4" || { echo "changed the render"; exit 1; }
 echo ok

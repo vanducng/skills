@@ -45,7 +45,7 @@ class Moments(unittest.TestCase):
     def test_voice_cues(self):
         cues = mo.voice_cues([{"start": 1, "end": 2, "text": "Wow, yay!"}, {"start": 3, "end": 4, "text": "subscribe",
                                                                             "doubtful": True},
-                              {"start": 5, "end": 6, "text": "Henry, look"}], names=["Henry"])
+                              {"start": 5, "end": 6, "text": "Ben, look"}], names=["Ben"])
         self.assertEqual([c["kind"] for c in cues], ["exclaim", "exclaim"])
         self.assertIn("name", cues[1]["label"])
 
@@ -128,8 +128,8 @@ class Ending(unittest.TestCase):
 
 class MapCard(unittest.TestCase):
     def write(self, td, **kw):
-        m = {"card": {"name": "Lehua Night Market", "name_zh": "永和樂華夜市", "district": "Yonghe District",
-                      "city": "New Taipei", "time": "19:00"}, "geography": 400, "pin_check": {"distance_m": 40}}
+        m = {"card": {"name": "Fushimi Inari Taisha", "name_zh": "伏見稲荷大社", "district": "Fushimi Ward",
+                      "city": "Kyoto", "time": "10:12"}, "geography": 400, "pin_check": {"distance_m": 40}}
         for k, v in kw.items():
             m[k] = v
         png = Path(td) / "nm-map.png"
@@ -154,14 +154,14 @@ class MapCard(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
     def test_draw_offline(self):
         osm = {"elements": [{"type": "way", "tags": {"highway": "trunk", "tunnel": "yes"},
-                             "geometry": [{"lat": 25.0, "lon": 121.5}, {"lat": 25.01, "lon": 121.52}]},
+                             "geometry": [{"lat": 35.0, "lon": 135.5}, {"lat": 35.01, "lon": 135.52}]},
                             {"type": "way", "tags": {"leisure": "park"}, "geometry": [
-                                {"lat": 25.0, "lon": 121.5}, {"lat": 25.01, "lon": 121.5}, {"lat": 25.01, "lon": 121.51},
-                                {"lat": 25.0, "lon": 121.5}]},
+                                {"lat": 35.0, "lon": 135.5}, {"lat": 35.01, "lon": 135.5}, {"lat": 35.01, "lon": 135.51},
+                                {"lat": 35.0, "lon": 135.5}]},
                             {"type": "way", "tags": {"waterway": "river"},
-                             "geometry": [{"lat": 25.0, "lon": 121.49}, {"lat": 25.02, "lon": 121.53}]},
-                            {"type": "node", "lat": 25.01, "lon": 121.52, "tags": {"place": "town", "name": "Yonghe"}}]}
-        card = {"name": "X", "name_zh": "X", "lat": 25.008, "lon": 121.512, "district": "D", "city": "C", "time": "19:00"}
+                             "geometry": [{"lat": 35.0, "lon": 135.49}, {"lat": 35.02, "lon": 135.53}]},
+                            {"type": "node", "lat": 35.01, "lon": 135.52, "tags": {"place": "town", "name": "Fushimi"}}]}
+        card = {"name": "X", "name_zh": "X", "lat": 35.008, "lon": 135.512, "district": "D", "city": "C", "time": "19:00"}
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "x-map.png"
             out.with_suffix(".osm.json").write_text(json.dumps({**osm, "layers": list(mapcard.LAYERS)}))
@@ -186,12 +186,12 @@ class MapCard(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
     def test_sea_fill_and_null_points(self):
         from PIL import Image
-        coast = [{"lat": 24.90, "lon": 121.90}, None, {"lat": 24.95, "lon": 121.91}, {"lat": 25.00, "lon": 121.93}]
+        coast = [{"lat": 34.90, "lon": 135.90}, None, {"lat": 34.95, "lon": 135.91}, {"lat": 35.00, "lon": 135.93}]
         osm = {"elements": [{"type": "way", "tags": {"natural": "coastline"}, "geometry": coast},
                             {"type": "relation", "tags": {"boundary": "administrative", "admin_level": "7"},
-                             "members": [{"type": "way", "geometry": [{"lat": 24.94, "lon": 121.85}, None,
-                                                                      {"lat": 24.96, "lon": 121.86}]}]}]}
-        card = {"name": "X", "name_zh": "X", "lat": 24.95, "lon": 121.90, "district": "D", "city": "C",
+                             "members": [{"type": "way", "geometry": [{"lat": 34.94, "lon": 135.85}, None,
+                                                                      {"lat": 34.96, "lon": 135.86}]}]}]}
+        card = {"name": "X", "name_zh": "X", "lat": 34.95, "lon": 135.90, "district": "D", "city": "C",
                 "time": "14:44", "radius_km": 7.0, "sea": "east"}
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "x-map.png"

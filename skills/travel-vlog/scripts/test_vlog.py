@@ -21,14 +21,14 @@ needs_ffmpeg = unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
 
 class Naming(unittest.TestCase):
     def test_good(self):
-        self.assertEqual(vlog.check_name("tw26-d01-01-arrival", "Taiwan 2026 · Day 1 · Arrival"), [])
+        self.assertEqual(vlog.check_name("kt28-d01-01-arrival", "Kyoto 2028 · Day 1 · Arrival"), [])
 
     def test_bad_stem(self):
-        self.assertTrue(vlog.check_name("Taiwan_day1_arrival"))
-        self.assertTrue(vlog.check_name("tw26-d1-01-arrival"))
+        self.assertTrue(vlog.check_name("Kyoto_day1_arrival"))
+        self.assertTrue(vlog.check_name("kt28-d1-01-arrival"))
 
     def test_day_mismatch(self):
-        errs = vlog.check_name("tw26-d02-01-market", "Taiwan 2026 · Day 3 · Market")
+        errs = vlog.check_name("kt28-d02-01-market", "Kyoto 2028 · Day 3 · Market")
         self.assertTrue(any("does not match" in e for e in errs))
 
 
@@ -49,8 +49,8 @@ class Views(unittest.TestCase):
 class Sound(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        (self.tmp / "LRV_20261125_080000_01_001.transcript.json").write_text(json.dumps({
-            "clip": "LRV_20261125_080000_01_001.lrv",
+        (self.tmp / "LRV_20280101_080000_01_001.transcript.json").write_text(json.dumps({
+            "clip": "LRV_20280101_080000_01_001.lrv",
             "segments": [
                 {"start": 1.0, "end": 3.0, "text": "nice view here"},
                 {"start": 5.0, "end": 7.0, "text": "mật khẩu là 4821"},
@@ -58,8 +58,8 @@ class Sound(unittest.TestCase):
             ]}))
 
     def edit(self, mute=()):
-        return {"stem": "tw26-d01-01-test", "transcripts": str(self.tmp),
-                "shots": [{"src": "/x/VID_20261125_080000_00_001.mp4", "in": 0, "out": 10, "mute": list(mute)}]}
+        return {"stem": "kt28-d01-01-test", "transcripts": str(self.tmp),
+                "shots": [{"src": "/x/VID_20280101_080000_00_001.mp4", "in": 0, "out": 10, "mute": list(mute)}]}
 
     def test_flags_unmuted_password_and_name(self):
         rep = vlog.sound_report(self.edit(), self.tmp, ["Lan"])
@@ -70,14 +70,14 @@ class Sound(unittest.TestCase):
         self.assertEqual(rep["flagged_unmuted"], [])
 
     def test_transcript_without_clip_key_matches_by_file_name(self):
-        f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
+        f = self.tmp / "LRV_20280101_080000_01_001.transcript.json"
         f.write_text(json.dumps({"segments": [{"start": 5.0, "end": 7.0, "text": "mật khẩu là 4821"}]}))
         rep = vlog.sound_report(self.edit(), self.tmp, [])
         self.assertEqual([r["source"][0] for r in rep["flagged_unmuted"]], [5.0])
 
     def test_missing_transcript(self):
         e = self.edit()
-        e["shots"][0]["src"] = "/x/VID_20261125_090000_00_002.mp4"
+        e["shots"][0]["src"] = "/x/VID_20280101_090000_00_002.mp4"
         self.assertTrue(vlog.sound_report(e, self.tmp, [])["missing"])
 
     @needs_ffmpeg
@@ -91,7 +91,7 @@ class Sound(unittest.TestCase):
 
     @needs_ffmpeg
     def test_transcribe_reads_whisper_output_for_a_clip_name_with_dots(self):
-        clip = self.tmp / "1128-085pm-MW2_-0.02-13.8_cp_fs.mp4"
+        clip = self.tmp / "clip-01_-0.02-13.8_cp_fs.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x36:d=1", "-f", "lavfi", "-i", "sine=d=1",
                         "-shortest", str(clip)], check=True)
         fake = self.tmp / "fake_whisper.py"
@@ -106,8 +106,8 @@ class Sound(unittest.TestCase):
         self.assertEqual([s["text"] for s in t["segments"]], ["hi"])
 
     def test_english_the_is_not_a_card_and_doubtful_hits_are_listen(self):
-        f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
-        f.write_text(json.dumps({"clip": "LRV_20261125_080000_01_001.lrv", "segments": [
+        f = self.tmp / "LRV_20280101_080000_01_001.transcript.json"
+        f.write_text(json.dumps({"clip": "LRV_20280101_080000_01_001.lrv", "segments": [
             {"start": 1.0, "end": 2.0, "text": "look at the waterfall"},
             {"start": 3.0, "end": 4.0, "text": "đưa thẻ đây"},
             {"start": 5.0, "end": 6.0, "text": "1 2 3 4 5 6 7 8 9", "doubtful": True}]}))
@@ -124,8 +124,8 @@ class Sound(unittest.TestCase):
             self.assertIsNotNone(vlog.FLAG_RE.search(s), s)
 
     def test_short_number_flags_only_beside_a_secret_word(self):
-        f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
-        f.write_text(json.dumps({"clip": "LRV_20261125_080000_01_001.lrv", "segments": [
+        f = self.tmp / "LRV_20280101_080000_01_001.transcript.json"
+        f.write_text(json.dumps({"clip": "LRV_20280101_080000_01_001.lrv", "segments": [
             {"start": 1.0, "end": 2.0, "text": "we landed in 2026"},
             {"start": 3.0, "end": 4.0, "text": "the PIN is 4821"}]}))
         rep = vlog.sound_report(self.edit(), self.tmp, [])
@@ -143,7 +143,7 @@ class Stills(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         (tmp / "map.png").write_bytes(b"png")
         p = tmp / "e.json"
-        p.write_text(json.dumps({"stem": "tw26-d02-01-test", "title": "Taiwan 2026 · Day 2 · Test",
+        p.write_text(json.dumps({"stem": "kt28-d02-01-test", "title": "Kyoto 2028 · Day 2 · Test",
                                  "output_dir": str(tmp), "shots": [{"still": str(tmp / "map.png"), "dur": 4}]}))
         e, _ = vlog.load_edit(str(p))
         s = e["shots"][0]
@@ -155,7 +155,7 @@ class Stills(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         (tmp / "map.png").write_bytes(b"png")
         p = tmp / "e.json"
-        p.write_text(json.dumps({"stem": "tw26-d02-01-test", "title": "Taiwan 2026 · Day 2 · Test", "output_dir": str(tmp),
+        p.write_text(json.dumps({"stem": "kt28-d02-01-test", "title": "Kyoto 2028 · Day 2 · Test", "output_dir": str(tmp),
                                  "shots": [{"src": str(p), "in": 0, "out": 5, "title": {"text": "T"}},
                                            {"still": str(tmp / "map.png"), "in": 0, "out": 6}]}))
         e, _ = vlog.load_edit(str(p), writing=False)
@@ -257,9 +257,9 @@ class People(unittest.TestCase):
 
 class ThumbLines(unittest.TestCase):
     def test_phrases_split_into_balanced_lines(self):
-        self.assertEqual(vlog.thumb_lines(["TAXI TO", "TAIPEI"]), ["TAXI TO", "TAIPEI"])
-        self.assertEqual(vlog.thumb_lines(["FIRST", "TIME", "TAIWAN"]), ["FIRST TIME", "TAIWAN"])
-        self.assertEqual(vlog.thumb_lines(["ZHONGSHAN", "WALK"]), ["ZHONGSHAN", "WALK"])
+        self.assertEqual(vlog.thumb_lines(["TAXI TO", "KYOTO"]), ["TAXI TO", "KYOTO"])
+        self.assertEqual(vlog.thumb_lines(["FIRST", "TIME", "KANSAI"]), ["FIRST TIME", "KANSAI"])
+        self.assertEqual(vlog.thumb_lines(["RIVERSIDE", "WALK"]), ["RIVERSIDE", "WALK"])
 
 
 class Steady(unittest.TestCase):
@@ -599,7 +599,7 @@ class Steady(unittest.TestCase):
 
 class Level(unittest.TestCase):
     def shot(self, **kw):
-        return {"src": "VID_20261128_193159_00_091.mp4", "in": 0, "out": 5, **kw}
+        return {"src": "VID_20280101_120000_00_001.mp4", "in": 0, "out": 5, **kw}
 
     def test_measured_tilt_less_roll_within_two_degrees(self):
         ok = self.shot(tilt_deg=19.8, view={"roll": -19.8})
@@ -615,7 +615,7 @@ class Level(unittest.TestCase):
     def test_a_shot_gravity_cannot_measure_needs_a_hand_reading(self):
         phone = {"src": "IMG_0806.MOV", "in": 0, "out": 5}
         baked = {"src": "c14.mp4", "in": 0, "out": 4}
-        sphere = {"src": "VID_20261128_065454_00_084.insv", "in": 0, "out": 5}
+        sphere = {"src": "VID_20280101_120000_00_002.insv", "in": 0, "out": 5}
         for s in (phone, baked, sphere, self.shot(tilt_deg=None)):
             self.assertIn("level not read", vlog.level_problems({"shots": [s]})[0])
         read = dict(baked, level_read={"deg": -0.4, "on": "the rail posts at 0.5, 2.0, 3.5 s"})
@@ -816,7 +816,7 @@ class Picture(unittest.TestCase):
 
     @needs_ffmpeg
     def test_seam_problems_flags_a_view_on_the_lens_join(self):
-        e = {"shots": [{"view": {"yaw": -110, "pitch": -30, "fov": 95}},  # the Duc flies 1:08 view
+        e = {"shots": [{"view": {"yaw": -110, "pitch": -30, "fov": 95}},
                        {"view": {"yaw": 0, "pitch": -30, "fov": 95}},
                        {"view": {"yaw": 170, "fov": 85, "yaw_end": 120}},
                        {"view": {"x": 0.5}},

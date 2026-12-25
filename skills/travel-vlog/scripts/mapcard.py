@@ -2,8 +2,8 @@
 pin, with the place's full location. Used by `vlog.py card`; `verify` reads the manifest it writes beside the PNG.
 
 The card JSON:
-  {"name": "Lehua Night Market", "name_zh": "樂華夜市", "lat": 25.0071, "lon": 121.5127,
-   "district": "Yonghe District", "city": "New Taipei", "time": "20:49", "from": "Taipei Main Station",
+  {"name": "Fushimi Inari Taisha", "name_zh": "伏見稲荷大社", "lat": 34.9671, "lon": 135.7727,
+   "district": "Fushimi Ward", "city": "Kyoto", "time": "10:12", "from": "Kyoto Station",
    "radius_km": 2.5, "sea": "east" (on a coast: the side the sea is on),
    "minor_roads": true (a town centre: tertiary streets too, so the grid around the pin shows), "font": "style/fonts/BeVietnamPro-Bold.ttf", "font_cjk": "/System/Library/Fonts/PingFang.ttc"}
 """
