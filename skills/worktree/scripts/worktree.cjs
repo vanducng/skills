@@ -904,14 +904,26 @@ const MISE_EXEC = {
 const MISE_ENTRY_RE = /^160000 |(^|[\t/])(\.?mise[^/]*|\.rtx[^/]*|\.tool-versions)(\/|$)|(^|[\t/])\.config\/?$/i;
 const MISE_CUSTOM_NAMES_RE = /(default|override)_\w*filename/i;
 
-function miseFilesMatchSource(sourceRoot, worktreeRoot) {
-  const list = (cwd, ...flags) => execFileSync('git', ['ls-files', '-z', '-s', ...flags], { ...MISE_EXEC, maxBuffer: Infinity, cwd }).split('\0');
-  const sourceIndex = new Set(list(sourceRoot));
-  // APFS opens a long-s or ligature spelling as the plain name, and HFS+ ignores zero-width characters.
-  const plain = entry => entry.normalize('NFKC').replace(/\p{DI}/gu, '');
-  const entries = list(worktreeRoot, '-o').filter(entry => MISE_ENTRY_RE.test(plain(entry)));
-  return entries.length > 0 && entries.every(entry => {
-    const [, indexed, file] = entry.match(/^(\d{6} \w+ \d\t)?(.*)$/s);
+// Read from every parent folder without needing trust, and able to rename the configs that a trusted folder loads.
+const MISE_RC_RE = /miserc/i;
+
+function listIndex(cwd, ...flags) {
+  return execFileSync('git', ['ls-files', '-z', '-s', ...flags], { ...MISE_EXEC, maxBuffer: Infinity, cwd }).split('\0');
+}
+
+// APFS opens a long-s or ligature spelling as the plain name, and HFS+ ignores zero-width characters.
+function plainName(entry) {
+  return entry.normalize('NFKC').replace(/\p{DI}/gu, '');
+}
+
+function splitEntry(entry) {
+  return entry.match(/^(\d{6} \w+ \d\t)?(.*)$/s).slice(1);
+}
+
+function miseFilesMatchSource(sourceRoot, worktreeRoot, pattern) {
+  const sourceIndex = new Set(listIndex(sourceRoot));
+  return listIndex(worktreeRoot, '-o').filter(entry => pattern.test(plainName(entry))).every(entry => {
+    const [indexed, file] = splitEntry(entry);
     if (indexed && !sourceIndex.has(entry)) return false;
     if (indexed && entry.startsWith('160000 ')) return true;
     if (!fs.lstatSync(path.join(worktreeRoot, file)).isFile()) return false;
@@ -931,7 +943,8 @@ function sourceTrustsMiseConfig(sourceDir, worktreePath, rel) {
       .filter(line => line.endsWith(': trusted'))
       .map(line => fs.realpathSync(line.slice(0, -': trusted'.length).replace(/^~(?=\/|$)/, os.homedir())));
     if (!trusted.includes(sourceRoot) && !trusted.includes(fs.realpathSync(path.join(sourceDir, rel)))) return false;
-    return miseFilesMatchSource(sourceRoot, path.join(worktreePath, root));
+    return miseFilesMatchSource(sourceDir, worktreePath, MISE_RC_RE)
+      && miseFilesMatchSource(sourceRoot, path.join(worktreePath, root), MISE_ENTRY_RE);
   } catch {
     return false;
   }
@@ -941,7 +954,19 @@ function shellQuote(value) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+// mise trusts by path, so a record left by a removed worktree would vouch for the next branch created there.
+function dropOldMiseTrust(worktreePath) {
+  try {
+    const dirs = listIndex(worktreePath, '-o').filter(entry => MISE_ENTRY_RE.test(plainName(entry)))
+      .map(entry => plainName(splitEntry(entry)[1]).replace(/(^|\/)(\.config|\.?mise[^/]*|\.rtx[^/]*|\.tool-versions)(\/.*)?$/i, ''));
+    new Set(['', ...dirs]).forEach(dir => {
+      execFileSync('mise', ['trust', '--untrust', path.join(worktreePath, dir)], MISE_EXEC);
+    });
+  } catch { /* no mise, so nothing trusts the path */ }
+}
+
 function runMiseSetup(sourceDir, worktreePath) {
+  dropOldMiseTrust(worktreePath);
   const configs = findMiseConfigs(worktreePath);
   if (configs.length === 0) return { ran: false };
 

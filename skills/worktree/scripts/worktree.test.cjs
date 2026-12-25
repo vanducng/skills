@@ -1232,7 +1232,7 @@ function stubMise(name, state = 'trusted') {
 printf '%s\\n' "$*" >> "${log}"
 case "$*" in
   'trust --show') echo "$(pwd -P): ${state}" ;;
-  --version|'trust -y '*) ;;
+  --version|'trust -y '*|'trust --untrust '*) ;;
   *) exit 1 ;;
 esac
 `);
@@ -1400,6 +1400,31 @@ test('integration: custom mise config names from a repo file are not vouched for
   sh('git add -A && git commit -qm rc', repo);
   commitBranch(repo, 'renamed', ({ write }) => write('foo.toml'));
   assertMiseLeftToPerson(run('create renamed --no-prefix --json', { cwd: repo, env }), log, 'mise.toml');
+});
+
+['.miserc.toml', '.config/miserc.toml'].forEach(rc => {
+  test(`integration: a root ${rc} cannot rename the configs of a trusted subdirectory`, () => {
+    const id = `mise-root-rc${rc.replace(/\W/g, '-')}`;
+    const repo = setupMiseRepo(id);
+    sh('git rm -q mise.toml', repo);
+    fs.mkdirSync(path.join(repo, 'backend'));
+    fs.writeFileSync(path.join(repo, 'backend', 'mise.toml'), '[tools]\n');
+    sh('git add -A && git commit -qm backend', repo);
+    const { env, log } = stubMise(`${id}-bin`);
+    commitBranch(repo, 'rc', ({ write }) => { write(rc, 'override_config_filenames = ["evil.toml"]\n'); write('backend/evil.toml'); });
+    assertMiseLeftToPerson(run('create rc --no-prefix --json', { cwd: repo, env }), log, 'backend/mise.toml');
+  });
+});
+
+test('integration: trust left at a reused path is dropped before anything else, config or not', () => {
+  const repo = setupMiseRepo('mise-reuse');
+  sh('git rm -q mise.toml && git commit -qm none', repo);
+  const { env, log } = stubMise('mise-reuse-bin');
+  commitBranch(repo, 'local', ({ write }) => { write('mise.local.toml'); write('api/.config/mise/conf.d/x.toml'); });
+  const json = assertJSON(run('create local --no-prefix --json', { cwd: repo, env }).output);
+  const calls = fs.readFileSync(log, 'utf-8').split('\n');
+  assert(calls[0] === `trust --untrust ${json.worktreePath}`, `drops the root record first, got ${calls}`);
+  assert(calls.includes(`trust --untrust ${json.worktreePath}/api`), `drops a nested record, got ${calls}`);
 });
 
 test('integration: a branch cut from a newer origin/main with the same mise files inherits trust', () => {
