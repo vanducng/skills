@@ -71,7 +71,7 @@ twitter doctor          # always run this first
    - Curl `https://x.com/`, find the new `,N:"ondemand.s"` token shape.
    - Adjust the regexes in `_twikit_patch.py` if needed.
    - Track upstream community fixes at https://github.com/d60/twikit/issues/408 and https://github.com/iSarabjitDhiman/XClientTransaction.
-3. Re-run the phase-3 unit tests + write smoke gate (`tests/test_twikit_patch.py`, then `post → fetch → delete` round-trip).
+3. Re-run the phase-3 unit tests + write smoke gate (`tests/test_twikit_patch.py`, then the `post → fetch → delete` round-trip in `tests/integration_smoke.sh`, which posts a real tweet: only with the user's yes and `TWITTER_SMOKE_POST=1`).
 
 ---
 
