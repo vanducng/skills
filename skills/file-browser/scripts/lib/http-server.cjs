@@ -10,7 +10,7 @@ const url = require('url');
 
 const { renderSingleView, renderGallery, isMedia } = require('./media-renderer.cjs');
 const { renderMarkdownPage, isMarkdown } = require('./markdown-page.cjs');
-const { renderTextView, renderTableView, renderPdfView, renderHtmlView, classify: classifyText } = require('./text-renderer.cjs');
+const { renderTextView, renderTableView, renderPdfView, renderHtmlView, HTML_SANDBOX, classify: classifyText } = require('./text-renderer.cjs');
 const { listDir, searchTree } = require('./tree-api.cjs');
 
 let allowedBaseDirs = [];
@@ -244,7 +244,7 @@ function createHttpServer(options) {
       }
       // Opaque origin: a script in the file cannot read other /file/ paths.
       if (/^(text\/html|image\/svg)/.test(getMimeType(filePath))) {
-        res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-popups allow-forms');
+        res.setHeader('Content-Security-Policy', `sandbox ${HTML_SANDBOX}`);
       }
       streamFile(req, res, filePath);
       return;

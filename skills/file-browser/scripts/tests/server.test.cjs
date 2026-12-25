@@ -339,17 +339,17 @@ async function main() {
   });
 
   await test('HTML and SVG files are served with an opaque origin', async () => {
-    const want = 'sandbox allow-scripts allow-popups allow-forms';
+    const tokens = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
     for (const name of ['untrusted.html', 'untrusted.svg']) {
       const p = path.join(sandbox, name);
       fs.writeFileSync(p, '<svg xmlns="http://www.w3.org/2000/svg"/>');
       for (const suffix of ['', '?raw=1']) {
         const csp = (await get(port, '/file' + p + suffix)).headers['content-security-policy'];
-        if (csp !== want) throw new Error(`${name}${suffix}: ${csp}`);
+        if (csp !== `sandbox ${tokens}`) throw new Error(`${name}${suffix}: ${csp}`);
       }
     }
     const page = (await get(port, `/view?file=${encodeURIComponent(path.join(sandbox, 'untrusted.html'))}`)).body.toString();
-    if (!page.includes('sandbox="allow-scripts allow-popups allow-forms"')) throw new Error('iframe sandbox attribute');
+    if (!page.includes(`sandbox="${tokens}"`)) throw new Error('iframe sandbox attribute');
     if ((await get(port, '/file' + txtPath)).headers['content-security-policy']) throw new Error('CSP on a text file');
   });
 
