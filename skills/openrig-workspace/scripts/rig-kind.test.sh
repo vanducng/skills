@@ -76,6 +76,10 @@ else
   echo "  - PROJECTS_ROOT or yq not set: template comparison skipped"
 fi
 
+echo "rig-arena.cjs"
+# validate.yml runs this file and has no line for the arena suite, so it rides along here.
+if out="$(node --test "$DIR/rig-arena.test.cjs" 2>&1)"; then ok "rig-arena.test.cjs passes"; else bad "rig-arena.test.cjs fails"; echo "$out"; fi
+
 echo
 echo "$pass passed, $fail failed"
 [[ "$fail" == 0 ]]
