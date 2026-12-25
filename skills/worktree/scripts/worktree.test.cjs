@@ -1258,7 +1258,7 @@ test('integration: a mise config the source checkout trusts is trusted on create
   assert(result.success, `create failed: ${result.output} ${result.stderr}`);
   const json = assertJSON(result.output);
   assert(json.mise && json.mise.ran === true, 'mise setup ran');
-  assert(json.mise.trusted === true, 'mise config trusted');
+  assert(JSON.stringify(json.mise.trusted) === '["mise.toml"]', 'mise config trusted');
   assert(json.mise.installed !== true, 'install is suggested, not run');
   assert((json.mise.configs || []).includes('mise.toml'), 'reports mise.toml');
   assert((json.suggestedInstalls || []).some(s => s.dir === '.' && s.command === 'mise install -y'),
@@ -1420,6 +1420,23 @@ test('integration: a branch cut from a newer origin/main with the same mise file
   assert(fs.existsSync(path.join(json.worktreePath, 'src', 'promise.ts')), 'the branch comes from the newer base');
   assert(json.mise.ran === true, `trust is inherited, got ${JSON.stringify(json.mise)}`);
   assert(fs.readFileSync(log, 'utf-8').includes(`trust -y ${json.worktreePath}/mise.toml`), 'trusts the new path');
+});
+
+test('integration: a config trusted next to one that is not is reported', () => {
+  const repo = setupMiseRepo('mise-partial');
+  fs.mkdirSync(path.join(repo, 'backend'));
+  fs.writeFileSync(path.join(repo, 'backend', 'mise.toml'), '[tools]\n');
+  sh('git add -A && git commit -qm nested', repo);
+  commitBranch(repo, 'partial', ({ write }) => write('mise.toml'));
+  const { env } = stubMise('mise-partial-bin');
+  const json = assertJSON(run('create partial --no-prefix --json', { cwd: repo, env }).output);
+  assert(json.mise.ran === false, 'setup is not complete');
+  assert(JSON.stringify(json.mise.trusted) === '["backend/mise.toml"]', `lists what was trusted, got ${JSON.stringify(json.mise)}`);
+  assert(JSON.stringify(json.mise.trustCommands) === JSON.stringify([`mise trust '${json.worktreePath}/mise.toml'`]), 'asks only for the rest');
+  assert(!json.suggestedInstalls.some(s => s.command.includes('mise')), 'mise install -y would trust the rest');
+  commitBranch(repo, 'partial-text', ({ write }) => write('mise.toml'));
+  const text = run('create partial-text --no-prefix', { cwd: repo, env }).output;
+  assert(/mise: trusted backend\/mise\.toml\n/.test(text), `text output names it, got ${text}`);
 });
 
 function setupPlainRepo(name, files = {}) {

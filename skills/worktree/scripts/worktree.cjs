@@ -299,11 +299,8 @@ function output(data) {
       if (data.portBase) {
         console.log(`\n🔌 Ports: ${data.portBase}-${data.portBase + 9} (PORT=${data.portBase}, in ${data.envWorktreeFile})`);
       }
-      if (data.mise && data.mise.ran) {
-        const miseBits = [];
-        if (data.mise.trusted) miseBits.push(`trusted ${(data.mise.configs || []).join(', ') || 'mise.toml'}`);
-        if (data.mise.installed) miseBits.push('installed tools');
-        if (miseBits.length) console.log(`\n🔧 mise: ${miseBits.join(', ')}`);
+      if (data.mise && data.mise.trusted && data.mise.trusted.length > 0) {
+        console.log(`\n🔧 mise: trusted ${data.mise.trusted.join(', ')}`);
       }
       if (data.suggestedInstalls && data.suggestedInstalls.length > 0) {
         console.log(`\n📦 Install dependencies:`);
@@ -967,6 +964,7 @@ function runMiseSetup(sourceDir, worktreePath) {
     return {
       ran: false,
       configs,
+      trusted,
       skipped: `${skipped}. A person should read the config, then run: ${trustCommands.join(' && ')}`,
       trustCommands
     };
@@ -975,7 +973,7 @@ function runMiseSetup(sourceDir, worktreePath) {
   return {
     ran: true,
     configs,
-    trusted: true,
+    trusted,
     installed: false,
     suggested: miseInstallSuggestions(configs)
   };
