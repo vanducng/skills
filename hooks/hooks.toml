@@ -13,7 +13,25 @@ event = "SessionStart"
 matcher = "startup|resume|clear|compact"
 
 [[hook]]
+file = "session-init.py"
+runtime = "python3"
+event = "codex.SessionStart"
+matcher = "startup|resume|clear|compact"
+
+[[hook]]
 file = "subagent-init.py"
+runtime = "python3"
+event = "SubagentStart"
+matcher = "*"
+
+[[hook]]
+file = "subagent-init.py"
+runtime = "python3"
+event = "codex.SubagentStart"
+matcher = "*"
+
+[[hook]]
+file = "team-context-inject.py"
 runtime = "python3"
 event = "SubagentStart"
 matcher = "*"
@@ -21,7 +39,7 @@ matcher = "*"
 [[hook]]
 file = "team-context-inject.py"
 runtime = "python3"
-event = "SubagentStart"
+event = "codex.SubagentStart"
 matcher = "*"
 
 [[hook]]
@@ -48,6 +66,12 @@ event = "codex.UserPromptSubmit"
 file = "scout-block.py"
 runtime = "python3"
 event = "PreToolUse"
+matcher = "Bash|Glob|Grep|Read|Edit|Write"
+
+[[hook]]
+file = "scout-block.py"
+runtime = "python3"
+event = "codex.PreToolUse"
 matcher = "Bash|Glob|Grep|Read|Edit|Write"
 
 [[hook]]
@@ -94,6 +118,12 @@ args = ["claude", "notification"]
 file = "pr-merge-guard.py"
 runtime = "python3"
 event = "PreToolUse"
+matcher = "Bash"
+
+[[hook]]
+file = "pr-merge-guard.py"
+runtime = "python3"
+event = "codex.PreToolUse"
 matcher = "Bash"
 
 # Also fire the notifier on Codex turns (wires ~/.codex/config.toml notify).
