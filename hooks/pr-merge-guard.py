@@ -57,7 +57,7 @@ def merges(cmd, cwd):
 
     Raises ValueError when the text alone does not tell them.
     """
-    cmd = re.sub(r"(?m)^\s*#.*$", "", cmd.replace("\\\n", " ")).strip()
+    cmd = re.sub(r"(?m)^\s*#.*$", "", cmd).strip()
     if NEEDS_SHELL.search(cmd) or TOKEN.sub("", cmd).strip():
         raise ValueError(cmd)
     commands, ops, found = [[]], [], []
@@ -150,7 +150,7 @@ def main():
         return 0
     if tool_name(data) != "Bash":
         return 0
-    cmd = tool_input(data).get("command", "") or ""
+    cmd = (tool_input(data).get("command", "") or "").replace("\\\n", " ")
     cwd = (data.get("cwd") or "").strip() or None
     try:
         found = merges(cmd, cwd)
