@@ -12,8 +12,13 @@ stdin; exit 2 + stderr blocks the tool; exit 0 allows. Fail-open on any error
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
+
+# The flags of `gh pr merge` that take a value, plus the inherited -R/--repo.
+VALUE_FLAG = re.compile(
+    r"--(?:author-email|body|body-file|match-head-commit|subject|repo)(?==|$)|-[dmrs]*[AbFtR]")
 
 
 def gh(args, cwd=None, timeout=15):
@@ -41,6 +46,55 @@ def tool_input(data):
     return value if isinstance(value, dict) else {}
 
 
+def commands(cmd):
+    """Split a shell command line into simple commands (lists of words), redirections dropped."""
+    text = re.sub(r"(?<=\s)\d+(?=[<>])", "", cmd.replace("\\\n", " "))  # 2>&1: the 2 is not a PR
+    lex = shlex.shlex(text, posix=True, punctuation_chars="();<>|&`\n")
+    lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+    found, redirect = [[]], False
+    try:
+        for tok in lex:
+            if tok and not tok.strip(lex.punctuation_chars):
+                redirect = "<" in tok or ">" in tok
+                if not redirect:
+                    found.append([])
+            elif redirect:
+                redirect = False
+            else:
+                found[-1].append(tok)
+    except ValueError:  # an unbalanced quote, as in heredoc prose
+        if "\n" in cmd:
+            return [c for line in cmd.split("\n") for c in commands(line)]
+    return found
+
+
+def merges(cmd, cwd):
+    """Yield (target, repo, cwd) for each `gh pr merge`; target None means the current branch."""
+    for words in commands(cmd):
+        if words[:1] == ["cd"] and len(words) > 1:
+            cwd = os.path.join(cwd or "", os.path.expanduser(words[1]))
+            continue
+        at = next((i for i, w in enumerate(words) if os.path.basename(w) == "gh"), None)
+        if at is None:
+            for w in words:
+                if "gh " in w:  # bash -lc "gh pr merge 77"
+                    yield from merges(w, cwd)
+            continue
+        args, names, repo = iter(words[at + 1:]), [], None
+        for arg in args:
+            flag = VALUE_FLAG.match(arg)
+            if flag:
+                value = arg[flag.end():] or next(args, "")
+                if flag.group().endswith(("--repo", "R")):
+                    repo = value.lstrip("=")
+            elif re.match(r"#(?!\d+$)", arg):
+                break
+            elif not arg.startswith("-"):
+                names.append(arg)
+        if names[:2] == ["pr", "merge"]:
+            yield (names[2] if len(names) > 2 else None), repo, cwd
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -51,45 +105,30 @@ def main():
     if tool_name(data) != "Bash":
         return 0
     cmd = tool_input(data).get("command", "") or ""
-    if not re.search(r"\bgh\s+pr\s+merge\b", cmd):
-        return 0
+    for target, repo, cwd in merges(cmd, (data.get("cwd") or "").strip() or None):
+        try:
+            # gh resolves the target, so the PR checked is the one it would merge.
+            pr = json.loads(gh(["pr", "view"] + ([target] if target else []) + (["-R", repo] if repo else [])
+                               + ["--json", "number,url"], cwd))
+            num = pr["number"]
+            host, owner, name = re.match(r"https?://([^/]+)/([^/]+)/([^/]+)/pull/", pr["url"]).groups()
+            q = ("query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"
+                 "pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved isOutdated}}}}}")
+            n = gh(["api", "graphql", "--hostname", host, "-f", "query=" + q, "-f", "o=" + owner, "-f", "r=" + name,
+                    "-F", "n=" + str(num),
+                    "--jq", "[.data.repository.pullRequest.reviewThreads.nodes[]"
+                            "|select(.isResolved==false and .isOutdated==false)]|length"], cwd)
+            unresolved = int(n or 0)
+        except Exception:
+            continue  # fail-open
 
-    # Resolve the repo the merge actually targets, not merely the session cwd:
-    # an explicit -R/--repo wins, else a leading `cd <dir> &&`, else the agent's cwd.
-    # Without this a cross-repo merge is checked against the wrong PR number.
-    cwd = (data.get("cwd") or "").strip() or None
-    m = re.search(r"(?:-R|--repo)[=\s]+([^\s|;&]+/[^\s|;&]+)", cmd)
-    repo_flag = m.group(1) if m else None
-    if not repo_flag:
-        m = re.search(r"^\s*cd\s+([^\s|;&]+)\s*&&", cmd)
-        if m:
-            cwd = os.path.expanduser(m.group(1).strip("'\""))
-
-    try:
-        m = re.search(r"\bgh\s+pr\s+merge\b[^|;&\n]*?\b(\d+)\b", cmd)
-        num = int(m.group(1)) if m else int(json.loads(gh(["pr", "view", "--json", "number"], cwd))["number"])
-        if repo_flag:
-            owner, name = repo_flag.split("/", 1)
-        else:
-            repo = json.loads(gh(["repo", "view", "--json", "owner,name"], cwd))
-            owner, name = repo["owner"]["login"], repo["name"]
-        q = ("query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"
-             "pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved isOutdated}}}}}")
-        n = gh(["api", "graphql", "-f", "query=" + q, "-f", "o=" + owner, "-f", "r=" + name,
-                "-F", "n=" + str(num),
-                "--jq", "[.data.repository.pullRequest.reviewThreads.nodes[]"
-                        "|select(.isResolved==false and .isOutdated==false)]|length"], cwd)
-        unresolved = int(n or 0)
-    except Exception:
-        return 0  # fail-open
-
-    if unresolved > 0:
-        sys.stderr.write(
-            f"\nBLOCKED: PR #{num} has {unresolved} unresolved review thread(s).\n"
-            f"  Review:  gh pr view {num} --comments\n"
-            f"           gh api repos/{owner}/{name}/pulls/{num}/comments --jq '.[].body'\n"
-            f"  Then resolve every thread before merging.\n")
-        return 2
+        if unresolved > 0:
+            sys.stderr.write(
+                f"\nBLOCKED: PR #{num} has {unresolved} unresolved review thread(s).\n"
+                f"  Review:  gh pr view {pr['url']} --comments\n"
+                f"           gh api repos/{owner}/{name}/pulls/{num}/comments --jq '.[].body'\n"
+                f"  Then resolve every thread before merging.\n")
+            return 2
     return 0
 
 

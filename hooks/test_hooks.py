@@ -37,6 +37,7 @@ HERDR_PANE_NAME = os.path.join(HOOKS_DIR, 'herdr-pane-name.py')
 TEAM_INJECT = os.path.join(HOOKS_DIR, 'team-context-inject.py')
 TASK_COMPLETED = os.path.join(HOOKS_DIR, 'task-completed-handler.py')
 TEAMMATE_IDLE = os.path.join(HOOKS_DIR, 'teammate-idle-handler.py')
+PR_MERGE_GUARD = os.path.join(HOOKS_DIR, 'pr-merge-guard.py')
 
 FIXED_SESSION_ID = '00000000-0000-0000-0000-000000000001'
 REAL_HOME = pwd.getpwuid(os.getuid()).pw_dir  # immune to HOME env changes
@@ -967,6 +968,91 @@ class SessionInitProjectTypeTest(HookTestBase):
         code, out, err = run_json(SESSION_INIT, {'session_id': 't', 'source': 'startup'}, cwd=d)
         self.assertEqual(code, 0, err)
         self.assertIn('Project: library', out)
+
+
+class PrMergeGuardTest(unittest.TestCase):
+    """A stub gh answers `pr view` from PRS, logs what was asked, and reports GH_THREADS open threads."""
+
+    STUB = """#!%s
+import json, os, sys
+a = sys.argv[1:]
+flag = lambda f: a[a.index(f) + 1] if f in a else None
+if a[:2] == ["pr", "view"]:
+    target = a[2] if not a[2].startswith("-") else ""
+    if target == "gone":
+        sys.exit("no pull requests found")
+    prs = {"": 900, "fix/ABC-123-login": 41}
+    if target.startswith("https://"):
+        url = target
+    else:
+        num = prs.get(target) or int(target)
+        url = "https://github.com/%%s/pull/%%d" %% (flag("-R") or "cwd/" + os.path.basename(os.getcwd()), num)
+    print(json.dumps({"number": int(url.rsplit("/", 1)[1]), "url": url}))
+elif a[:2] == ["api", "graphql"]:
+    f = dict(x.split("=", 1) for x in a if x[:2] in ("o=", "r=", "n="))
+    open(os.environ["GH_LOG"], "a").write("%%s/%%s#%%s\\n" %% (f["o"], f["r"], f["n"]))
+    print(os.environ["GH_THREADS"])
+""" % sys.executable
+
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix='vd-merge-'))
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        for d in ('bin', 'here', 'there', 'here/sub'):
+            os.mkdir(os.path.join(self.dir, d))
+        with open(os.path.join(self.dir, 'bin', 'gh'), 'w') as f:
+            f.write(self.STUB)
+        os.chmod(f.name, 0o755)
+
+    def guard(self, command, threads=0):
+        log = os.path.join(self.dir, 'log')
+        open(log, 'w').close()
+        code, _, err = run_json(
+            PR_MERGE_GUARD,
+            {'tool_name': 'Bash', 'tool_input': {'command': command}, 'cwd': os.path.join(self.dir, 'here')},
+            {'PATH': os.path.join(self.dir, 'bin') + os.pathsep + os.environ['PATH'], 'GH_LOG': log, 'GH_THREADS': str(threads)})
+        with open(log) as f:
+            return code, f.read().split(), err
+
+    def test_checks_the_pr_the_command_merges(self):
+        there = os.path.join(self.dir, 'there')
+        for command, want in [
+            ('gh pr merge 77 --squash', ['cwd/here#77']),
+            ('gh pr merge --squash', ['cwd/here#900']),
+            ('gh pr merge fix/ABC-123-login', ['cwd/here#41']),
+            ('gh pr merge https://github.com/o/r/pull/55 -s', ['o/r#55']),
+            ('gh pr merge --subject "Release 2" 77', ['cwd/here#77']),
+            ('gh pr merge -sdt "Release 2" -b "" --body="3 fixes" 77', ['cwd/here#77']),
+            ('gh pr merge --match-head-commit 123 --author-email=1@x.test --delete-branch=false', ['cwd/here#900']),
+            ('gh pr -R o/r merge 77', ['o/r#77']),
+            ('gh -R o/r pr merge 77', ['o/r#77']),
+            ('gh pr merge 77 --repo=o/r', ['o/r#77']),
+            ('gh pr merge -Ro/r 77', ['o/r#77']),
+            ('gh pr merge --squash 2>&1 | tail -1', ['cwd/here#900']),
+            ('gh pr merge --squash > out.txt', ['cwd/here#900']),
+            ('gh pr merge --squash  # then 12', ['cwd/here#900']),
+            (f'cd {there} && gh pr merge 77', ['cwd/there#77']),
+            (f'cd "{there}"\ngh pr merge 77', ['cwd/there#77']),
+            ('cd sub && gh pr merge 77', ['cwd/sub#77']),
+            ('sleep 5; gh pr merge 77 && gh pr view 12', ['cwd/here#77']),
+            ('gh pr merge gone; gh pr merge 77 -R o/r', ['o/r#77']),
+            ('gh pr merge \\\n  --squash \\\n  77', ['cwd/here#77']),
+            ('OUT=$(gh pr merge 77 2>&1)', ['cwd/here#77']),
+            (f'bash -lc "cd {there} && gh pr merge 77"', ['cwd/there#77']),
+            ("cat > n <<'EOF'\nit's\nEOF\ngh pr merge 77", ['cwd/here#77']),
+            ('gh pr view 77 && git merge 12', []),
+            ('git commit -m "fix: the gh pr merge guard"', []),
+        ]:
+            with self.subTest(command):
+                self.assertEqual(self.guard(command), (0, want, ''))
+
+    def test_blocks_on_unresolved_threads_and_names_the_pr(self):
+        code, _, err = self.guard('gh pr merge 77 -R o/r', threads=2)
+        self.assertEqual(code, 2)
+        self.assertIn('PR #77 has 2 unresolved', err)
+        self.assertIn('https://github.com/o/r/pull/77', err)
+
+    def test_a_gh_error_allows_the_merge(self):
+        self.assertEqual(self.guard('gh pr merge gone', threads=2), (0, [], ''))
 
 
 if __name__ == '__main__':
