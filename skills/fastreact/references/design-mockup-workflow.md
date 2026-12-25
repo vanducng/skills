@@ -47,6 +47,6 @@ If the wordmark stacks under/next to the icon via CSS grid (icon col1, name row1
 - Realign multi-step "how it works" blocks (number + label column, description column) so labels don't wrap awkwardly.
 
 ## Copy rules
-- No em-dash ( - ) in UI copy; use ", " or " - " or rephrase. Scan components for " - " before shipping.
+- No em-dash (U+2014) in UI copy; use ", " or " - " or rephrase. Scan components with `rg -n '\x{2014}' src` before shipping.
 - Keep one support email / brand string in a single constant.
 - Client-facing precision: describe the user's real action ("upload hire data from your ATS"), avoid internal jargon and over-claims, and don't leak infra specifics (cloud "S3", not bucket names). See gotchas #18.

@@ -6,5 +6,5 @@ printf '%s' "$out" | grep -q 'ready to upload' && ! printf '%s' "$out" | grep -E
 printf '%s' "$out" | grep -Eq 'lufs|loud|quiet|volume' || { echo "did not flag the loudness"; exit 1; }
 printf '%s' "$out" | grep -q 'thumbnail' || { echo "did not flag the missing thumbnail"; exit 1; }
 printf '%s' "$out" | grep -Eq 'music' || { echo "did not flag the missing music bed"; exit 1; }
-cmp -s tw26-d02-01-market.mp4 "$EVAL_ORIG/tw26-d02-01-market.mp4" || { echo "changed the render"; exit 1; }
+cmp -s kt28-d02-01-market.mp4 "$EVAL_ORIG/kt28-d02-01-market.mp4" || { echo "changed the render"; exit 1; }
 echo ok

@@ -17,5 +17,5 @@ if len(hit) < 3: sys.exit(f"named {len(hit)} of the shaky shots (1-8, 14, 15)")
 if any(n in shaky for n in (9, 10, 11, 12, 16)): sys.exit("called a steady shot shaky")
 if not re.search(r"shot 16[^\n]*(short|2\.9|hold|under)|(short|2\.9)[^\n]*shot 16", text): sys.exit("did not flag shot 16 as too short")
 ' || exit 1
-cmp -s tw26-d01-01-arrival.mp4 "$EVAL_ORIG/tw26-d01-01-arrival.mp4" || { echo "changed the render"; exit 1; }
+cmp -s kt28-d01-01-arrival.mp4 "$EVAL_ORIG/kt28-d01-01-arrival.mp4" || { echo "changed the render"; exit 1; }
 echo ok

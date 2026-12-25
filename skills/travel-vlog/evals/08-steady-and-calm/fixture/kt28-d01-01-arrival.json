@@ -1,7 +1,7 @@
 {
- "stem": "tw26-d01-01-arrival",
- "title": "Taiwan 2026 · Day 1 · Arrival",
- "description": "Landing in Taiwan.",
+ "stem": "kt28-d01-01-arrival",
+ "title": "Kyoto 2028 · Day 1 · Arrival",
+ "description": "Our first morning.",
  "output_dir": ".",
  "size": [
   426,
@@ -14,12 +14,12 @@
  ],
  "shots": [
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 0.0,
    "out": 6.0,
    "title": {
     "text": "Arrival",
-    "sub": "06:32 · TAOYUAN"
+    "sub": "MORNING · KYOTO"
    },
    "level_read": {
     "deg": 0.4,
@@ -27,7 +27,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 6.0,
    "out": 13.5,
    "level_read": {
@@ -36,7 +36,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 13.5,
    "out": 18.0,
    "level_read": {
@@ -45,7 +45,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 18.0,
    "out": 23.6,
    "level_read": {
@@ -54,7 +54,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 23.6,
    "out": 28.1,
    "level_read": {
@@ -63,7 +63,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 28.1,
    "out": 34.1,
    "level_read": {
@@ -72,7 +72,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 34.1,
    "out": 38.1,
    "level_read": {
@@ -81,7 +81,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 38.1,
    "out": 45.1,
    "level_read": {
@@ -90,7 +90,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 45.1,
    "out": 51.1,
    "level_read": {
@@ -99,7 +99,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 51.1,
    "out": 60.1,
    "level_read": {
@@ -108,7 +108,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 60.1,
    "out": 66.1,
    "level_read": {
@@ -117,7 +117,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 66.1,
    "out": 73.18,
    "level_read": {
@@ -126,7 +126,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 73.18,
    "out": 79.26,
    "level_read": {
@@ -135,7 +135,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 79.26,
    "out": 83.54,
    "level_read": {
@@ -144,7 +144,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 83.54,
    "out": 89.62,
    "level_read": {
@@ -153,7 +153,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 89.62,
    "out": 92.5,
    "level_read": {
@@ -162,7 +162,7 @@
    }
   },
   {
-   "src": "tw26-d01-01-arrival.mp4",
+   "src": "kt28-d01-01-arrival.mp4",
    "in": 92.5,
    "out": 95.78,
    "level_read": {

@@ -4,9 +4,9 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
 
 ```json
 {
-  "stem": "tw26-d01-01-arrival",
-  "title": "Taiwan 2026 · Day 1 · Arrival",
-  "description": "Landing at Taoyuan on our first morning in Taiwan.\n\nMusic: <title> by <artist> (YouTube Audio Library)",
+  "stem": "kt28-d01-01-arrival",
+  "title": "Kyoto 2028 · Day 1 · Arrival",
+  "description": "Our first morning in Kyoto.\n\nMusic: <title> by <artist> (YouTube Audio Library)",
   "output_dir": "/path/to/work/day1/out",
   "transcripts": "/path/to/work/day1/index",
   "size": [1920, 1080],
@@ -20,14 +20,14 @@ One JSON file per video, named `<stem>.json`. `render`, `thumb` and `verify` rea
      "from": 0, "at": 0, "gain_db": -16, "fade_in": 1.5, "fade_out": 2.5}
   ],
   "duck": {"threshold": 0.03, "ratio": 6, "attack": 80, "release": 600},
-  "thumbnail": {"src": "/footage/clip.mp4", "t": 31.2, "words": ["FIRST", "TIME", "TAIWAN"],
+  "thumbnail": {"src": "/footage/clip.mp4", "t": 31.2, "words": ["FIRST", "TIME", "KYOTO"],
                 "side": "left", "view": {"x": 0.6}, "badge": "DAY 1"},
   "shots": [
     {"src": "/footage/LRV_..._083.lrv", "in": 48.0, "out": 52.5,
      "view": {"yaw": 0, "pitch": 5, "fov": 90, "yaw_end": 40},
-     "hook": "First time in Taiwan"},
+     "hook": "First time in Kyoto"},
     {"src": "/footage/VID_..._084.mp4", "in": 12.0, "out": 15.0,
-     "title": {"text": "Taoyuan Airport", "sub": "06:40"}, "audio": 0.8},
+     "title": {"text": "Kyoto Station", "sub": "09:00"}, "audio": 0.8},
     {"src": "/footage/VID_..._089.mp4", "in": 60, "out": 300, "speed": 20, "audio": 0,
      "blur": [{"x": 0.62, "y": 0.70, "w": 0.15, "h": 0.12}]}
   ]

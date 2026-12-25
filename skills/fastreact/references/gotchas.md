@@ -59,7 +59,7 @@ Copy and IA should stay extensible (e.g. "your workspace for hire data, starting
 No pages/sites/docs the user didn't request. Route a docs site straight to the docs (no separate marketing landing). Don't auto-generate redundant docs that duplicate code/state and go stale.
 
 ### 14. Zero em-dashes, swept before commit
-No em-dash ( - ) anywhere - UI copy, placeholders, comments, generated text. Use a comma or rephrase. Sweep `grep -rn " - " src` and remove leftovers before committing; treat a stray em-dash as a bug.
+No em-dash (U+2014) anywhere - UI copy, placeholders, comments, generated text. Use a comma or rephrase. Sweep `rg -n '\x{2014}' src` and remove leftovers before committing; treat a stray em-dash as a bug.
 
 ### 15. Every modal needs a visible close button
 The shadcn `DialogContent` must render the top-right `DialogPrimitive.Close` (X). Put it in `components/ui/dialog.tsx` once so every dialog (upload, confirm, etc.) inherits it; don't rely on click-outside/Esc alone.

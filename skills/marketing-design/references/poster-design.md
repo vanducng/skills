@@ -59,7 +59,7 @@ Result: 5 calls with the same `--style` produce 5 visibly distinct posters that 
 ```bash
 ~/.claude/skills/.venv/bin/python3 scripts/poster/generate.py --topic "AI Conference"
 ~/.claude/skills/.venv/bin/python3 scripts/poster/generate.py --topic "AI Conference" --query "swiss" --aspect a2
-~/.claude/skills/.venv/bin/python3 scripts/poster/generate.py --topic "AI Conference" --style style-03-swiss-editorial --seed 42
+~/.claude/skills/.venv/bin/python3 scripts/poster/generate.py --topic "AI Conference" --style modern-editorial-typographic --seed 42
 ```
 
 Pipe the prompt into the image model of choice (Gemini Nano Banana 2, GPT Image, Imagen, Midjourney, etc.). The skill is model-agnostic - it emits text only.

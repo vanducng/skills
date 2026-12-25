@@ -7,20 +7,20 @@ Three services. Backend migrates + seeds on start; frontend builds in-container 
 services:
   postgres:
     image: postgres:16-alpine
-    environment: { POSTGRES_USER: ${POSTGRES_USER}, POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}, POSTGRES_DB: ${POSTGRES_DB} }
+    environment: { POSTGRES_USER: "${POSTGRES_USER}", POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: "${POSTGRES_DB}" }
     healthcheck: { test: ["CMD-SHELL","pg_isready -U $${POSTGRES_USER}"], interval: 5s, retries: 10 }
     volumes: [pgdata:/var/lib/postgresql/data]
-    ports: ["5436:5432"]          # pick a FREE host port
+    ports: ["127.0.0.1:5436:5432"]  # pick a FREE host port
   backend:
     build: { context: ./backend, dockerfile: Dockerfile.app }
     env_file: .env
     environment: { POSTGRES_HOST: postgres, POSTGRES_PORT: 5432 }
     depends_on: { postgres: { condition: service_healthy } }
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     healthcheck: { test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/livez')"], interval: 10s, retries: 12 }
   frontend:
-    build: { context: ./frontend, args: { VITE_API_BASE_URL: ${VITE_API_BASE_URL} } }
-    ports: ["8082:80"]            # pick a FREE host port
+    build: { context: ./frontend, args: { VITE_API_BASE_URL: "${VITE_API_BASE_URL}" } }
+    ports: ["127.0.0.1:8082:80"]  # pick a FREE host port
     depends_on: { backend: { condition: service_healthy } }
 volumes: { pgdata: {} }
 ```
@@ -31,6 +31,8 @@ Other local stacks commonly hold 5173, 5432-5435, 8000, 8080. Before `make up`:
 for p in 5173 8000 8080 5432 5436; do lsof -nP -iTCP:$p -sTCP:LISTEN >/dev/null && echo "$p busy" || echo "$p free"; done
 ```
 Set the frontend host port + `VITE_API_BASE_URL` + backend `CORS_ORIGINS` to agree (browser hits the published backend port directly).
+
+Every port binds to 127.0.0.1: this stack runs on sample passwords, so keep it off the network.
 
 ## backend/entrypoint.sh
 ```sh
@@ -52,6 +54,8 @@ Multi-stage: `node:22-slim` → `npm ci && npm run build` with `ARG VITE_API_BAS
 
 ## .env (gitignored) keys
 `APP_ENV, POSTGRES_HOST/PORT/USER/PASSWORD/DB, SECRET_KEY, JWT_SECRET, JWT_EXPIRY_HOURS, CORS_ORIGINS, GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI/ALLOWED_DOMAIN, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET, S3_PREFIX, ADMIN_EMAIL, ADMIN_PASSWORD, SEED_ON_START, VITE_API_BASE_URL`.
+
+`APP_ENV` defaults to `prod`, where the backend refuses to start unless `JWT_SECRET` has 32+ characters (`openssl rand -hex 32`). `.env.example` sets `APP_ENV=dev`; a backend run on the host without that `.env` needs `APP_ENV=dev` too.
 
 ## Run
 ```bash

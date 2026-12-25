@@ -1032,7 +1032,7 @@ def compress_ranges(xs: list[int], gap: int = 3) -> str:
 def check_name(stem: str, title: str | None = None) -> list[str]:
     errs = []
     if not STEM_RE.match(stem):
-        errs.append(f"stem {stem!r} is not <series>-d<dd>-<nn>-<topic-slug> (for example tw26-d01-01-arrival)")
+        errs.append(f"stem {stem!r} is not <series>-d<dd>-<nn>-<topic-slug> (for example kt28-d01-01-arrival)")
     if title is not None:
         if not TITLE_RE.match(title):
             errs.append(f"title {title!r} is not '<Series> · Day <d> · <Topic>'")
