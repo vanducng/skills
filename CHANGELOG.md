@@ -2,6 +2,18 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.116.0](https://github.com/vanducng/skills/compare/v1.115.3...v1.116.0) (2026-12-25)
+
+
+### Features
+
+* **git:** support GitLab merge requests with glab ([#776](https://github.com/vanducng/skills/issues/776)) ([403a327](https://github.com/vanducng/skills/commit/403a327897ae49ac4233648309d5aeb6ebcdea73))
+
+
+### Bug Fixes
+
+* **hooks:** dual-register Codex events for shared agent hooks ([#773](https://github.com/vanducng/skills/issues/773)) ([f83db61](https://github.com/vanducng/skills/commit/f83db61746cb2e8a6ecee5dd7ee8f441a3430fa8))
+
 ## [1.115.3](https://github.com/vanducng/skills/compare/v1.115.2...v1.115.3) (2026-12-25)
 
 
