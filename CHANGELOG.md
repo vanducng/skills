@@ -2,6 +2,14 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.116.1](https://github.com/vanducng/skills/compare/v1.116.0...v1.116.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **extract-taste:** use plain dashes in number ranges ([#786](https://github.com/vanducng/skills/issues/786)) ([50b39f5](https://github.com/vanducng/skills/commit/50b39f5f897471e3836287147718759bf2f91eb6))
+* **openrig-workspace:** rig-arena writes a seat or an edge only once the rig has it ([#785](https://github.com/vanducng/skills/issues/785)) ([4e97970](https://github.com/vanducng/skills/commit/4e97970b44e7a06abff1866419798ec722aa14d5))
+
 ## [1.116.0](https://github.com/vanducng/skills/compare/v1.115.3...v1.116.0) (2026-12-25)
 
 
