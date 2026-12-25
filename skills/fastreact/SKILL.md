@@ -44,7 +44,7 @@ Then write the real `.env` (gitignored) with DB + JWT + AWS/S3 + Google OAuth + 
 Structure + conventions: `references/project-structure.md`.
 
 ### 3. Build the backend (API-first)
-Implement under `backend/app/`: `apis/v1` thin routers, `services` stateless logic, `clients` I/O seams, `models` SQLModel tables, `schemas` Pydantic contracts, `core` config/db/security/exceptions/permissions, `dependencies` DI, `middleware`, `tasks/seed`. One Alembic migration per change. Auth = bcrypt + JWT (HS256) + optional Google OAuth (domain allowlist). S3 = boto3 wrapper in `clients/s3.py`. Verify: `uv sync && uv run python -c "import app.main" && uv run pytest`.
+Implement under `backend/app/`: `apis/v1` thin routers, `services` stateless logic, `clients` I/O seams, `models` SQLModel tables, `schemas` Pydantic contracts, `core` config/db/security/exceptions/permissions, `dependencies` DI, `middleware`, `tasks/seed`. One Alembic migration per change. Auth = bcrypt + JWT (HS256) + optional Google OAuth (domain allowlist). S3 = boto3 wrapper in `clients/s3.py`. Verify: `export APP_ENV=dev; uv sync && uv run python -c "import app.main" && uv run pytest`.
 Auth/RBAC/S3 patterns: `references/auth-rbac.md`.
 
 ### 4. Build the frontend (feature slices)

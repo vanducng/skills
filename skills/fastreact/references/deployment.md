@@ -21,7 +21,7 @@ GitHub main ──OIDC──> ECR (by SHA) ──Ansible/SSM──> EC2 (private
 - Amazon Linux 2023, `t3.medium`, in a **PRIVATE** subnet (no public IP).
 - **Instance profile** (IAM role), no static AWS keys on the box. App reads creds via boto3 default chain.
 - IMDSv2 required (`http_tokens = required`). Encrypted gp3 root volume.
-- Runs docker compose (compose file + `.env` rendered by Ansible from Secrets Manager).
+- Runs docker compose (compose file + `.env` rendered by Ansible from Secrets Manager). Set `APP_ENV=prod` and a random 32+ character `JWT_SECRET`, or the backend refuses to start. The scaffolded compose binds its ports to 127.0.0.1 for local dev: publish the frontend/backend ports here so the ALB can reach them.
 - Access via SSM Session Manager only. **No port 22, no SSH key pair.**
 
 ## Edge: ALB

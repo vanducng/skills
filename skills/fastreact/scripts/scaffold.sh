@@ -45,6 +45,7 @@ POSTGRES_USER=${SLUG}_user
 POSTGRES_PASSWORD=change-me
 POSTGRES_DB=${SLUG}
 SECRET_KEY=change-me
+# Unless APP_ENV=dev the backend refuses to start until this is 32+ random characters: openssl rand -hex 32
 JWT_SECRET=change-me
 JWT_EXPIRY_HOURS=8
 CORS_ORIGINS=http://localhost:5173,http://localhost:8080
@@ -77,13 +78,13 @@ services:
       timeout: 5s
       retries: 10
     volumes: [pgdata:/var/lib/postgresql/data]
-    ports: ["5436:5432"]
+    ports: ["127.0.0.1:5436:5432"]
   backend:
     build: { context: ./backend, dockerfile: Dockerfile.app }
     env_file: .env
     environment: { POSTGRES_HOST: postgres, POSTGRES_PORT: 5432 }
     depends_on: { postgres: { condition: service_healthy } }
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/livez')"]
       interval: 10s
@@ -92,8 +93,8 @@ services:
   frontend:
     build:
       context: ./frontend
-      args: { VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1} }
-    ports: ["8082:80"]
+      args: { VITE_API_BASE_URL: "${VITE_API_BASE_URL:-http://localhost:8000/api/v1}" }
+    ports: ["127.0.0.1:8082:80"]
     depends_on: { backend: { condition: service_healthy } }
 volumes: { pgdata: {} }
 EOF
@@ -107,7 +108,7 @@ logs:; docker compose logs -f --tail=120
 ps:; docker compose ps
 seed:; docker compose exec backend python -m app.tasks.seed
 migrate:; docker compose exec backend alembic upgrade head
-be-test:; cd backend && uv run pytest
+be-test:; cd backend && APP_ENV=dev uv run pytest
 fe-test:; cd frontend && npm run test --silent || true
 EOF
 
@@ -184,7 +185,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-    app_env: str = "dev"
+    app_env: str = "prod"  # fail closed: local dev opts in with APP_ENV=dev
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_user: str = "postgres"
@@ -221,7 +222,10 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    s = Settings()
+    if s.app_env != "dev" and len(s.jwt_secret.strip()) < 32:
+        raise RuntimeError("JWT_SECRET needs 32+ random characters (openssl rand -hex 32) unless APP_ENV=dev")
+    return s
 
 
 settings = get_settings()
