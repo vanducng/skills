@@ -184,11 +184,10 @@ function events(req, res, dir) {
   req.on("close", () => { clearInterval(beat); clients.get(dir).delete(res); });
 }
 
-function staticFile(req, res, url) {
-  const p = decodeURIComponent(url.pathname);
+function staticFile(req, res, url, p) {
   if (url.searchParams.get("k") === token) {
     // Set the cookie, then drop the token from the address bar and history.
-    res.writeHead(302, { "Set-Cookie": `board_k=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, Location: p.endsWith("/") ? "./" : path.basename(p) });
+    res.writeHead(302, { "Set-Cookie": `board_k=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, Location: p.endsWith("/") ? "./" : encodeURIComponent(path.basename(p)) });
     return res.end();
   }
   if (p.split("/").some(s => s.startsWith(".")) || p.includes("/feedback/")) return end(res, 404, "Not found");
@@ -197,7 +196,7 @@ function staticFile(req, res, url) {
   let stat;
   try { stat = fs.statSync(file); } catch { return end(res, 404, "Not found"); }
   if (stat.isDirectory()) {
-    if (!p.endsWith("/")) { res.writeHead(301, { Location: `${path.basename(p)}/${url.search}` }); return res.end(); }
+    if (!p.endsWith("/")) { res.writeHead(301, { Location: `${encodeURIComponent(path.basename(p))}/${url.search}` }); return res.end(); }
     file = path.join(file, "index.html");
     try { stat = fs.statSync(file); } catch { return end(res, 404, "Not found"); } // the page's own mtime makes the ETag, never its folder's
   }
@@ -208,13 +207,15 @@ function staticFile(req, res, url) {
   const zip = /^(text\/|application\/(json|javascript)|image\/svg)/.test(type) && /\bgzip\b/.test(req.headers["accept-encoding"] || "");
   res.writeHead(200, zip ? { ...headers, "Content-Encoding": "gzip" } : headers);
   if (req.method === "HEAD") return res.end();
-  (zip ? fs.createReadStream(file).pipe(zlib.createGzip()) : fs.createReadStream(file)).pipe(res);
+  const body = fs.createReadStream(file).on("error", () => res.destroy());
+  (zip ? body.pipe(zlib.createGzip()) : body).pipe(res);
 }
 
 http.createServer((req, res) => {
-  const url = new URL(req.url, "http://board.local");
-  const m = decodeURIComponent(url.pathname).match(boardRoute);
-  if (!m) return req.method === "GET" || req.method === "HEAD" ? staticFile(req, res, url) : end(res, 405, "Method not allowed");
+  let url, pathname;
+  try { url = new URL(req.url, "http://board.local"); pathname = decodeURIComponent(url.pathname); } catch { return end(res, 400, "Bad request"); }
+  const m = pathname.match(boardRoute);
+  if (!m) return req.method === "GET" || req.method === "HEAD" ? staticFile(req, res, url, pathname) : end(res, 405, "Method not allowed");
   const dir = path.join(root, m[1], m[2], m[3]);
   if (!fs.existsSync(path.join(dir, "board.json"))) return end(res, 404, "No such board");
   if (m[4] === "events" && req.method === "GET") return events(req, res, dir);

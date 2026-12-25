@@ -49,6 +49,9 @@ org 'watch_access:
     - {account: u2, post: never}'
 expect "a list where every entry is never passes" 0 "ok:"
 org 'watch_access:
+  - aside: {account: u1, post: allowed}'
+expect "a watch_access of the wrong shape fails" 1 "could not be read"
+org 'watch_access:
   gog: {account: a, readonly: true}'
 expect "no aside entry passes" 0 "ok:"
 org 'conversations: []'

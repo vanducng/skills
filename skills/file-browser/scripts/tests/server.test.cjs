@@ -285,6 +285,107 @@ async function main() {
     if (r.status !== 403) throw new Error(`expected 403 got ${r.status}`);
   });
 
+  await test('malformed percent-encoding returns 400 and the server stays up', async () => {
+    const r = await get(port, '/%ff');
+    if (r.status !== 400) throw new Error(`expected 400 got ${r.status}`);
+    if ((await get(port, '/')).status !== 200) throw new Error('server did not survive');
+  });
+
+  await test('an unreadable file does not stop the server', async () => {
+    for (const name of ['locked.md', 'locked.txt', 'locked.png']) {
+      const locked = path.join(sandbox, name);
+      fs.writeFileSync(locked, 'x');
+      fs.chmodSync(locked, 0);
+      for (const route of ['/file' + locked, '/view?file=' + encodeURIComponent(locked)]) await get(port, route).catch(() => {});
+      fs.unlinkSync(locked);
+    }
+    if ((await get(port, '/')).status !== 200) throw new Error('server did not survive');
+  });
+
+  await test('unknown Host is refused; loopback names pass', async () => {
+    for (const [host, want] of [
+      ['evil.example', 403], ['localhost.evil.example', 403], ['192.0.2.7', 403],
+      [`localhost:${port}`, 200], ['127.0.0.1', 200], [`[::1]:${port}`, 200]
+    ]) {
+      const r = await get(port, '/file' + txtPath, { Host: host });
+      if (r.status !== want) throw new Error(`${host}: expected ${want} got ${r.status}`);
+    }
+  });
+
+  await test('--host value, FILE_BROWSER_ALLOWED_HOSTS and 0.0.0.0 widen the Host check', async () => {
+    const statusFor = async (bindHost, header) => {
+      const s = createHttpServer({ assetsDir, host: bindHost });
+      await new Promise((r) => s.listen(0, '127.0.0.1', r));
+      const r = await get(s.address().port, '/', { Host: header });
+      s.close();
+      return r.status;
+    };
+    process.env.FILE_BROWSER_ALLOWED_HOSTS = 'box.tail.example, Other.example';
+    const lan = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal);
+    const cases = [
+      ['localhost', 'box.tail.example', 200], ['localhost', 'other.example:443', 200],
+      ['192.0.2.7', '192.0.2.7:3556', 200], ['localhost', '192.0.2.7', 403],
+      ['0.0.0.0', os.hostname(), 200], ['localhost', 'some-host', 403], ['0.0.0.0', 'evil.example', 403]
+    ];
+    if (lan) cases.push(['0.0.0.0', `${lan.address}:3556`, 200], ['localhost', lan.address, 403]);
+    try {
+      for (const [bindHost, header, want] of cases) {
+        const got = await statusFor(bindHost, header);
+        if (got !== want) throw new Error(`--host ${bindHost}, Host ${header}: expected ${want} got ${got}`);
+      }
+    } finally {
+      delete process.env.FILE_BROWSER_ALLOWED_HOSTS;
+    }
+  });
+
+  await test('HTML and SVG files are served with an opaque origin', async () => {
+    const tokens = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
+    for (const name of ['untrusted.html', 'untrusted.svg']) {
+      const p = path.join(sandbox, name);
+      fs.writeFileSync(p, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+      for (const suffix of ['', '?raw=1']) {
+        const csp = (await get(port, '/file' + p + suffix)).headers['content-security-policy'];
+        if (csp !== `sandbox ${tokens}`) throw new Error(`${name}${suffix}: ${csp}`);
+      }
+    }
+    const page = (await get(port, `/view?file=${encodeURIComponent(path.join(sandbox, 'untrusted.html'))}`)).body.toString();
+    if (!page.includes(`sandbox="${tokens}"`)) throw new Error('iframe sandbox attribute');
+    if ((await get(port, '/file' + txtPath)).headers['content-security-policy']) throw new Error('CSP on a text file');
+  });
+
+  await test('a file that is not a script cannot be loaded as one', async () => {
+    for (const name of ['.env', 'conf.toml', 'credentials', 'sibling.js']) {
+      const p = path.join(sandbox, name);
+      fs.writeFileSync(p, 'KEY = "x"\n');
+      for (const headers of [{}, { Range: 'bytes=0-3' }]) {
+        const h = (await get(port, '/file' + p, headers)).headers;
+        if (h['x-content-type-options'] !== 'nosniff') throw new Error(`${name}: no nosniff`);
+        if (h['content-type'].includes('javascript') !== name.endsWith('.js')) throw new Error(`${name}: ${h['content-type']}`);
+      }
+      fs.unlinkSync(p);
+    }
+  });
+
+  await test('a markdown document cannot run a script', async () => {
+    const p = path.join(sandbox, 'untrusted.md');
+    fs.writeFileSync(p, [
+      '---', 'note: "$`1;evil();//</script><!--<script>"', '---', '# T', '',
+      '<script>evil()</script>', '<script nonce="{{nonce}}" src="/file/x.js"></script>', '', "`IFS=$'x'`", ''
+    ].join('\n'));
+    const [a, b] = [await get(port, `/view?file=${encodeURIComponent(p)}`), await get(port, `/view?file=${encodeURIComponent(p)}`)];
+    const csp = a.headers['content-security-policy'] || '';
+    const nonce = (/^script-src 'nonce-([^']+)'; object-src 'none'; base-uri 'none'$/.exec(csp) || [])[1];
+    if (!nonce) throw new Error(`CSP: ${csp}`);
+    if (b.headers['content-security-policy'] === csp) throw new Error('nonce reused');
+    const html = a.body.toString();
+    const trusted = html.split(`<script nonce="${nonce}"`).slice(1).map((s) => s.slice(0, s.indexOf('</script>')));
+    if (trusted.length !== 6) throw new Error(`expected the page's 6 scripts, got ${trusted.length}`);
+    const front = trusted.find((s) => s.includes('__frontmatter'));
+    if (JSON.parse(front.match(/= (.*);/)[1]).note !== '$`1;evil();//</script><!--<script>') throw new Error('frontmatter mangled');
+    if (!html.includes('<script>evil()</script>') || !html.includes('<script nonce="{{nonce}}"')) throw new Error('document text rewritten');
+    if (!html.includes('IFS=$&#39;x&#39;')) throw new Error('$ sequence in document text rewritten');
+  });
+
   await test('missing query params return 400', async () => {
     const r = await get(port, '/view');
     if (r.status !== 400) throw new Error(`expected 400 got ${r.status}`);

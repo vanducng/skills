@@ -53,23 +53,27 @@ function renderMarkdownPage(filePath, assetsDir, opts = {}) {
     fbSidebar ? 'has-fb-sidebar' : ''
   ].filter(Boolean).join(' ');
 
-  let rendered = template
-    .replace(/\{\{title\}\}/g, title)
-    .replace('{{toc}}', tocHtml)
-    .replace('{{nav-sidebar}}', navSidebar)
-    .replace('{{nav-footer}}', navFooter)
-    .replace('{{content}}', html)
-    .replace('{{has-plan}}', bodyClasses)
-    .replace('{{frontmatter}}', JSON.stringify(frontmatter || {}))
-    .replace('{{back-button}}', backButton)
-    .replace('{{header-nav}}', headerNav);
-
   if (fbSidebar) {
-    rendered = rendered
-      .replace('</head>', `  ${ROOT_PERSIST_HEAD_SCRIPT}\n  <link rel="stylesheet" href="/assets/sidebar.css" />\n</head>`)
-      .replace(/<body([^>]*)>/, `<body$1>\n  ${fbSidebar}`);
+    template = template
+      .replace('</head>', () => `  ${ROOT_PERSIST_HEAD_SCRIPT}\n  <link rel="stylesheet" href="/assets/sidebar.css" />\n</head>`)
+      .replace(/<body[^>]*>/, (tag) => `${tag}\n  ${fbSidebar}`);
   }
-  return rendered;
+
+  const values = {
+    title,
+    toc: tocHtml,
+    'nav-sidebar': navSidebar,
+    'nav-footer': navFooter,
+    content: html,
+    'has-plan': bodyClasses,
+    frontmatter: JSON.stringify(frontmatter || {}).replace(/</g, '\\u003c'),
+    'back-button': backButton,
+    'header-nav': headerNav
+  };
+  // Nonces first, then one pass: document text is never scanned again, so it cannot pick up a nonce.
+  return template
+    .replace(/<script/g, `<script nonce="${opts.nonce}"`)
+    .replace(/\{\{([\w-]+)\}\}/g, (_, key) => values[key]);
 }
 
 const MARKDOWN_EXTS = new Set(['.md', '.markdown', '.mdx']);

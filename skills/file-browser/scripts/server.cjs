@@ -189,7 +189,7 @@ async function main() {
   if (home && !allowedDirs.includes(home)) allowedDirs.push(home);
 
   const treeRoot = resolved.type === 'file' ? path.dirname(resolved.path) : resolved.path;
-  const server = createHttpServer({ assetsDir, allowedDirs, treeRoot });
+  const server = createHttpServer({ assetsDir, allowedDirs, treeRoot, host: args.host });
 
   server.listen(port, args.host, () => {
     const { url, networkUrl } = buildUrl(args.host, port, resolved.type, resolved.path);

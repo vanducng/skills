@@ -2,13 +2,15 @@
 // Path traversal guard: resolved paths must live under an allowedDir.
 
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const url = require('url');
 
 const { renderSingleView, renderGallery, isMedia } = require('./media-renderer.cjs');
 const { renderMarkdownPage, isMarkdown } = require('./markdown-page.cjs');
-const { renderTextView, renderTableView, renderPdfView, renderHtmlView, classify: classifyText } = require('./text-renderer.cjs');
+const { renderTextView, renderTableView, renderPdfView, renderHtmlView, HTML_SANDBOX, classify: classifyText } = require('./text-renderer.cjs');
 const { listDir, searchTree } = require('./tree-api.cjs');
 
 let allowedBaseDirs = [];
@@ -24,12 +26,30 @@ function isPathSafe(filePath, allowedDirs = allowedBaseDirs) {
   return allowedDirs.some((dir) => resolved === dir || resolved.startsWith(dir + path.sep));
 }
 
+const bareHost = (h) => String(h || '').trim().toLowerCase()
+  .replace(/^(\[.*\]|[^:]*):\d+$/, '$1')
+  .replace(/^\[|\]$/g, '');
+
+// A rebound DNS name reaches this server as same-origin, so only known names may ask.
+function hostChecker(bindHost) {
+  const extra = (process.env.FILE_BROWSER_ALLOWED_HOSTS || '').split(',');
+  const names = new Set(['localhost', '127.0.0.1', '::1', bindHost, ...extra].map(bareHost).filter(Boolean));
+  const allInterfaces = bindHost === '0.0.0.0' || bindHost === '::';
+  return (header) => {
+    const name = bareHost(header);
+    if (names.has(name)) return true;
+    return allInterfaces && (name === os.hostname().toLowerCase() ||
+      Object.values(os.networkInterfaces()).flat().some((i) => i.address === name));
+  };
+}
+
 function sanitizeErrorMessage(message) {
   return String(message).replace(/\/[^\s'"<>]+/g, '[path]');
 }
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
@@ -117,6 +137,8 @@ function streamFile(req, res, filePath, skipValidation = false) {
     return;
   }
 
+  // Without it a browser runs any file type, such as .env, from a <script src>.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   const total = stats.size;
   const mime = getMimeType(filePath);
   const range = req.headers.range;
@@ -150,7 +172,7 @@ function streamFile(req, res, filePath, skipValidation = false) {
       'Content-Type': mime,
       'Cache-Control': 'no-cache'
     });
-    fs.createReadStream(filePath, { start, end }).pipe(res);
+    fs.createReadStream(filePath, { start, end }).on('error', () => res.destroy()).pipe(res);
     return;
   }
 
@@ -160,7 +182,7 @@ function streamFile(req, res, filePath, skipValidation = false) {
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-cache'
   });
-  fs.createReadStream(filePath).pipe(res);
+  fs.createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
 }
 
 function resolveTreeRoot(query, defaultRoot) {
@@ -174,20 +196,25 @@ function resolveTreeRoot(query, defaultRoot) {
 }
 
 function createHttpServer(options) {
-  const { assetsDir, allowedDirs = [], treeRoot = null } = options;
+  const { assetsDir, allowedDirs = [], treeRoot = null, host } = options;
   if (allowedDirs.length > 0) setAllowedDirs(allowedDirs);
+  const isHostAllowed = hostChecker(host);
 
   const cssHref = '/assets/styles.css';
 
   const server = http.createServer(async (req, res) => {
+    if (!isHostAllowed(req.headers.host)) {
+      return sendError(res, 403, 'Host not allowed. Add its name to FILE_BROWSER_ALLOWED_HOSTS.');
+    }
     let parsedUrl;
+    let pathname;
     try {
       parsedUrl = url.parse(req.url, true);
+      pathname = decodeURIComponent(parsedUrl.pathname || '/');
     } catch {
       sendError(res, 400, 'Bad request');
       return;
     }
-    const pathname = decodeURIComponent(parsedUrl.pathname || '/');
 
     if (pathname.startsWith('/assets/')) {
       const rel = pathname.slice('/assets/'.length);
@@ -216,6 +243,10 @@ function createHttpServer(options) {
         res.end();
         return;
       }
+      // Opaque origin: a script in the file cannot read other /file/ paths.
+      if (/^(text\/html|image\/svg)/.test(getMimeType(filePath))) {
+        res.setHeader('Content-Security-Policy', `sandbox ${HTML_SANDBOX}`);
+      }
       streamFile(req, res, filePath);
       return;
     }
@@ -232,7 +263,10 @@ function createHttpServer(options) {
         // ?raw=1 forces source view for kinds with a richer renderer.
         const wantRaw = parsedUrl.query?.raw === '1';
         if (isMarkdown(filePath)) {
-          sendHtml(res, 200, renderMarkdownPage(filePath, assetsDir, { sidebar: sidebarArg }));
+          const nonce = crypto.randomBytes(16).toString('base64');
+          // No 'self' or CDN host: /file/ is same-origin and the CDN serves anyone's package.
+          res.setHeader('Content-Security-Policy', `script-src 'nonce-${nonce}'; object-src 'none'; base-uri 'none'`);
+          sendHtml(res, 200, renderMarkdownPage(filePath, assetsDir, { sidebar: sidebarArg, nonce }));
         } else if (isMedia(filePath)) {
           // Media before text: .svg is classifiable as both.
           sendHtml(res, 200, renderSingleView(filePath, cssHref, { sidebar: sidebarArg }));
