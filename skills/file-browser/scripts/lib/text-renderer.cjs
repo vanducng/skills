@@ -461,7 +461,9 @@ async function renderTableView(filePath, cssHref, opts = {}) {
   return buildPage(name, filePath, cssHref, rowsToTableHtml(rows), { ...opts, hideCopy: true, sourceView: true });
 }
 
-// Sandboxed iframe so the page's scripts/styles can't reach the chrome.
+const HTML_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
+
+// Sandboxed iframe with no allow-same-origin: the page's scripts can't reach the chrome or read /file/.
 // `?raw=1` (handled by the dispatcher) opens the source view instead.
 function renderHtmlView(filePath, cssHref, opts = {}) {
   const name = path.basename(filePath);
@@ -507,7 +509,7 @@ function renderHtmlView(filePath, cssHref, opts = {}) {
     <a class="btn" href="${esc(rawUrl)}" target="_blank" rel="noopener noreferrer">Open raw</a>
   </header>
   <main class="stage">
-    <iframe class="html-frame" src="${esc(fileUrl)}" sandbox="allow-same-origin allow-scripts allow-popups allow-forms"></iframe>
+    <iframe class="html-frame" src="${esc(fileUrl)}" sandbox="${HTML_SANDBOX}"></iframe>
   </main>
 </body>
 </html>`;
@@ -572,6 +574,7 @@ module.exports = {
   renderTableView,
   renderPdfView,
   renderHtmlView,
+  HTML_SANDBOX,
   LANG_BY_EXT,
   PLAIN_TEXT_EXTS,
   TABLE_EXTS,

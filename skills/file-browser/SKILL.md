@@ -51,7 +51,7 @@ node $HOME/skills/skills/file-browser/scripts/server.cjs --stop
 | `--file <path>` | Single file (markdown / image / video / audio) | - |
 | `--dir <path>` | Folder gallery | - |
 | `--port <n>` | Server port (auto-increments if busy) | 3556 |
-| `--host <addr>` | Bind host (`0.0.0.0` for LAN) | localhost |
+| `--host <addr>` | Bind host (`0.0.0.0` for LAN, no login: see Security) | localhost |
 | `--open` / `--no-open` | Auto-open browser | open by default |
 | `--background` | Detach as child, print JSON | false |
 | `--foreground` | Stay foreground (Claude Code bg tasks) | false |
@@ -188,7 +188,9 @@ Boots on a free port, hits every dispatch path (welcome, gallery, image view, ma
 - All `?file=` / `?dir=` / `/file/*` paths must resolve under one of the allow-list directories (`$HOME` + cwd + target dir + assets dir).
 - Null-byte and `..` traversal rejected.
 - Error messages sanitized to strip absolute paths.
-- Server binds to `localhost` by default; `--host 0.0.0.0` opt-in for LAN.
+- Server binds to `localhost` by default. `--host 0.0.0.0` exposes every allowed directory, `$HOME` included, to the whole network without a login.
+- Requests must name a known `Host`: `localhost`, `127.0.0.1`, `[::1]`, the `--host` value, or a name in `FILE_BROWSER_ALLOWED_HOSTS` (comma list); anything else gets 403. With `--host 0.0.0.0` this machine's own addresses and hostname pass too. Behind a proxy such as `tailscale serve`, set the name you open it by before starting the server: `FILE_BROWSER_ALLOWED_HOSTS=<machine>.<tailnet>.ts.net`.
+- Opened files are untrusted. Scripts and event handlers in markdown never run (a nonce CSP on the reader page). HTML and SVG run in a sandbox with their own origin, so they cannot read other files, with one exception: a page that knows the path of a `.js` or `.mjs` file under an allowed directory can run it as a script and see the globals it sets, so keep no secret in one. Sibling CSS, classic scripts and images load; `fetch`, ES modules, local web fonts and `localStorage` do not. For a page that needs those, use its own dev server. A link that opens a new tab leaves the sandbox, so the opened site works normally, but the page cannot read that tab.
 
 ## Open Questions
 

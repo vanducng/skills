@@ -218,6 +218,24 @@ test("a source that could not be read is reported, not silently dropped", () => 
   assert.deepEqual(r.skipped, ["b.md"]);
 });
 
+test("scan-repo lists the binaries it did not read, in the tree and in history, and stays clean", () => {
+  const root = workspace();
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "terms-repo-"));
+  git(repo, "init", "-q", "-b", "main");
+  put(repo, "a.md", "Binary files x and b/a.md differ\n");
+  put(repo, "logo.png", "\0 acme \0");
+  put(repo, "old.bin", "\0 acme \0");
+  git(repo, "add", "-A"); git(repo, "commit", "-q", "-m", "a");
+  const commit = git(repo, "rev-parse", "HEAD").slice(0, 12);
+  git(repo, "rm", "-q", "old.bin"); git(repo, "commit", "-q", "-m", "b");
+  const scanRepo = (...a) => { const r = run(["scan-repo", repo, ...a, "--json"], { env: { PROJECTS_ROOT: root } }); return [r.code, r.json().clean, r.json().skipped]; };
+  assert.deepEqual(scanRepo(), [0, true, ["logo.png"]]);
+  for (const noprefix of ["false", "true"]) {
+    git(repo, "config", "diff.noprefix", noprefix);
+    assert.deepEqual(scanRepo("--history"), [0, true, [`logo.png@${commit}`, `old.bin@${commit}`, "logo.png"]], `diff.noprefix=${noprefix}`);
+  }
+});
+
 test("a repo id that is exactly a generic word is dropped and listed; a longer one and an org name are kept", () => {
   const root = workspace();
   fs.appendFileSync(path.join(root, "orgs/mine/repos.yaml"), "  - id: skills\n    origin: git@github.com:mine-dev/skills.git\n  - id: skills-hub\n");
