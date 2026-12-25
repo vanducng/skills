@@ -599,7 +599,7 @@ class Steady(unittest.TestCase):
 
 class Level(unittest.TestCase):
     def shot(self, **kw):
-        return {"src": "VID_20261128_193159_00_091.mp4", "in": 0, "out": 5, **kw}
+        return {"src": "VID_20280101_120000_00_001.mp4", "in": 0, "out": 5, **kw}
 
     def test_measured_tilt_less_roll_within_two_degrees(self):
         ok = self.shot(tilt_deg=19.8, view={"roll": -19.8})
@@ -615,7 +615,7 @@ class Level(unittest.TestCase):
     def test_a_shot_gravity_cannot_measure_needs_a_hand_reading(self):
         phone = {"src": "IMG_0806.MOV", "in": 0, "out": 5}
         baked = {"src": "c14.mp4", "in": 0, "out": 4}
-        sphere = {"src": "VID_20261128_065454_00_084.insv", "in": 0, "out": 5}
+        sphere = {"src": "VID_20280101_120000_00_002.insv", "in": 0, "out": 5}
         for s in (phone, baked, sphere, self.shot(tilt_deg=None)):
             self.assertIn("level not read", vlog.level_problems({"shots": [s]})[0])
         read = dict(baked, level_read={"deg": -0.4, "on": "the rail posts at 0.5, 2.0, 3.5 s"})

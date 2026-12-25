@@ -305,7 +305,6 @@ for d in apis apis/v1 services clients models schemas core dependencies middlewa
 
 w backend/migrations/env.py <<'EOF'
 import asyncio
-from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
@@ -315,8 +314,6 @@ import app.models  # noqa: F401  (import models so metadata registers)
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url_sync)
-if config.config_file_name:
-    fileConfig(config.config_file_name)
 target_metadata = SQLModel.metadata
 
 
