@@ -971,7 +971,7 @@ class SessionInitProjectTypeTest(HookTestBase):
 
 
 class PrMergeGuardTest(unittest.TestCase):
-    """A stub gh answers `pr view` from PRS, logs what was asked, and reports GH_THREADS open threads."""
+    """A stub gh resolves a PR as gh does, logs each PR asked about, and reports 2 open threads on those in GH_OPEN."""
 
     STUB = """#!%s
 import json, os, sys
@@ -979,7 +979,7 @@ a = sys.argv[1:]
 flag = lambda f: a[a.index(f) + 1] if f in a else None
 if a[:2] == ["pr", "view"]:
     target = a[2] if not a[2].startswith("-") else ""
-    if target == "gone":
+    if target == "gone" or flag("-R") and not (target and "/" in flag("-R")):
         sys.exit("no pull requests found")
     prs = {"": 900, "fix/ABC-123-login": 41}
     if target.startswith("https://"):
@@ -988,11 +988,41 @@ if a[:2] == ["pr", "view"]:
         num = prs.get(target) or int(target)
         url = "https://github.com/%%s/pull/%%d" %% (flag("-R") or "cwd/" + os.path.basename(os.getcwd()), num)
     print(json.dumps({"number": int(url.rsplit("/", 1)[1]), "url": url}))
+elif a[:2] == ["repo", "view"]:
+    print(json.dumps({"owner": {"login": "cwd"}, "name": os.path.basename(os.getcwd())}))
 elif a[:2] == ["api", "graphql"]:
     f = dict(x.split("=", 1) for x in a if x[:2] in ("o=", "r=", "n="))
-    open(os.environ["GH_LOG"], "a").write("%%s/%%s#%%s\\n" %% (f["o"], f["r"], f["n"]))
-    print(os.environ["GH_THREADS"])
+    pr = "%%s/%%s#%%s" %% (f["o"], f["r"], f["n"])
+    open(os.environ["GH_LOG"], "a").write(pr + "\\n")
+    print(2 if pr in os.environ["GH_OPEN"].split() else 0)
 """ % sys.executable
+
+    # How the guard chose the PR before it read the command as shell words. Frozen: the floor for the guard.
+    FIRST_VERSION = r"""
+import json, os, re, subprocess, sys
+data = json.load(sys.stdin)
+cmd, cwd = data["tool_input"]["command"], data["cwd"]
+gh = lambda *a: subprocess.run(["gh", *a], capture_output=True, text=True, cwd=cwd, check=True).stdout
+if not re.search(r"\bgh\s+pr\s+merge\b", cmd):
+    sys.exit(0)
+m = re.search(r"(?:-R|--repo)[=\s]+([^\s|;&]+/[^\s|;&]+)", cmd)
+repo = m.group(1) if m else None
+if not repo:
+    m = re.search(r"^\s*cd\s+([^\s|;&]+)\s*&&", cmd)
+    if m:
+        cwd = os.path.expanduser(m.group(1).strip("'\""))
+try:
+    m = re.search(r"\bgh\s+pr\s+merge\b[^|;&\n]*?\b(\d+)\b", cmd)
+    num = int(m.group(1)) if m else json.loads(gh("pr", "view", "--json", "number"))["number"]
+    if repo:
+        owner, name = repo.split("/", 1)
+    else:
+        r = json.loads(gh("repo", "view", "--json", "owner,name"))
+        owner, name = r["owner"]["login"], r["name"]
+    sys.exit(2 if int(gh("api", "graphql", "-f", "o=" + owner, "-f", "r=" + name, "-F", "n=%d" % num)) else 0)
+except Exception:
+    sys.exit(0)
+"""
 
     def setUp(self):
         self.dir = os.path.realpath(tempfile.mkdtemp(prefix='vd-merge-'))
@@ -1002,14 +1032,17 @@ elif a[:2] == ["api", "graphql"]:
         with open(os.path.join(self.dir, 'bin', 'gh'), 'w') as f:
             f.write(self.STUB)
         os.chmod(f.name, 0o755)
+        self.first_version = os.path.join(self.dir, 'first-version.py')
+        with open(self.first_version, 'w') as f:
+            f.write(self.FIRST_VERSION)
 
-    def guard(self, command, threads=0):
-        log = os.path.join(self.dir, 'log')
+    def guard(self, command, open_pr='', script=PR_MERGE_GUARD):
+        log, here = os.path.join(self.dir, 'log'), os.path.join(self.dir, 'here')
         open(log, 'w').close()
         code, _, err = run_json(
-            PR_MERGE_GUARD,
-            {'tool_name': 'Bash', 'tool_input': {'command': command}, 'cwd': os.path.join(self.dir, 'here')},
-            {'PATH': os.path.join(self.dir, 'bin') + os.pathsep + os.environ['PATH'], 'GH_LOG': log, 'GH_THREADS': str(threads)})
+            script, {'tool_name': 'Bash', 'tool_input': {'command': command}, 'cwd': here},
+            {'PATH': os.path.join(self.dir, 'bin') + os.pathsep + os.environ['PATH'], 'GH_LOG': log, 'GH_OPEN': open_pr},
+            cwd=here)
         with open(log) as f:
             return code, f.read().split(), err
 
@@ -1041,18 +1074,56 @@ elif a[:2] == ["api", "graphql"]:
             ("cat > n <<'EOF'\nit's\nEOF\ngh pr merge 77", ['cwd/here#77']),
             ('gh pr view 77 && git merge 12', []),
             ('git commit -m "fix: the gh pr merge guard"', []),
+            ('gh pr merge 77 -R o/r && gh pr merge 78 -R o/r', ['o/r#77', 'o/r#78']),
+            (f'cd {there} && gh pr merge 77 && cd ../here && gh pr merge 78', ['cwd/there#77', 'cwd/here#78']),
+            (f'cd {there}; gh pr merge fix/ABC-123-login --subject "x (#9)" | tail -1', ['cwd/there#41']),
         ]:
             with self.subTest(command):
                 self.assertEqual(self.guard(command), (0, want, ''))
 
+    def test_never_weaker_than_the_first_version(self):
+        for command, pr in [
+            ('gh pr merge "$PR_NUMBER" --auto $STRATEGY --delete-branch', 'cwd/here#900'),
+            ('gh pr merge --auto $STRATEGY 77', 'cwd/here#77'),
+            ('gh pr merge {77,78}', 'cwd/here#77'),
+            ('gh pr merge "$(gh pr view --json number -q .number)" --squash', 'cwd/here#900'),
+            ('gh pr merge `gh pr view --json number -q .number`', 'cwd/here#900'),
+            ('gh pr merge --body "$(echo "a b" c)" 77', 'cwd/here#77'),
+            ('gh pr merge --body ${BODY:-a b} 77', 'cwd/here#77'),
+            ('gh pr merge "$N" \\\n  --subject "Release 2"', 'cwd/here#900'),
+            ('gh pr merge "$N" -R o/r', 'o/r#900'),
+            ('gh pr merge 77 --repo "$R"', 'cwd/here#77'),
+            ('gh pr merge --body ">" 77', 'cwd/here#77'),
+            ('gh pr merge --body "(" 77', 'cwd/here#77'),
+            ('cd "$(git rev-parse --show-toplevel)" && gh pr merge 77', 'cwd/here#77'),
+            ('cd ../nope; gh pr merge 77', 'cwd/here#77'),
+            ('cd "~/"; gh pr merge 77', 'cwd/here#77'),
+            ('(cd ../there && true) && gh pr merge 77', 'cwd/here#77'),
+            ('X=$(cd ../there && pwd) && gh pr merge 77', 'cwd/here#77'),
+            ('cd ../there & gh pr merge 77', 'cwd/here#77'),
+            ('cd ../there | cat; gh pr merge 77', 'cwd/here#77'),
+            ('true || cd ../there; gh pr merge 77', 'cwd/here#77'),
+            ('false && cd ../there; gh pr merge 77', 'cwd/here#77'),
+            ('if false; then\ncd ../there\nfi\ngh pr merge 77', 'cwd/here#77'),
+            ('cat > n <<EOF\ncd ../there\nEOF\ngh pr merge 77', 'cwd/here#77'),
+            ('GH_CONFIG_DIR=$HOME/.config/gh gh pr merge 77', 'cwd/here#77'),
+            ('GH_BIN=/usr/bin/gh bash -c "gh pr merge 77"', 'cwd/here#77'),
+            ("git commit -m $'it\\'s'; gh pr merge 77", 'cwd/here#77'),
+            ('cat <(gh pr merge 77)', 'cwd/here#77'),
+            ('eval "gh pr merge" 77', 'cwd/here#77'),
+        ]:
+            with self.subTest(command):
+                self.assertEqual(
+                    [self.guard(command, pr, script)[0] for script in (self.first_version, PR_MERGE_GUARD)], [2, 2])
+
     def test_blocks_on_unresolved_threads_and_names_the_pr(self):
-        code, _, err = self.guard('gh pr merge 77 -R o/r', threads=2)
+        code, _, err = self.guard('gh pr merge 77 -R o/r', 'o/r#77')
         self.assertEqual(code, 2)
         self.assertIn('PR #77 has 2 unresolved', err)
         self.assertIn('https://github.com/o/r/pull/77', err)
 
     def test_a_gh_error_allows_the_merge(self):
-        self.assertEqual(self.guard('gh pr merge gone', threads=2), (0, [], ''))
+        self.assertEqual(self.guard('gh pr merge gone', 'cwd/here#900'), (0, [], ''))
 
 
 if __name__ == '__main__':

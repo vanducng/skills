@@ -19,6 +19,11 @@ import sys
 # The flags of `gh pr merge` that take a value, plus the inherited -R/--repo.
 VALUE_FLAG = re.compile(
     r"--(?:author-email|body|body-file|match-head-commit|subject|repo)(?==|$)|-[dmrs]*[AbFtR]")
+WORD = r"""(?:[^\s'"\\();<>|&]|\\.|'[^']*'|"(?:\\.|[^"\\])*")+"""
+TOKEN = re.compile(  # a redirection, a word or an operator
+    rf"(?:(?<!\S)\d+|&)?[<>]{{1,3}}[&|-]?[ \t]*{WORD}|(?P<word>{WORD})|(?P<op>(?:&&|\|\|?|[();&\n])\s*)", re.S)
+# Substitutions, $'..', eval and a quoted ~ : only a shell can tell the words.
+NEEDS_SHELL = re.compile(r"""\$[('\"]|\$\{[^}]*\s|`|\beval\b|['"\\]~""")
 
 
 def gh(args, cwd=None, timeout=15):
@@ -46,53 +51,66 @@ def tool_input(data):
     return value if isinstance(value, dict) else {}
 
 
-def commands(cmd):
-    """Split a shell command line into simple commands (lists of words), redirections dropped."""
-    text = re.sub(r"(?<=\s)\d+(?=[<>])", "", cmd.replace("\\\n", " "))  # 2>&1: the 2 is not a PR
-    lex = shlex.shlex(text, posix=True, punctuation_chars="();<>|&`\n")
-    lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
-    found, redirect = [[]], False
-    try:
-        for tok in lex:
-            if tok and not tok.strip(lex.punctuation_chars):
-                redirect = "<" in tok or ">" in tok
-                if not redirect:
-                    found.append([])
-            elif redirect:
-                redirect = False
-            else:
-                found[-1].append(tok)
-    except ValueError:  # an unbalanced quote, as in heredoc prose
-        if "\n" in cmd:
-            return [c for line in cmd.split("\n") for c in commands(line)]
+def merges(cmd, cwd):
+    """List the (target, repo, cwd) of each `gh pr merge`; target None means the current branch.
+
+    Raises ValueError when the text alone does not tell them.
+    """
+    cmd = cmd.replace("\\\n", " ").strip()
+    if NEEDS_SHELL.search(cmd) or TOKEN.sub("", cmd).strip():
+        raise ValueError(cmd)
+    commands, ops, found = [[]], [], []
+    for tok in TOKEN.finditer(cmd):
+        if tok["op"]:
+            ops.append(tok["op"].strip() or ";")
+            commands.append([])
+        elif tok["word"]:
+            commands[-1] += shlex.split(tok["word"])
+    for i, words in enumerate(commands):
+        if words[:1] == ["cd"]:
+            cwd = os.path.join(cwd or "", os.path.expanduser(" ".join(words[1:])))
+            # Anywhere else the cd may be skipped, or run in a subshell or a heredoc body.
+            ran = set(ops) <= {"&&"} or i == 0 and ops[0] in ("&&", ";") and "&" not in ops
+            if not ran or not os.path.isdir(cwd):
+                raise ValueError(cmd)
+            continue
+        for at, word in enumerate(words):
+            if os.path.basename(word) != "gh":
+                continue
+            args, names, repo = iter(words[at + 1:]), [], None
+            for arg in args:
+                flag = VALUE_FLAG.match(arg)
+                if flag:
+                    value = arg[flag.end():] or next(args, "")
+                    if flag.group().endswith(("--repo", "R")):
+                        repo = value.lstrip("=")
+                elif re.match(r"#(?!\d+$)", arg):
+                    break
+                elif not arg.startswith("-"):
+                    names.append(arg)
+            if names[:2] == ["pr", "merge"]:
+                target = names[2] if len(names) > 2 else None
+                if re.search(r"[$`{]", (target or "") + (repo or "")):
+                    raise ValueError(cmd)
+                found.append((target, repo, cwd))
+                break
+        else:
+            for word in words:
+                if re.search(r"\bgh\s", word):  # bash -lc "gh pr merge 77"
+                    found += merges(word, cwd)
     return found
 
 
-def merges(cmd, cwd):
-    """Yield (target, repo, cwd) for each `gh pr merge`; target None means the current branch."""
-    for words in commands(cmd):
-        if words[:1] == ["cd"] and len(words) > 1:
-            cwd = os.path.join(cwd or "", os.path.expanduser(words[1]))
-            continue
-        at = next((i for i, w in enumerate(words) if os.path.basename(w) == "gh"), None)
-        if at is None:
-            for w in words:
-                if "gh " in w:  # bash -lc "gh pr merge 77"
-                    yield from merges(w, cwd)
-            continue
-        args, names, repo = iter(words[at + 1:]), [], None
-        for arg in args:
-            flag = VALUE_FLAG.match(arg)
-            if flag:
-                value = arg[flag.end():] or next(args, "")
-                if flag.group().endswith(("--repo", "R")):
-                    repo = value.lstrip("=")
-            elif re.match(r"#(?!\d+$)", arg):
-                break
-            elif not arg.startswith("-"):
-                names.append(arg)
-        if names[:2] == ["pr", "merge"]:
-            yield (names[2] if len(names) > 2 else None), repo, cwd
+def merge_by_pattern(cmd, cwd):
+    """The fallback for `merges`: the first number after `gh pr merge`, else the current branch."""
+    if not re.search(r"\bgh\s+pr\s+merge\b", cmd):
+        return []
+    repo = re.search(r"(?:-R|--repo)[=\s]+([^\s|;&]+/[^\s|;&]+)", cmd)
+    cd = re.search(r"^\s*cd\s+([^\s|;&]+)\s*&&", cmd)
+    if cd and not repo:
+        cwd = os.path.join(cwd or "", os.path.expanduser(cd.group(1).strip("'\"")))
+    num = re.search(r"\bgh\s+pr\s+merge\b[^|;&\n]*?\b(\d+)\b", cmd)
+    return [(num and num.group(1), repo and repo.group(1), cwd)]
 
 
 def main():
@@ -105,8 +123,15 @@ def main():
     if tool_name(data) != "Bash":
         return 0
     cmd = tool_input(data).get("command", "") or ""
-    for target, repo, cwd in merges(cmd, (data.get("cwd") or "").strip() or None):
+    cwd = (data.get("cwd") or "").strip() or None
+    try:
+        found = merges(cmd, cwd)
+    except ValueError:
+        found = merge_by_pattern(cmd, cwd)
+    for target, repo, cwd in found:
         try:
+            if repo and not target:  # gh refuses -R without a PR
+                target = str(json.loads(gh(["pr", "view", "--json", "number"], cwd))["number"])
             # gh resolves the target, so the PR checked is the one it would merge.
             pr = json.loads(gh(["pr", "view"] + ([target] if target else []) + (["-R", repo] if repo else [])
                                + ["--json", "number,url"], cwd))
