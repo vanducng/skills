@@ -1420,11 +1420,11 @@ test('integration: trust left at a reused path is dropped before anything else, 
   const repo = setupMiseRepo('mise-reuse');
   sh('git rm -q mise.toml && git commit -qm none', repo);
   const { env, log } = stubMise('mise-reuse-bin');
-  commitBranch(repo, 'local', ({ write }) => { write('mise.local.toml'); write('api/.config/mise/conf.d/x.toml'); });
+  commitBranch(repo, 'local', ({ write }) => { write('mise.local.toml'); write('api/.config/mise/conf.d/x.toml'); write('mise-demo/mise.toml'); write('app\u00b2/mise.toml'); });
   const json = assertJSON(run('create local --no-prefix --json', { cwd: repo, env }).output);
   const calls = fs.readFileSync(log, 'utf-8').split('\n');
   assert(calls[0] === `trust --untrust ${json.worktreePath}`, `drops the root record first, got ${calls}`);
-  assert(calls.includes(`trust --untrust ${json.worktreePath}/api`), `drops a nested record, got ${calls}`);
+  ['api', 'mise-demo', 'app\u00b2'].forEach(dir => assert(calls.includes(`trust --untrust ${json.worktreePath}/${dir}`), `drops the record of ${dir}, got ${calls}`));
 });
 
 test('integration: a branch cut from a newer origin/main with the same mise files inherits trust', () => {

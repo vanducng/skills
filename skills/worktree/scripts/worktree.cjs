@@ -958,7 +958,7 @@ function shellQuote(value) {
 function dropOldMiseTrust(worktreePath) {
   try {
     const dirs = listIndex(worktreePath, '-o').filter(entry => MISE_ENTRY_RE.test(plainName(entry)))
-      .map(entry => plainName(splitEntry(entry)[1]).replace(/(^|\/)(\.config|\.?mise[^/]*|\.rtx[^/]*|\.tool-versions)(\/.*)?$/i, ''));
+      .flatMap(entry => splitEntry(entry)[1].split('/').slice(0, -1).map((_, i, parents) => parents.slice(0, i + 1).join('/')));
     new Set(['', ...dirs]).forEach(dir => {
       execFileSync('mise', ['trust', '--untrust', path.join(worktreePath, dir)], MISE_EXEC);
     });
