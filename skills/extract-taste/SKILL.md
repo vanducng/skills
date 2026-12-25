@@ -61,16 +61,16 @@ Swaps:  none
 Avoid:  saturated accents outside status, drop shadows on dark, weights above 500
 ```
 
-- 3–6 rules, **one line each** (≤ 130 characters), each with a number.
+- 3-6 rules, **one line each** (≤ 130 characters), each with a number.
 - A rule earns its place only if a capable model told "make it look like this" would get it
   wrong: an odd weight, a tracking value, a tint instead of a grey.
 - Exact numbers for type, colour, borders and timing. **Layout as shares and relations**
   ("text column ≈ 40% of the width", "image bleeds off the right edge"), never coordinates or
   "x = 752": a rule has to fit a page the source never had.
 
-## 3. Pick 6–14 pieces: elements, not sections
+## 3. Pick 6-14 pieces: elements, not sections
 
-Each piece is one element at its real size, small enough to read when the canvas fits: 200–720
+Each piece is one element at its real size, small enough to read when the canvas fits: 200-720
 wide. Named by kind then content (`Button · primary, hover and press`). No piece repeats another:
 each drawn object (a device, a product) and each headline appears once on the whole canvas, so
 every piece adds something; the type scale uses its own copy.
@@ -117,7 +117,7 @@ state, a dialog. A cover → a ticket, a tote, a gig poster. A photo → another
 
 A website: Palette, Fonts, Type scale, Signature, Button, two or three other elements, Motion if
 it moves beyond its states, Application. An image: Palette, Fonts if it has lettering, Type scale
-if more than one style, Signature, two or three of its marks, Application: 6–9 pieces. Light and
+if more than one style, Signature, two or three of its marks, Application: 6-9 pieces. Light and
 dark modes, or a page that switches to dark bands: the palette shows both, and at least one
 element sits on the dark ground the way the source sets it.
 
