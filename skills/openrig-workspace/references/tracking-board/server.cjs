@@ -187,7 +187,7 @@ function events(req, res, dir) {
 function staticFile(req, res, url, p) {
   if (url.searchParams.get("k") === token) {
     // Set the cookie, then drop the token from the address bar and history.
-    res.writeHead(302, { "Set-Cookie": `board_k=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, Location: p.endsWith("/") ? "./" : path.basename(p) });
+    res.writeHead(302, { "Set-Cookie": `board_k=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, Location: p.endsWith("/") ? "./" : encodeURIComponent(path.basename(p)) });
     return res.end();
   }
   if (p.split("/").some(s => s.startsWith(".")) || p.includes("/feedback/")) return end(res, 404, "Not found");
@@ -196,7 +196,7 @@ function staticFile(req, res, url, p) {
   let stat;
   try { stat = fs.statSync(file); } catch { return end(res, 404, "Not found"); }
   if (stat.isDirectory()) {
-    if (!p.endsWith("/")) { res.writeHead(301, { Location: `${path.basename(p)}/${url.search}` }); return res.end(); }
+    if (!p.endsWith("/")) { res.writeHead(301, { Location: `${encodeURIComponent(path.basename(p))}/${url.search}` }); return res.end(); }
     file = path.join(file, "index.html");
     try { stat = fs.statSync(file); } catch { return end(res, 404, "Not found"); } // the page's own mtime makes the ETag, never its folder's
   }

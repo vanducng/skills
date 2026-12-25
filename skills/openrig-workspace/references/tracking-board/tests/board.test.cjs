@@ -1837,6 +1837,19 @@ test("server: a path that cannot be parsed answers 400 and the server stays up",
   } finally { s.stop(); }
 });
 
+test("server: a redirect to a name with non-ASCII characters is encoded and the server stays up", async () => {
+  const s = await server();
+  try {
+    const name = "b\u00e1o c\u00e1o \u65e5", at = `${s.base}/${encodeURIComponent(name)}`;
+    fs.mkdirSync(path.join(s.root, "demo/audit/sample", name));
+    fs.writeFileSync(path.join(s.root, "demo/audit/sample", name, "index.html"), "folder page");
+    const r = await fetch(`${at}?x=1`);
+    assert.deepEqual([r.url, await r.text()], [`${at}/?x=1`, "folder page"]);
+    const login = await fetch(`${at}?k=${s.token}`, { redirect: "manual" });
+    assert.deepEqual([login.status, login.headers.get("location")], [302, encodeURIComponent(name)]);
+  } finally { s.stop(); }
+});
+
 test("server: an unreadable file does not stop the server", async () => {
   const s = await server();
   try {
