@@ -2,7 +2,7 @@
 // The review verdict, bound to the exact diff it judged.
 //
 //   verdict.cjs tier  --base <ref> [--head <ref>]           Quick | Standard | Deep, the axes it needs, and why
-//   verdict.cjs round <proof-dir> [--seat S] [--pr N]        this review's round number (prior verdicts + 1: with --pr, that
+//   verdict.cjs round <proof-dir> [--seat S] [--pr N]        this review's round number (distinct prior verdicts + 1: with --pr, that
 //                                                          PR's of any seat; else this seat's), the proof artifact type and
 //                                                          file name (with the PR number when given); exit 3 past round 3
 //   verdict.cjs write --base <ref> [--head <ref>] --out <file> --spec R --standards R [--security R]
@@ -55,6 +55,11 @@ function git(args, opts = {}) {
 }
 
 function keys(base, head) {
+  for (const ref of [base, head]) {
+    const sha = spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { encoding: "utf8" }).stdout.trim();
+    if (!sha || spawnSync("git", ["cat-file", "-e", `${sha}^{commit}`]).status !== 0)
+      throw new Fail(`no commit ${ref} in ${process.cwd()}: run this inside a checkout of the PR's repo, after git fetch origin`);
+  }
   const mergeBase = git(["merge-base", base, head]).trim();
   const headSha = git(["rev-parse", head]).trim();
   const plain = git(["diff", `${mergeBase}..${headSha}`], { binary: true });
@@ -91,12 +96,20 @@ function blocks(text) {
   for (let m; found.length < 3 && (m = text.match(block)); text = text.slice(m[0].length)) found.push(m[1]);
   return found;
 }
-const isVerdict = text => blocks(text).some(b => /^axes:\s*\{/m.test(b));
+const AXES_BLOCK = /^axes:\s*\{/m;
+const isVerdict = text => blocks(text).some(b => AXES_BLOCK.test(b));
 
 function prNumber(v) {
   const n = String(v).replace(/^#/, "");
   if (!/^\d+$/.test(n)) throw new Fail(`--pr takes the PR number, not '${v}'`);
   return n;
+}
+
+// The verdict's own block, the same in a file and its copy. An old block with no reviewed_at can repeat, so its body counts too.
+function verdictKey(text) {
+  const block = blocks(text).find(b => AXES_BLOCK.test(b));
+  const key = /^reviewed_at:/m.test(block) ? block : text.slice(text.indexOf(block));
+  return key.replace(/\s+$/gm, "").trim();
 }
 
 // With a PR number, only that PR's verdicts count (any seat: a rename does not reset the rounds); else the seat's.
@@ -108,10 +121,10 @@ function priorVerdicts(dir, seat, pr) {
     const m = text.match(/^reviewer_seat:\s*"?([^"\n]+)"?/m);
     return m ? m[1] === seat : true; // a verdict with no seat counts: an old format is still a round
   };
-  return fs.readdirSync(dir).filter(n => {
-    const text = fs.readFileSync(path.join(dir, n), "utf8");
-    return n.endsWith(".md") && same(text) && isVerdict(text);
-  });
+  const verdicts = fs.readdirSync(dir).filter(n => n.endsWith(".md")).map(n => fs.readFileSync(path.join(dir, n), "utf8"))
+    .filter(text => same(text) && isVerdict(text));
+  // `rig proof add` copies the file it attaches into proof/, so one verdict can sit there twice: count it once.
+  return [...new Set(verdicts.map(verdictKey))];
 }
 
 function parseFinding(s) {
@@ -160,7 +173,7 @@ function write(o) {
 }
 
 function check(file, base, head) {
-  const block = blocks(fs.readFileSync(file, "utf8")).find(b => /^axes:\s*\{/m.test(b));
+  const block = blocks(fs.readFileSync(file, "utf8")).find(b => AXES_BLOCK.test(b));
   if (!block) throw new Fail(`${file} has no verdict block (a leading --- block with axes)`);
   const field = n => (block.match(new RegExp(`^${n}: "?([^"\\n]+)"?$`, "m")) || [])[1];
   const k = keys(base, head);
@@ -181,6 +194,8 @@ function parse(argv) {
   return o;
 }
 
+const usage = () => fs.readFileSync(__filename, "utf8").split('"use strict"')[0].split("\n").slice(3).map(l => l.replace(/^\/\/ ?/, "")).join("\n").trimEnd();
+
 function main(argv) {
   const [cmd, ...rest] = argv;
   const o = parse(rest);
@@ -198,11 +213,12 @@ function main(argv) {
     }
     case "write": need(); return write(o);
     case "check": { need(); if (!o._[0]) throw new Fail("check <verdict file>"); const r = check(o._[0], o["--base"], o["--head"] || "HEAD"); if (!r.bound) { process.stdout.write(JSON.stringify(r) + "\n"); process.exit(1); } return r; }
-    default: throw new Fail("usage: verdict.cjs tier|round|write|check (see the header of this file)");
+    default: throw new Fail(`unknown command '${cmd || ""}'\n${usage()}`);
   }
 }
 
 try {
+  if (process.argv.slice(2).some(a => a === "--help" || a === "-h")) { process.stdout.write(usage() + "\n"); process.exit(0); }
   process.stdout.write(JSON.stringify(main(process.argv.slice(2))) + "\n");
 } catch (e) {
   if (!(e instanceof Fail)) throw e;

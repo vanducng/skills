@@ -78,7 +78,7 @@ test("write refuses a blended or impossible verdict", () => {
 test("round counts prior verdicts and stops past round 3", () => {
   const dir = repo({ "a.js": "x\n" });
   assert.equal(run(dir, "round", "proof").json().round, 1);
-  for (const n of [1, 2, 3]) run(dir, "write", "--base", "main", "--out", `proof/r${n}.md`, "--spec", "fail", "--standards", "pass", "--finding", "F1|spec|Important|open|x");
+  for (const n of [1, 2, 3]) run(dir, "write", "--base", "main", "--out", `proof/r${n}.md`, "--spec", "fail", "--standards", "pass", "--round", String(n), "--finding", "F1|spec|Important|open|x");
   fs.writeFileSync(path.join(dir, "proof", "notes.md"), "not a verdict\n");
   const r = run(dir, "round", "proof");
   assert.equal(r.code, 3);
@@ -91,6 +91,40 @@ test("round counts only files whose leading block is a verdict, as the workspace
   fs.writeFileSync(path.join(dir, "proof", "example.md"), "# How to write one\n\naxes: {spec: pass, standards: pass}\n");
   fs.writeFileSync(path.join(dir, "proof", "c1.md"), "---\nslice: s\nverdict: PASS\n---\n---\naxes: {spec: pass, standards: pass}\n---\nbody\n");
   assert.equal(run(dir, "round", "proof").json().round, 3);
+});
+
+test("round counts a verdict once when rig proof add left a wrapped copy beside it", () => {
+  const dir = repo({ "a.js": "x\n" });
+  for (const n of [1, 2]) {
+    run(dir, "write", "--base", "main", "--out", `proof/r${n}.md`, "--spec", "fail", "--standards", "pass", "--pr", "7", "--round", String(n), "--finding", "F1|spec|Important|open|x");
+    const verdict = fs.readFileSync(path.join(dir, `proof/r${n}.md`), "utf8");
+    fs.writeFileSync(path.join(dir, `proof/r${n}-proof.md`), `---\nslice: s\nartifact_type: rev1-r${n}\nverdict: BLOCKING\n---\n\n${verdict}\n`);
+  }
+  const r = run(dir, "round", "proof", "--pr", "7");
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.json().round, 3);
+});
+
+test("round keeps old verdicts with the same axes apart, and a copy with trailing spaces together", () => {
+  const dir = repo({ "a.js": "x\n" });
+  const w = (name, text) => { fs.mkdirSync(path.join(dir, "proof"), { recursive: true }); fs.writeFileSync(path.join(dir, "proof", name), text); };
+  const old = body => `---\naxes: {spec: fail, standards: pass}\n---\n${body}\n`;
+  w("r1.md", old("first")); w("r2.md", old("second"));
+  w("r2-proof.md", `---\nslice: s\n---\n\n${old("second").replace("pass}", "pass}  ").replace(/\n/g, "\r\n").replace(/\r/g, " ")}\n`);
+  assert.equal(run(dir, "round", "proof").json().round, 3);
+});
+
+test("--help prints the usage, and a commit this checkout lacks says where to run", () => {
+  const dir = repo({ "a.js": "x\n" });
+  for (const args of [["--help"], ["round", "--help"], ["write", "-h"]]) {
+    const r = run(dir, ...args);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /verdict\.cjs round <proof-dir>/);
+  }
+  assert.equal(run(dir, "tier", "--base", ":/base").json().tier, "Quick");
+  const r = run(dir, "tier", "--base", "main", "--head", "0123456789012345678901234567890123456789");
+  assert.equal(r.code, 2);
+  assert.match(r.err, /no commit 0123456789\w+ in .*git fetch origin/);
 });
 
 test("the security axis is Deep only, and an empty diff has nothing to judge", () => {
@@ -120,7 +154,7 @@ test("round 2 and later map to rev1-r2, the last type rig proof accepts, with th
     assert.equal(r.round, n);
     assert.equal(r.artifact_type, n === 1 ? "rev1-r1" : "rev1-r2");
     assert.equal(r.proof_name, `07-thing-rev1-round${n}.md`);
-    run(dir, "write", "--base", "main", "--out", path.join(proof, r.proof_name), "--spec", "fail", "--standards", "pass", "--finding", "F1|spec|Important|open|x");
+    run(dir, "write", "--base", "main", "--out", path.join(proof, r.proof_name), "--spec", "fail", "--standards", "pass", "--round", String(n), "--finding", "F1|spec|Important|open|x");
   }
 });
 
@@ -130,7 +164,7 @@ test("round --pr counts only that PR's verdicts, across seat names, and names th
   fs.mkdirSync(path.join(slice, "proof"), { recursive: true });
   const proof = path.join("02-long", "proof");
   const w = (out, ...extra) => run(dir, "write", "--base", "main", "--out", path.join(proof, out), "--spec", "fail", "--standards", "pass", ...extra);
-  w("other-1.md", "--pr", "1430", "--seat", "dev.review"); w("other-2.md", "--pr", "1430", "--seat", "dev.review");
+  w("other-1.md", "--pr", "1430", "--seat", "dev.review", "--round", "1"); w("other-2.md", "--pr", "1430", "--seat", "dev.review", "--round", "2");
   const first = run(dir, "round", proof, "--pr", "1429").json();
   assert.deepEqual([first.round, first.artifact_type, first.proof_name], [1, "rev1-r1", "02-long-pr1429-rev1-round1.md"]);
   assert.match(fs.readFileSync(path.join(slice, "proof", "other-1.md"), "utf8"), /^pr: 1430$/m);

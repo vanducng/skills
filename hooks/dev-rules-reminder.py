@@ -80,7 +80,7 @@ try:
             lines.append('Reports: %s/ | Plans: %s/ | Docs: %s/ | Visuals: %s/ | Journals: %s/ | State: %s/'
                          % (reports_path, plans_path, docs_path, visuals_path, journals_path, state_path))
             if scratch_feature:
-                lines.append('- Feature: none; artifacts use _global/scratch until `workbench new` or `workbench switch` selects a feature.')
+                lines.append('- Feature: none; artifacts use _global/scratch until a feature branch or an active plan selects a feature.')
         else:
             lines.append('Reports: %s/ | Plans: %s/ | Docs: %s/' % (reports_path, plans_path, docs_path))
         lines.append('')

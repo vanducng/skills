@@ -31,6 +31,7 @@ jobs:
           python3 skills/workbench/scripts/test_workbench.py
           node --test skills/workbench/scripts/records.test.cjs
           node --test skills/code-review/scripts/verdict.test.cjs
+          python3 skills/skill-audit/scripts/test_mine_sessions.py
           node --test skills/devlog/scripts/records.test.cjs
           node --test skills/ship/scripts/preflight.test.cjs
           node --test skills/openrig-workspace/references/tracking-board/tests/board.test.cjs

@@ -102,7 +102,7 @@ Capture `headRefOid` - every inline comment's `commit_id` MUST equal this so com
 
 ### 2b. Prove it against the live system
 
-Tests and CI prove the code runs, not that it does the right thing on real data. When the diff changes a query, a selection or ranking rule, a data contract, or what a downstream reader (model prompt, report, alert) receives, run the changed logic read-only against real data before writing findings: grain, coverage, hardcoded values vs upstream, grants, freshness, and whether the consumer actually sees the evidence a label is based on. Probes and safety rules: [`references/live-verification.md`](references/live-verification.md).
+Tests and CI prove the code runs, not that it does the right thing on real data. When the diff changes a query, a selection or ranking rule, a data contract, or what a downstream reader (model prompt, report, alert) receives, run the changed logic read-only against real data before writing findings: grain, coverage, hardcoded values vs upstream, grants, freshness, and whether the consumer actually sees the evidence a label is based on. Probes and safety rules: [`references/live-verification.md`](live-verification.md).
 
 Skip it for pure refactors, copy changes, and diffs with no data or runtime surface.
 
@@ -158,7 +158,7 @@ When `gh pr checks` shows failures:
 
 1. Diff the head you reviewed against the new head. A reply saying "fixed" is not the fix.
 2. Check each finding at the new head. With `--post`: fixed → resolve your own thread; not fixed → reply on it and keep it open (thread state can't ride in the review POST, so threads are handled after it).
-3. When the change has a runtime path, offer one end-to-end run and reconcile its output with the source of truth ([`references/live-verification.md`](references/live-verification.md#end-to-end-run)). It runs read-only; any write or post in it needs the user's go-ahead.
+3. When the change has a runtime path, offer one end-to-end run and reconcile its output with the source of truth ([`references/live-verification.md`](live-verification.md#end-to-end-run)). It runs read-only; any write or post in it needs the user's go-ahead.
 4. Read every unresolved thread at the current head, bot reviewers included. Decide blocking or not; name the non-blocking ones in the review body.
 5. Refresh `headRefOid` and checks right before submitting, then submit the review against that SHA with the verdict the rules above give (author-can't-approve fallback included).
 
