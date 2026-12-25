@@ -848,7 +848,7 @@ class Outcomes(unittest.TestCase):
 
 class FailedCallsTest(unittest.TestCase):
     def test_mask_hides_values_in_common_shapes(self):
-        hidden = "s3cr3tVALUE"
+        hidden = "hunterzz"
         for text in (
             f"Authorization: Bearer {hidden}", f"authorization: Basic {hidden}", f"Cookie: a=1; sid={hidden}",
             f"postgres://user:{hidden}@db.example/x", f"AWS_ACCESS_KEY_ID={hidden}", f"DB_PASS={hidden}",
@@ -856,9 +856,12 @@ class FailedCallsTest(unittest.TestCase):
             f"bad value ghp_{hidden}", f"bad value sk-{hidden}", f"bad value xoxb-1-{hidden}", f"eyJhbGciOi.{hidden}.x",
             f"open /home/{hidden}", f"open /Users/{hidden}/x.txt", f"no dir -Users-{hidden}-git", f"from {hidden}@example.test",
             f"value {hidden}0123456789abcdefXYZ",
+            f"password\t{hidden}", f"error Basic {hidden}", f"DB_PASS_PROD={hidden}", f"DB_PASS2={hidden}",
+            f"GPG_PASSPHRASE={hidden}", f"PASSCODE={hidden}",
         ):
             self.assertNotIn(hidden, f.mask(text), text)
-        self.assertEqual(f.mask("verdict: --help needs a value"), "verdict: --help needs a value")
+        for text in ("verdict: --help needs a value", "gopass: command not found", "KeyError: 'title'", "unexpected keyword argument 'x'"):
+            self.assertEqual(f.mask(text), text)
 
     def test_clusters_failures_by_skill_file_and_masks_values(self):
         with tempfile.TemporaryDirectory() as tmp:

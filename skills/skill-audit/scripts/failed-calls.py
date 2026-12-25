@@ -20,7 +20,9 @@ SPEC.loader.exec_module(m)
 
 SKILL_FILE = re.compile(r"skills/([a-z0-9_-]+)/((?:scripts|references|assets)/[\w./-]+|SKILL\.md)")
 # A secret-looking word hides the rest of its line: a value can be quoted, escaped or hold spaces.
-SECRET = re.compile(r"(?i)([\w-]*(?:token|secret|passw|pass\b|pwd|bearer|basic |authorization|cookie|credential|key)[\w-]*[\\\"']*\s*[=: ]\s*).+")
+SECRET = re.compile(
+    r"(?i)([\w-]*(?:token|secret|passw|passphrase|passcode|sshpass|(?<![a-z])pass(?![a-z])|pwd|bearer|basic(?=\s)|authorization"
+    r"|cookie|credential|api_?key|(?<![a-z])key(?![a-z]))[\w-]*[\\\"']*\s*[=:\s]\s*).+")
 KNOWN = re.compile(r"\b(?:gh[a-z]_|github_pat_|glpat-|sk-|pk-|xox[a-z]-|AKIA|ASIA|AIza|eyJ)[\w.+/=-]+")
 RANDOM = re.compile(r"(?<![\w.+=-])(?=[\w.+=-]*\d)(?=[\w.+=-]*[A-Za-z])[\w.+=-]{24,}")
 ADDRESS = re.compile(r"[^\s@/\"'<>]+(?::[^\s@]+)?@[\w.-]+")
@@ -40,7 +42,7 @@ def mask(text):
 def signature(content):
     lines = [x.strip() for x in "\n".join(m.texts_of(content)).splitlines()]
     lines = [x for x in lines if x and not EXIT_LINE.match(x)]
-    return mask(next((x for x in lines if SIGNAL.search(x)), lines[-1] if lines else "(no output)"))[:160]
+    return mask(next((x for x in lines if SIGNAL.search(x)), lines[-1] if lines else "(no output)")[:2000])[:160]
 
 
 def calls_and_results(event):
