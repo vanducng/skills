@@ -37,6 +37,7 @@ REGISTRY_DIRS = (
 # Plugin-installed skills sit two-plus levels deep (<root>/.../skills/<name>/SKILL.md),
 # unlike REGISTRY_DIRS' flat <root>/<name>/SKILL.md layout, so they need their own recursive scan.
 PLUGIN_SYNCED_ROOT = os.path.join(HOME, ".claude", "plugins", "synced")
+INSTALLED_PLUGINS = os.path.join(HOME, ".claude", "plugins", "installed_plugins.json")
 PLUGIN_REGISTRY_ROOTS = (os.path.join(HOME, ".claude", "plugins", "marketplaces"), PLUGIN_SYNCED_ROOT)
 
 NONE = "(none)"
@@ -148,6 +149,16 @@ def load_registry(dirs=REGISTRY_DIRS, plugin_roots=PLUGIN_REGISTRY_ROOTS):
             if os.path.basename(os.path.dirname(skill_dir)) == "skills":
                 names.add(os.path.basename(skill_dir))
     return names
+
+
+def installed_plugin_roots(path=None):
+    """Folders of the plugins Claude Code has installed, as its own manifest lists them."""
+    try:
+        with open(path or INSTALLED_PLUGINS) as fh:
+            plugins = json.load(fh)["plugins"]
+        return tuple({entry["installPath"] for entries in plugins.values() for entry in entries})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ()
 
 
 def normalize(raw, registry):
@@ -984,7 +995,7 @@ def main(argv=None):
             ap.error("--outcomes needs a directory (or no value for the default)")
 
     os.makedirs(args.out, exist_ok=True)
-    registry = load_registry()
+    registry = load_registry() | load_registry(dirs=(), plugin_roots=installed_plugin_roots())
     if not registry:
         print("warn: no installed skills found; skill-ID validation is off and results will contain noise", file=sys.stderr)
 
@@ -999,7 +1010,7 @@ def main(argv=None):
         "runtimes": {},
     }
     # A marketplace clone lists every skill it offers, installed or not: good for validating an ID, wrong for coverage.
-    installed = load_registry(plugin_roots=(PLUGIN_SYNCED_ROOT,))
+    installed = load_registry(plugin_roots=(PLUGIN_SYNCED_ROOT, *installed_plugin_roots()))
     used = set()
     outcomes = []
     for runtime in runtimes:

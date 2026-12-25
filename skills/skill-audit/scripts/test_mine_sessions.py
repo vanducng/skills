@@ -832,15 +832,34 @@ class Outcomes(unittest.TestCase):
         for d in (flat / "cook", offered / "shop" / "skills" / "never-installed"):
             d.mkdir(parents=True)
             (d / "SKILL.md").write_text("x")
-        with mock.patch.multiple(m, PLUGIN_SYNCED_ROOT=str(self.root / "synced"), discover=lambda *a, **k: []), \
+        plugin = self.root / "cache" / "p1"
+        (plugin / "skills" / "from-plugin").mkdir(parents=True)
+        (plugin / "skills" / "from-plugin" / "SKILL.md").write_text("x")
+        manifest = self.root / "installed_plugins.json"
+        manifest.write_text(json.dumps({"version": 2, "plugins": {"p1@shop": [{"installPath": str(plugin)}]}}))
+        with mock.patch.multiple(m, PLUGIN_SYNCED_ROOT=str(self.root / "synced"), INSTALLED_PLUGINS=str(manifest),
+                                 discover=lambda *a, **k: []), \
                 mock.patch.object(m.load_registry, "__defaults__", ((str(flat),), (str(offered),))):
             m.main(["--out", str(self.root / "out")])
         report = json.loads((self.root / "out" / "skill-aggregates.json").read_text())
-        self.assertEqual(report["registry_skills"], 2)
-        self.assertEqual(report["coverage"]["never_used"], ["cook"])
+        self.assertEqual(report["registry_skills"], 3)
+        self.assertEqual(report["coverage"]["never_used"], ["cook", "from-plugin"])
 
 
 class FailedCallsTest(unittest.TestCase):
+    def test_mask_hides_values_in_common_shapes(self):
+        hidden = "s3cr3tVALUE"
+        for text in (
+            f"Authorization: Bearer {hidden}", f"authorization: Basic {hidden}", f"Cookie: a=1; sid={hidden}",
+            f"postgres://user:{hidden}@db.example/x", f"AWS_ACCESS_KEY_ID={hidden}", f"DB_PASS={hidden}",
+            f"SECRET_KEY_BASE={hidden}", '{\\"api_key\\": \\"' + hidden + '\\"}', f'password: "two words {hidden}"',
+            f"bad value ghp_{hidden}", f"bad value sk-{hidden}", f"bad value xoxb-1-{hidden}", f"eyJhbGciOi.{hidden}.x",
+            f"open /home/{hidden}", f"open /Users/{hidden}/x.txt", f"no dir -Users-{hidden}-git", f"from {hidden}@example.test",
+            f"value {hidden}0123456789abcdefXYZ",
+        ):
+            self.assertNotIn(hidden, f.mask(text), text)
+        self.assertEqual(f.mask("verdict: --help needs a value"), "verdict: --help needs a value")
+
     def test_clusters_failures_by_skill_file_and_masks_values(self):
         with tempfile.TemporaryDirectory() as tmp:
             def pi(call_id, command, error, out):
@@ -852,15 +871,16 @@ class FailedCallsTest(unittest.TestCase):
             run_it = "node ~/.agents/skills/cook/scripts/x.cjs"
             path = write(pathlib.Path(tmp) / "s.jsonl", [
                 *pi("a", run_it, True, "x: --help needs a value\n\nCommand exited with code 2"),
-                *pi("b", run_it, True, "error: token=abc123secret at /home/someone/private/file.txt\n\nCommand exited with code 1"),
+                *pi("b", run_it, True, "error: token=abc123secret\n\nCommand exited with code 1"),
+                *pi("f", run_it, True, "ENOENT: no such file /home/someone/private/file.txt"),
                 *pi("c", run_it, False, "ok"),
                 *pi("d", "grep nothing ~/.agents/skills/cook/SKILL.md", True, "\n\nCommand exited with code 1"),
                 *pi("e", "ls /tmp", True, "error: unrelated"),
             ])
             calls, failures = f.scan([path])
-        self.assertEqual(calls["cook/scripts/x.cjs"], 3)
+        self.assertEqual(calls["cook/scripts/x.cjs"], 4)
         self.assertEqual(dict(failures), {"cook/scripts/x.cjs": {
-            "x: --help needs a value": 1, "error: token=<masked> at ~/.../file.txt": 1}})
+            "x: --help needs a value": 1, "error: token=<masked>": 1, "ENOENT: no such file ~/.../file.txt": 1}})
 
 
 if __name__ == "__main__":

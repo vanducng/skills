@@ -19,15 +19,21 @@ m = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(m)
 
 SKILL_FILE = re.compile(r"skills/([a-z0-9_-]+)/((?:scripts|references|assets)/[\w./-]+|SKILL\.md)")
-SECRET = re.compile(r"(?i)(token|key|secret|password|passwd|bearer|authorization|cookie)([\"']?\s*[=:]\s*|\s+)\S+")
-HOME_PATH = re.compile(r"/(?:Users|home|Volumes)/[^\s:'\"]+")
+# A secret-looking word hides the rest of its line: a value can be quoted, escaped or hold spaces.
+SECRET = re.compile(r"(?i)([\w-]*(?:token|secret|passw|pass\b|pwd|bearer|basic |authorization|cookie|credential|key)[\w-]*[\\\"']*\s*[=: ]\s*).+")
+KNOWN = re.compile(r"\b(?:gh[a-z]_|github_pat_|glpat-|sk-|pk-|xox[a-z]-|AKIA|ASIA|AIza|eyJ)[\w.+/=-]+")
+RANDOM = re.compile(r"(?<![\w.+=-])(?=[\w.+=-]*\d)(?=[\w.+=-]*[A-Za-z])[\w.+=-]{24,}")
+ADDRESS = re.compile(r"[^\s@/\"'<>]+(?::[^\s@]+)?@[\w.-]+")
+HOME_PATH = re.compile(r"/(?:Users|home|Volumes)/[^/\s:'\"]+((?:/[^\s:'\"]+)?)")
+HOME_SLUG = re.compile(r"-(?:Users|home)-[^-\s/]+")
 SIGNAL = re.compile(r"(?i)error|not found|unknown|invalid|no such|usage:|denied|fail|unexpected|cannot|refus|needs|required")
 EXIT_LINE = re.compile(r"\A(?:Command exited with code|Exit code:?) \d+\s*\Z")
 
 
 def mask(text):
-    text = SECRET.sub(r"\1=<masked>", text)
-    text = HOME_PATH.sub(lambda p: "~/.../" + p.group(0).rstrip("/").rsplit("/", 1)[-1], text)
+    text = ADDRESS.sub("<address>", SECRET.sub(r"\1<masked>", text))
+    text = HOME_PATH.sub(lambda p: "~/.../" + p.group(1).rstrip("/").rsplit("/", 1)[-1] if p.group(1) else "~", text)
+    text = RANDOM.sub("<masked>", KNOWN.sub("<masked>", HOME_SLUG.sub("-~", text)))
     return re.sub(r"\d+", "N", re.sub(r"\b[0-9a-f]{7,64}\b", "<hash>", text))
 
 
