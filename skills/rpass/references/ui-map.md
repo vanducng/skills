@@ -20,7 +20,7 @@
 | What | Selector |
 |---|---|
 | Add people or groups | placeholder "Search for people or groups"; results are `li` (groups read "Teams → Org > Team") |
-| Rows | `tr` / `[role=row]` under "People with access"; matched by the exact displayed name, never by substring |
+| Rows | `tr` / `[role=row]` under "People with access"; matched by the exact name on the row's first text line, never by substring or by a later line such as the department |
 | Access level | `[role=combobox]` in the row → options "Use but not view", "Use and view", "Manage" |
 | Remove a row | `[data-testid=remove-recipient-icon]` in the row |
 | Who it resolves to | button "Preview people" → dialog table: name, title, level |

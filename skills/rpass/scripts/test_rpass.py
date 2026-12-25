@@ -13,7 +13,7 @@ const loc = name => ({
 });
 globalThis.document = {
   querySelector: () => null, body: { innerText: 'Sharing settings updated' },
-  querySelectorAll: () => rows.map(innerText => ({ innerText, querySelectorAll: () => [] })),
+  querySelectorAll: () => rows.map(innerText => ({ innerText })),
 };
 const page = { ...loc('page'), getByText: loc, getByPlaceholder: loc, getByRole: loc, evaluate: async f => f(), url: () => 'x/vault/v/folder/item/i' };
 const run = Object.getPrototypeOf(async () => {}).constructor('page', 'openTab', 'sleep', 'console', js);
@@ -47,6 +47,11 @@ class ShareRows(unittest.TestCase):
     def test_no_exact_row_or_several_abort_before_saving(self):
         for rows in (["Jane Doe-Smith\tManage"], ["Jane Doe\tManage", "Jane Doe\tUse and view"], ["Teams → Other > Jane Doe\tManage"]):
             self.assertEqual(share(rows, remove=["Jane Doe"]), ("ambiguous row", []))
+
+    def test_a_department_is_not_the_name_of_its_row(self):
+        person = "Jane Doe\nEngineering\tManage"
+        self.assertEqual(share([person], remove=["Engineering"]), ("ambiguous row", []))
+        self.assertEqual(share([person, "Engineering\tManage"], remove=["Engineering"]), ("ok", ["row1 remove-recipient-icon", SAVE]))
 
     def test_picker_adding_a_longer_name_aborts_before_saving(self):
         end, clicks = share(["Jane Doe-Smith\tUse and view"], add=["Jane Doe"], level="Manage")

@@ -100,8 +100,8 @@ const norm = s => s.replace(/→/g, '>').replace(/\\s+/g, ' ').trim();
 const isNamed = (shown, who) => !!norm(shown) && ` > ${norm(who)}`.endsWith(` > ${norm(shown)}`);
 async function row(who) {
   const rows = await page.evaluate(() => [...document.querySelectorAll('tr,[role=row]')]
-    .map(r => [r, ...r.querySelectorAll('*')].flatMap(e => (e.innerText || '').split(/[\\n\\t]+/))));
-  const hits = rows.flatMap((texts, i) => texts.some(t => isNamed(t, who)) ? [i] : []);
+    .map(r => (r.innerText || '').split(/[\\n\\t]+/).find(t => t.trim()) || ''));
+  const hits = rows.flatMap((name, i) => isNamed(name, who) ? [i] : []);
   if (hits.length !== 1) { say('ABORT:', JSON.stringify(who), 'is the exact name of', hits.length, 'rows, nothing saved;', await table()); throw new Error('ambiguous row'); }
   return page.locator('tr,[role=row]').nth(hits[0]);
 }
