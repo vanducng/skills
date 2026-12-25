@@ -49,8 +49,8 @@ class Views(unittest.TestCase):
 class Sound(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        (self.tmp / "LRV_20261125_080000_01_001.transcript.json").write_text(json.dumps({
-            "clip": "LRV_20261125_080000_01_001.lrv",
+        (self.tmp / "LRV_20280101_080000_01_001.transcript.json").write_text(json.dumps({
+            "clip": "LRV_20280101_080000_01_001.lrv",
             "segments": [
                 {"start": 1.0, "end": 3.0, "text": "nice view here"},
                 {"start": 5.0, "end": 7.0, "text": "mật khẩu là 4821"},
@@ -59,7 +59,7 @@ class Sound(unittest.TestCase):
 
     def edit(self, mute=()):
         return {"stem": "kt28-d01-01-test", "transcripts": str(self.tmp),
-                "shots": [{"src": "/x/VID_20261125_080000_00_001.mp4", "in": 0, "out": 10, "mute": list(mute)}]}
+                "shots": [{"src": "/x/VID_20280101_080000_00_001.mp4", "in": 0, "out": 10, "mute": list(mute)}]}
 
     def test_flags_unmuted_password_and_name(self):
         rep = vlog.sound_report(self.edit(), self.tmp, ["Lan"])
@@ -70,14 +70,14 @@ class Sound(unittest.TestCase):
         self.assertEqual(rep["flagged_unmuted"], [])
 
     def test_transcript_without_clip_key_matches_by_file_name(self):
-        f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
+        f = self.tmp / "LRV_20280101_080000_01_001.transcript.json"
         f.write_text(json.dumps({"segments": [{"start": 5.0, "end": 7.0, "text": "mật khẩu là 4821"}]}))
         rep = vlog.sound_report(self.edit(), self.tmp, [])
         self.assertEqual([r["source"][0] for r in rep["flagged_unmuted"]], [5.0])
 
     def test_missing_transcript(self):
         e = self.edit()
-        e["shots"][0]["src"] = "/x/VID_20261125_090000_00_002.mp4"
+        e["shots"][0]["src"] = "/x/VID_20280101_090000_00_002.mp4"
         self.assertTrue(vlog.sound_report(e, self.tmp, [])["missing"])
 
     @needs_ffmpeg
@@ -91,7 +91,7 @@ class Sound(unittest.TestCase):
 
     @needs_ffmpeg
     def test_transcribe_reads_whisper_output_for_a_clip_name_with_dots(self):
-        clip = self.tmp / "1128-085pm-MW2_-0.02-13.8_cp_fs.mp4"
+        clip = self.tmp / "clip-01_-0.02-13.8_cp_fs.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x36:d=1", "-f", "lavfi", "-i", "sine=d=1",
                         "-shortest", str(clip)], check=True)
         fake = self.tmp / "fake_whisper.py"
@@ -106,8 +106,8 @@ class Sound(unittest.TestCase):
         self.assertEqual([s["text"] for s in t["segments"]], ["hi"])
 
     def test_english_the_is_not_a_card_and_doubtful_hits_are_listen(self):
-        f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
-        f.write_text(json.dumps({"clip": "LRV_20261125_080000_01_001.lrv", "segments": [
+        f = self.tmp / "LRV_20280101_080000_01_001.transcript.json"
+        f.write_text(json.dumps({"clip": "LRV_20280101_080000_01_001.lrv", "segments": [
             {"start": 1.0, "end": 2.0, "text": "look at the waterfall"},
             {"start": 3.0, "end": 4.0, "text": "đưa thẻ đây"},
             {"start": 5.0, "end": 6.0, "text": "1 2 3 4 5 6 7 8 9", "doubtful": True}]}))
@@ -124,8 +124,8 @@ class Sound(unittest.TestCase):
             self.assertIsNotNone(vlog.FLAG_RE.search(s), s)
 
     def test_short_number_flags_only_beside_a_secret_word(self):
-        f = self.tmp / "LRV_20261125_080000_01_001.transcript.json"
-        f.write_text(json.dumps({"clip": "LRV_20261125_080000_01_001.lrv", "segments": [
+        f = self.tmp / "LRV_20280101_080000_01_001.transcript.json"
+        f.write_text(json.dumps({"clip": "LRV_20280101_080000_01_001.lrv", "segments": [
             {"start": 1.0, "end": 2.0, "text": "we landed in 2026"},
             {"start": 3.0, "end": 4.0, "text": "the PIN is 4821"}]}))
         rep = vlog.sound_report(self.edit(), self.tmp, [])
