@@ -21,14 +21,14 @@ needs_ffmpeg = unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
 
 class Naming(unittest.TestCase):
     def test_good(self):
-        self.assertEqual(vlog.check_name("tw26-d01-01-arrival", "Taiwan 2026 · Day 1 · Arrival"), [])
+        self.assertEqual(vlog.check_name("kt28-d01-01-arrival", "Kyoto 2028 · Day 1 · Arrival"), [])
 
     def test_bad_stem(self):
-        self.assertTrue(vlog.check_name("Taiwan_day1_arrival"))
-        self.assertTrue(vlog.check_name("tw26-d1-01-arrival"))
+        self.assertTrue(vlog.check_name("Kyoto_day1_arrival"))
+        self.assertTrue(vlog.check_name("kt28-d1-01-arrival"))
 
     def test_day_mismatch(self):
-        errs = vlog.check_name("tw26-d02-01-market", "Taiwan 2026 · Day 3 · Market")
+        errs = vlog.check_name("kt28-d02-01-market", "Kyoto 2028 · Day 3 · Market")
         self.assertTrue(any("does not match" in e for e in errs))
 
 
@@ -58,7 +58,7 @@ class Sound(unittest.TestCase):
             ]}))
 
     def edit(self, mute=()):
-        return {"stem": "tw26-d01-01-test", "transcripts": str(self.tmp),
+        return {"stem": "kt28-d01-01-test", "transcripts": str(self.tmp),
                 "shots": [{"src": "/x/VID_20261125_080000_00_001.mp4", "in": 0, "out": 10, "mute": list(mute)}]}
 
     def test_flags_unmuted_password_and_name(self):
@@ -143,7 +143,7 @@ class Stills(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         (tmp / "map.png").write_bytes(b"png")
         p = tmp / "e.json"
-        p.write_text(json.dumps({"stem": "tw26-d02-01-test", "title": "Taiwan 2026 · Day 2 · Test",
+        p.write_text(json.dumps({"stem": "kt28-d02-01-test", "title": "Kyoto 2028 · Day 2 · Test",
                                  "output_dir": str(tmp), "shots": [{"still": str(tmp / "map.png"), "dur": 4}]}))
         e, _ = vlog.load_edit(str(p))
         s = e["shots"][0]
@@ -155,7 +155,7 @@ class Stills(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         (tmp / "map.png").write_bytes(b"png")
         p = tmp / "e.json"
-        p.write_text(json.dumps({"stem": "tw26-d02-01-test", "title": "Taiwan 2026 · Day 2 · Test", "output_dir": str(tmp),
+        p.write_text(json.dumps({"stem": "kt28-d02-01-test", "title": "Kyoto 2028 · Day 2 · Test", "output_dir": str(tmp),
                                  "shots": [{"src": str(p), "in": 0, "out": 5, "title": {"text": "T"}},
                                            {"still": str(tmp / "map.png"), "in": 0, "out": 6}]}))
         e, _ = vlog.load_edit(str(p), writing=False)
@@ -257,9 +257,9 @@ class People(unittest.TestCase):
 
 class ThumbLines(unittest.TestCase):
     def test_phrases_split_into_balanced_lines(self):
-        self.assertEqual(vlog.thumb_lines(["TAXI TO", "TAIPEI"]), ["TAXI TO", "TAIPEI"])
-        self.assertEqual(vlog.thumb_lines(["FIRST", "TIME", "TAIWAN"]), ["FIRST TIME", "TAIWAN"])
-        self.assertEqual(vlog.thumb_lines(["ZHONGSHAN", "WALK"]), ["ZHONGSHAN", "WALK"])
+        self.assertEqual(vlog.thumb_lines(["TAXI TO", "KYOTO"]), ["TAXI TO", "KYOTO"])
+        self.assertEqual(vlog.thumb_lines(["FIRST", "TIME", "KANSAI"]), ["FIRST TIME", "KANSAI"])
+        self.assertEqual(vlog.thumb_lines(["RIVERSIDE", "WALK"]), ["RIVERSIDE", "WALK"])
 
 
 class Steady(unittest.TestCase):
@@ -816,7 +816,7 @@ class Picture(unittest.TestCase):
 
     @needs_ffmpeg
     def test_seam_problems_flags_a_view_on_the_lens_join(self):
-        e = {"shots": [{"view": {"yaw": -110, "pitch": -30, "fov": 95}},  # the Duc flies 1:08 view
+        e = {"shots": [{"view": {"yaw": -110, "pitch": -30, "fov": 95}},
                        {"view": {"yaw": 0, "pitch": -30, "fov": 95}},
                        {"view": {"yaw": 170, "fov": 85, "yaw_end": 120}},
                        {"view": {"x": 0.5}},
