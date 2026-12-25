@@ -136,7 +136,7 @@ Confirm whether the user wants to remove only its shell export, only the stored 
 | `Inappropriate ioctl for device` | no TTY for passphrase | run from an interactive terminal, not a pipe |
 | `no secret key` | gpg key missing on this machine | escalate - only the user can import it |
 | sync conflict | concurrent edits | `cd "$(gopass config mounts.path)" && git status` then resolve |
-| anything else off | store health / settings drift | `gopass doctor`; `gopass config` prints store settings incl. the path (`mounts.path`) |
+| anything else off | store health / settings drift | `gopass config` prints store settings incl. the path (`mounts.path`) |
 
 ## References
 

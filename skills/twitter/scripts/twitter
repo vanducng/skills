@@ -32,7 +32,7 @@ VERBS
   doctor                            Health check
 
 FLAGS
-  --use-browser    Force agent-browser fallback (fetch / post only)
+  --use-browser    Force agent-browser fallback (fetch only)
   --help           This message
   --version        Skill version
 EOF

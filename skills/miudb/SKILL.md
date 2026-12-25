@@ -28,7 +28,10 @@ Run in order and stop at the first step that needs the user.
    `name` when unique) is what `--connection` takes. If the connection the user
    named is missing, stop and ask. Never substitute a similar one.
 3. Add a connection only when asked. Credentials come from the user's env or a
-   command they trust; never ask them to paste a password into chat.
+   command they trust; never ask them to paste a password into chat. Pass that
+   command as `--password-command` (miudb stores it and runs it on each connect;
+   `'printenv APP_DB_PASSWORD'` reads an env var). `--password` and a password
+   inside `--url` put the value in the process list.
 4. `miudb connections test <ref>` for one, `miudb connections smoke` for all.
 
 ## Commands
@@ -36,7 +39,7 @@ Run in order and stop at the first step that needs the user.
 | Goal | Command |
 |---|---|
 | Add SQLite | `miudb connections add --name app --db-type sqlite --path ./app.db` |
-| Add Postgres/MySQL | `miudb connections add --name app --db-type postgresql --host localhost --port 5432 --database app --username app --password "$APP_DB_PASSWORD"` |
+| Add Postgres/MySQL | `miudb connections add --name app --db-type postgresql --host localhost --port 5432 --database app --username app --password-command 'gopass show -o <path>'` |
 | Through a bastion | add `--tunnel --ssh-config-alias <alias>` |
 | Provider settings | repeat `--option k=v` (Snowflake `warehouse`, `role`; BigQuery project is `--host`) |
 | Import a shared file | `miudb connections import ./conns.json --dry-run`, then without `--dry-run` |

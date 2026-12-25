@@ -1,6 +1,6 @@
 ---
 name: twitter
-description: Read and post on X/Twitter from the CLI - fetch tweets, timelines, and search; post tweets, replies, threads, and media. Cookie-based auth via twikit, bootstrapped from the local Dia browser session, secrets stored in gopass. Auto-falls back to agent-browser when twikit hits internal-API drift or X's "looks automated" Error 226. Use whenever the user asks to read a tweet/profile/search, post/reply/thread, delete a tweet, or run `twitter doctor` / `import-from-dia` / `login` to manage credentials.
+description: Read and post on X/Twitter from the CLI - fetch tweets, timelines, and search; post tweets, replies, threads, and media. Cookie-based auth via twikit, bootstrapped from the local Dia browser session, secrets stored in gopass. Fetching a tweet auto-falls back to agent-browser when twikit hits internal-API drift or X's "looks automated" Error 226. Use whenever the user asks to read a tweet/profile/search, post/reply/thread, delete a tweet, or run `twitter doctor` / `import-from-dia` / `login` to manage credentials.
 keywords: [twitter, x, social, tweet, twikit, dia, gopass]
 license: MIT
 metadata:
@@ -43,7 +43,7 @@ twitter post "hello from twitter skill"
 | `thread` | `twitter thread "a" "b" "c"` |
 | `delete` | `twitter delete <url\|id>` |
 
-Global flag `--use-browser` forces the agent-browser fallback for `fetch` / `post`.
+Global flag `--use-browser` forces the agent-browser fallback. It works for `fetch` of a single tweet only; `post` has no browser path and fails with `NotImplementedError`.
 
 ## Failure modes
 
@@ -80,7 +80,7 @@ All secrets live in gopass under `personal/x-twitter/`:
 **How:**
 1. Open `https://x.com/` in a browser, view source, search for `,N:"ondemand.s"` (note leading comma + trailing structure). If shape changed, update `ON_DEMAND_FILE_REGEX` / `ON_DEMAND_HASH_PATTERN` in `_twikit_patch.py`.
 2. Check upstream first - community usually posts a fix within ~1 week of a break: [twikit#408](https://github.com/d60/twikit/issues/408) and [iSarabjitDhiman/XClientTransaction](https://github.com/iSarabjitDhiman/XClientTransaction).
-3. Verify with `python3 -m pytest scripts/tests/test_twikit_patch.py` then run `scripts/tests/integration_smoke.sh` (post → fetch → delete round-trip).
+3. Verify with `python3 -m pytest scripts/tests/test_twikit_patch.py` then run `scripts/tests/integration_smoke.sh` (read-only). Its post → fetch → delete round-trip publishes a real tweet on the user's account: ask first, and set `TWITTER_SMOKE_POST=1` only after the user says yes.
 4. If the patch can't be salvaged, `TWITTER_USE_BROWSER=1` is the escape hatch for triage; reads still work via the browser fallback.
 
 ## Layout
@@ -110,6 +110,7 @@ twitter/
 
 ```bash
 PY="$([ -x "$HOME/.claude/skills/.venv/bin/python3" ] && echo "$HOME/.claude/skills/.venv/bin/python3" || echo python3)"
-"$PY" -m pytest scripts/tests/ -q          # unit (52 tests); fallback python3 needs: pip install --user -r scripts/requirements.txt
-scripts/tests/integration_smoke.sh          # live (post → fetch → delete)
+"$PY" -m pytest scripts/tests/ -q          # unit (54 tests); fallback python3 needs: pip install --user -r scripts/requirements.txt
+scripts/tests/integration_smoke.sh          # live, read-only
+TWITTER_SMOKE_POST=1 scripts/tests/integration_smoke.sh   # also posts and deletes a real tweet; needs the user's yes
 ```

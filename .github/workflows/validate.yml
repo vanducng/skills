@@ -34,6 +34,8 @@ jobs:
           python3 skills/skill-audit/scripts/test_mine_sessions.py
           node --test skills/devlog/scripts/records.test.cjs
           node --test skills/ship/scripts/preflight.test.cjs
+          node skills/worktree/scripts/worktree.test.cjs
+          python3 skills/rpass/scripts/test_rpass.py
           node --test skills/openrig-workspace/references/tracking-board/tests/board.test.cjs
           python3 skills/create-skill/scripts/test_run_evals.py
           node --test skills/intake/scripts/contract.test.cjs

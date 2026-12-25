@@ -118,7 +118,7 @@ aws cloudtrail lookup-events \
   --max-results 20 \
   --output json
 
-gopass find "$gopass_entry"
+gopass ls --flat | grep -Fx -- "$gopass_entry"
 ```
 
 CloudTrail ingestion can lag. A successful `UpdateLoginProfile` response plus the refreshed login profile is sufficient immediate evidence; follow the event until it appears when audit proof is required.
