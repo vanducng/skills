@@ -1219,7 +1219,7 @@ function findMatchingProjects(projects, query) {
 function isBranchCheckedOut(branchName, cwd) {
   const result = gitArgs(['worktree', 'list', '--porcelain'], { cwd });
   if (!result.success) return false;
-  return result.output.includes(`branch refs/heads/${branchName}`);
+  return result.output.split('\n').includes(`branch refs/heads/${branchName}`);
 }
 
 // Check if branch exists

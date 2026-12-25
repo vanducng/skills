@@ -1593,6 +1593,15 @@ test('integration: a --post-create-hook command still runs in a shell', () => {
   assert(fs.readFileSync(path.join(assertJSON(result.output).worktreePath, 'hook-out'), 'utf-8') === 'one\ntwo\n', 'both commands ran');
 });
 
+test('integration: a longer checked-out branch name does not block a shorter one', () => {
+  const repo = setupPlainRepo('branch-prefix');
+  assert(run('create ABC-12 --no-prefix --json', { cwd: repo }).success, 'ABC-12 is checked out');
+  const result = run('create ABC-1 --no-prefix --json', { cwd: repo });
+  assert(result.success, `ABC-1 is free: ${result.output}`);
+  const again = run('create ABC-12 --no-prefix --name other --json', { cwd: repo });
+  assert(assertJSON(again.output).error.code === 'BRANCH_CHECKED_OUT', 'ABC-12 itself is still refused');
+});
+
 test('create refuses an option-looking name before any side effect', () => {
   const repo = setupMiseRepo('option-name-repo');
   fs.writeFileSync(path.join(repo, '.env'), 'SECRET=1\n');
