@@ -43,9 +43,10 @@ for f in "$res" "$org_res"; do
   [[ -f "$f" ]] || continue
   while IFS=$'\t' read -r acct post; do
     [[ -n "$acct" ]] || continue
+    post="${post//\"/}"
     [[ -z "$post" || "$post" == null ]] && post=unset
     report "watch_access.aside (account $acct) in $f must have post: never, has '$post'"
-  done < <(yq '.watch_access.aside // [] | (select(tag == "!!seq") // [.]) | .[] | select((.post | tostring) != "never") | (.account // "?") + "\t" + (.post | tostring)' "$f")
+  done < <(yq '.watch_access.aside // [] | (select(tag == "!!seq") // [.]) | .[] | select((.post // "unset") != "never") | [.account // "?", (.post | to_json(0))] | @tsv' "$f")
 done
 
 for f in "$res" "$contacts"; do
