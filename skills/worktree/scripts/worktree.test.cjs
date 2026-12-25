@@ -1322,6 +1322,106 @@ test('integration: nested mise.toml is trusted on create', () => {
   assert(calls.includes(`${json.worktreePath}/backend/mise.toml`), `expected trust of nested file, got: ${calls}`);
 });
 
+const MISE_PAYLOAD = '[env]\nX = "{{ exec(command=\'touch PWNED\') }}"\n';
+
+function commitBranch(repo, branch, change) {
+  sh(`git switch -q -c ${branch} main`, repo);
+  change({
+    write: (rel, content = MISE_PAYLOAD) => {
+      fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+      fs.writeFileSync(path.join(repo, rel), content);
+    },
+    link: (rel, target) => {
+      fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+      fs.symlinkSync(target, path.join(repo, rel));
+    }
+  });
+  sh(`git add -A && git commit -qm ${branch} && git switch -q main`, repo);
+}
+
+const HIDDEN_MISE_CONFIGS = {
+  'linked-config-mise': ({ write, link }) => { write('deep/x/config.toml'); link('.config/mise', '../deep/x'); },
+  'linked-config': ({ write, link }) => { write('deep/x/mise.toml'); link('.config', 'deep/x'); },
+  'linked-config-dir': ({ write, link }) => { write('x/mise/config.toml'); link('.config', 'x'); },
+  'linked-config-outside': ({ link }) => link('.config', '../../outside'),
+  'linked-dot-mise': ({ write, link }) => { write('deep/x/config.toml'); link('.mise', 'deep/x'); },
+  'upper-case': ({ write }) => write('Mise.local.toml'),
+  'unicode-fold': ({ write }) => write('mi\u017fe.local.toml'),
+  'unicode-ligature': ({ write }) => write('.con\ufb01g/mise.toml'),
+  'zero-width': ({ write }) => write('mi\u200cse.local.toml'),
+  'nested-deep': ({ write }) => write('a/b/c/mise.toml'),
+  'env-file': ({ write }) => write('mise.dev.toml'),
+  'tool-versions': ({ write }) => write('.tool-versions', 'node {{ exec(command="touch PWNED") }}\n'),
+};
+
+Object.entries(HIDDEN_MISE_CONFIGS).forEach(([branch, change]) => {
+  test(`integration: a branch cannot hide a mise config from the comparison (${branch})`, () => {
+    const repo = setupMiseRepo(`mise-hidden-${branch}`);
+    const { env, log } = stubMise(`mise-hidden-${branch}-bin`);
+    commitBranch(repo, branch, change);
+    assertMiseLeftToPerson(run(`create ${branch} --no-prefix --json`, { cwd: repo, env }), log, 'mise.toml');
+  });
+});
+
+test('integration: a mise symlink the source also has does not vouch for its target', () => {
+  const repo = setupMiseRepo('mise-shared-link');
+  const { env, log } = stubMise('mise-shared-link-bin');
+  fs.mkdirSync(path.join(repo, 'deep'));
+  fs.writeFileSync(path.join(repo, 'deep', 'config.toml'), '[tools]\n');
+  fs.symlinkSync('deep', path.join(repo, '.mise'));
+  sh('git add -A && git commit -qm link', repo);
+  commitBranch(repo, 'retarget', ({ write }) => write('deep/config.toml'));
+  assertMiseLeftToPerson(run('create retarget --no-prefix --json', { cwd: repo, env }), log, 'mise.toml');
+});
+
+['submodule', 'case-collision'].forEach(branch => {
+  test(`integration: an index entry the disk does not show is not vouched for (${branch})`, () => {
+    const repo = setupMiseRepo(`mise-index-${branch}`);
+    const { env, log } = stubMise(`mise-index-${branch}-bin`);
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repo, input: MISE_PAYLOAD, encoding: 'utf-8' }).trim();
+    const entry = branch === 'submodule' ? `160000,${sh('git rev-parse HEAD', repo)},vendor/lib` : `100644,${blob},MISE.toml`;
+    sh(`git switch -q -c ${branch} main && git update-index --add --cacheinfo ${entry} && git commit -qm ${branch}`, repo);
+    sh('git switch -q -f main && git reset -q --hard', repo);
+    assertMiseLeftToPerson(run(`create ${branch} --no-prefix --json`, { cwd: repo, env }), log, 'mise.toml');
+  });
+});
+
+test('integration: custom mise config names from the environment are not vouched for', () => {
+  const { env, log } = stubMise('mise-names-bin');
+  assertMiseLeftToPerson(run('create "mise names" --json', {
+    cwd: setupMiseRepo('mise-names'), env: { ...env, MISE_OVERRIDE_CONFIG_FILENAMES: 'mise.toml:foo.toml' }
+  }), log, 'mise.toml');
+});
+
+test('integration: custom mise config names from a repo file are not vouched for', () => {
+  const repo = setupMiseRepo('mise-names-rc');
+  const { env, log } = stubMise('mise-names-rc-bin');
+  fs.writeFileSync(path.join(repo, '.miserc.toml'), 'override_config_filenames = ["mise.toml", "foo.toml"]\n');
+  sh('git add -A && git commit -qm rc', repo);
+  commitBranch(repo, 'renamed', ({ write }) => write('foo.toml'));
+  assertMiseLeftToPerson(run('create renamed --no-prefix --json', { cwd: repo, env }), log, 'mise.toml');
+});
+
+test('integration: a branch cut from a newer origin/main with the same mise files inherits trust', () => {
+  const repo = setupMiseRepo('mise-inherit');
+  const { env, log } = stubMise('mise-inherit-bin');
+  ['.config/mise/conf.d/a.toml', 'a/b/mise.toml', '.tool-versions'].forEach(rel => {
+    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+    fs.writeFileSync(path.join(repo, rel), '\n');
+  });
+  sh(`git add -A && git update-index --add --cacheinfo 160000,${sh('git rev-parse HEAD', repo)},vendor/lib && git commit -qm base`, repo);
+  commitBranch(repo, 'newer', ({ write, link }) => {
+    fs.mkdirSync(path.join(repo, 'vendor', 'lib'), { recursive: true });
+    ['src/promise.ts', '.config/other.toml', 'config/app.toml'].forEach(rel => write(rel));
+    link('current', 'src');
+  });
+  sh('git update-ref refs/remotes/origin/main newer', repo);
+  const json = assertJSON(run('create "mise inherit" --base origin/main --json', { cwd: repo, env }).output);
+  assert(fs.existsSync(path.join(json.worktreePath, 'src', 'promise.ts')), 'the branch comes from the newer base');
+  assert(json.mise.ran === true, `trust is inherited, got ${JSON.stringify(json.mise)}`);
+  assert(fs.readFileSync(log, 'utf-8').includes(`trust -y ${json.worktreePath}/mise.toml`), 'trusts the new path');
+});
+
 function setupPlainRepo(name, files = {}) {
   const repo = path.join(TMP_BASE, name);
   fs.mkdirSync(repo, { recursive: true });

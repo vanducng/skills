@@ -903,12 +903,29 @@ const MISE_EXEC = {
   timeout: 10 * 60 * 1000
 };
 
-// mise trusts the config's whole directory, so every mise file in it has to match the source.
-const MISE_PATHSPECS = ['mise*.toml', '.mise*.toml', '.config/mise*.toml', '.rtx*.toml', '.tool-versions'];
+// Submodules and every path mise can load, at any depth: trust on a monorepo root covers the configs below it.
+const MISE_ENTRY_RE = /^160000 |(^|[\t/])(\.?mise[^/]*|\.rtx[^/]*|\.tool-versions)(\/|$)|(^|[\t/])\.config\/?$/i;
+const MISE_CUSTOM_NAMES_RE = /(default|override)_\w*filename/i;
+
+function miseFilesMatchSource(sourceRoot, worktreeRoot) {
+  const list = (cwd, ...flags) => execFileSync('git', ['ls-files', '-z', '-s', ...flags], { ...MISE_EXEC, maxBuffer: Infinity, cwd }).split('\0');
+  const sourceIndex = new Set(list(sourceRoot));
+  // APFS opens a long-s or ligature spelling as the plain name, and HFS+ ignores zero-width characters.
+  const plain = entry => entry.normalize('NFKC').replace(/\p{DI}/gu, '');
+  const entries = list(worktreeRoot, '-o').filter(entry => MISE_ENTRY_RE.test(plain(entry)));
+  return entries.length > 0 && entries.every(entry => {
+    const [, indexed, file] = entry.match(/^(\d{6} \w+ \d\t)?(.*)$/s);
+    if (indexed && !sourceIndex.has(entry)) return false;
+    if (indexed && entry.startsWith('160000 ')) return true;
+    if (!fs.lstatSync(path.join(worktreeRoot, file)).isFile()) return false;
+    const content = fs.readFileSync(path.join(worktreeRoot, file));
+    return content.equals(fs.readFileSync(path.join(sourceRoot, file))) && !MISE_CUSTOM_NAMES_RE.test(content);
+  });
+}
 
 function sourceTrustsMiseConfig(sourceDir, worktreePath, rel) {
+  if (Object.keys(process.env).some(name => name.startsWith('MISE_') && MISE_CUSTOM_NAMES_RE.test(name))) return false;
   const root = path.dirname(rel.replace(/(^|\/)(\.config\/mise\.toml|\.?mise\/config\.toml)$/, '$1mise.toml'));
-  const worktreeRoot = path.join(worktreePath, root);
   try {
     const sourceRoot = fs.realpathSync(path.join(sourceDir, root));
     // One "<dir>: trusted" line per config directory, or per file in mise's paranoid mode.
@@ -917,11 +934,7 @@ function sourceTrustsMiseConfig(sourceDir, worktreePath, rel) {
       .filter(line => line.endsWith(': trusted'))
       .map(line => fs.realpathSync(line.slice(0, -': trusted'.length).replace(/^~(?=\/|$)/, os.homedir())));
     if (!trusted.includes(sourceRoot) && !trusted.includes(fs.realpathSync(path.join(sourceDir, rel)))) return false;
-
-    const files = gitArgs(['ls-files', '-z', '--cached', '--others', '--', ...MISE_PATHSPECS], { cwd: worktreeRoot })
-      .output.split('\0').filter(Boolean);
-    return files.length > 0 && files.every(file =>
-      fs.readFileSync(path.join(worktreeRoot, file)).equals(fs.readFileSync(path.join(sourceRoot, file))));
+    return miseFilesMatchSource(sourceRoot, path.join(worktreePath, root));
   } catch {
     return false;
   }
@@ -936,7 +949,7 @@ function runMiseSetup(sourceDir, worktreePath) {
   if (configs.length === 0) return { ran: false };
 
   const trusted = [];
-  let skipped = 'mise config not trusted: the source checkout does not trust it, or its mise files differ';
+  let skipped = 'mise config not trusted: the source checkout does not trust it, or this branch changes or symlinks a mise file or submodule';
   try {
     execFileSync('mise', ['--version'], { stdio: 'ignore' });
     configs.forEach(rel => {
