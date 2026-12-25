@@ -151,7 +151,7 @@ $PY $SKILL/scripts/poster/search.py --domain style --query "swiss editorial"
 $PY $SKILL/scripts/poster/search.py --poster-brief --topic "AI Conference" --query "minimal grid"
 
 $PY $SKILL/scripts/poster/generate.py --topic "AI Conference"
-$PY $SKILL/scripts/poster/generate.py --topic "AI Conference" --style "Swiss Editorial Grid" --seed 42
+$PY $SKILL/scripts/poster/generate.py --topic "AI Conference" --style modern-editorial-typographic --seed 42
 ```
 
 Pipe stdout into any image-gen model. For series: same `--style`, different `--seed` values (lock identity, vary composition).

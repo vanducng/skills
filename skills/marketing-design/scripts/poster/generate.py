@@ -10,7 +10,7 @@ Axis selection:
 
 Usage:
     generate.py --topic "AI Conference"
-    generate.py --topic "AI Conference" --style style-03-swiss
+    generate.py --topic "AI Conference" --style modern-editorial-typographic
     generate.py --topic "AI Conference" --lock-axis style,texture --seed 42
     generate.py --topic "AI Conference" --aspect a2
 """
@@ -38,11 +38,12 @@ POSITIONS = ["top-left", "top-center", "top-right",
 
 
 def pick_row(rows: list[dict], match_key: str, match_value: str, rng: random.Random) -> dict:
-    """If match_value given, find row by name match; else random."""
+    """If match_value given, find row by name match, exiting on an unknown name; else random."""
     if match_value:
         for r in rows:
             if r.get(match_key, "").lower() == match_value.lower():
                 return r
+        sys.exit(f"unknown {match_key} {match_value!r}; valid names: {', '.join(r.get(match_key, '') for r in rows)}")
     return rng.choice(rows)
 
 
@@ -157,10 +158,10 @@ def main() -> int:
     style = pick_row(styles_pool, "Style Name", args.style, rng)
     style_name = style.get("Style Name", "")
 
-    palette = pick_row(filter_pairs(palettes, style_name, "Pairs With Styles"),
+    palette = pick_row(palettes if args.palette else filter_pairs(palettes, style_name, "Pairs With Styles"),
                        "Palette Name", args.palette, rng)
     layout = pick_row(layouts, "Layout Name", args.layout, rng)
-    texture = pick_row(filter_pairs(textures, style_name, "Pairs With Styles"),
+    texture = pick_row(textures if args.texture else filter_pairs(textures, style_name, "Pairs With Styles"),
                        "Texture Name", args.texture, rng)
 
     variation = build_variation_seed(style, layout, rng)
