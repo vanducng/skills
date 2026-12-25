@@ -291,6 +291,17 @@ async function main() {
     if ((await get(port, '/')).status !== 200) throw new Error('server did not survive');
   });
 
+  await test('an unreadable file does not stop the server', async () => {
+    for (const name of ['locked.md', 'locked.txt', 'locked.png']) {
+      const locked = path.join(sandbox, name);
+      fs.writeFileSync(locked, 'x');
+      fs.chmodSync(locked, 0);
+      for (const route of ['/file' + locked, '/view?file=' + encodeURIComponent(locked)]) await get(port, route).catch(() => {});
+      fs.unlinkSync(locked);
+    }
+    if ((await get(port, '/')).status !== 200) throw new Error('server did not survive');
+  });
+
   await test('unknown Host is refused; loopback names pass', async () => {
     for (const [host, want] of [
       ['evil.example', 403], ['localhost.evil.example', 403], ['192.0.2.7', 403],

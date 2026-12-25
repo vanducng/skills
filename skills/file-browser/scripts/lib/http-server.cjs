@@ -169,7 +169,7 @@ function streamFile(req, res, filePath, skipValidation = false) {
       'Content-Type': mime,
       'Cache-Control': 'no-cache'
     });
-    fs.createReadStream(filePath, { start, end }).pipe(res);
+    fs.createReadStream(filePath, { start, end }).on('error', () => res.destroy()).pipe(res);
     return;
   }
 
@@ -179,7 +179,7 @@ function streamFile(req, res, filePath, skipValidation = false) {
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-cache'
   });
-  fs.createReadStream(filePath).pipe(res);
+  fs.createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
 }
 
 function resolveTreeRoot(query, defaultRoot) {
