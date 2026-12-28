@@ -5,7 +5,7 @@ license: MIT
 argument-hint: "[what you are trying to do]"
 metadata:
   author: vanducng
-  version: "0.1.5"
+  version: "0.1.6"
 ---
 
 # Guide
@@ -87,6 +87,7 @@ If two apply, prefer `vd:fix` for failures and `vd:cook --quick` for small build
 | Need | Skill |
 |---|---|
 | Map the repo | `vd:scout` |
+| Map and judge an existing system's architecture, or fit requirements onto it | `vd:architect` |
 | Reverse engineer a shipped binary, `.app`, `.asar`, APK, or capture | `vd:reverse-eng` |
 | Sync a projects workspace across fleet hosts | `vd:openrig-workspace` |
 | Cited comparison of known options | `vd:research` |

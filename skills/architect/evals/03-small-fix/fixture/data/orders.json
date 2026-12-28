@@ -1,0 +1,4 @@
+{
+  "customers": [{ "id": "c1", "name": "Ada" }],
+  "orders": [{ "id": "o1", "customerId": "c1", "lines": [{ "qty": 2, "price": 9.99 }], "total": 21.98 }]
+}
