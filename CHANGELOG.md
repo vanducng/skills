@@ -2,6 +2,13 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.118.0](https://github.com/vanducng/skills/compare/v1.117.0...v1.118.0) (2026-12-28)
+
+
+### Features
+
+* add architect skill ([d933951](https://github.com/vanducng/skills/commit/d933951ddea54d84752dea5c855e8d286063b0b6))
+
 ## [1.117.0](https://github.com/vanducng/skills/compare/v1.116.1...v1.117.0) (2026-12-25)
 
 
