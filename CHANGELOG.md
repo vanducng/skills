@@ -2,6 +2,13 @@
 
 All notable changes to this repo are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.119.0](https://github.com/vanducng/skills/compare/v1.118.0...v1.119.0) (2026-12-31)
+
+
+### Features
+
+* **devops:** add service layout guidance for Kubernetes ([#791](https://github.com/vanducng/skills/issues/791)) ([115e25d](https://github.com/vanducng/skills/commit/115e25ddff2ebeb680a78b2efe3fa445a2236408))
+
 ## [1.118.0](https://github.com/vanducng/skills/compare/v1.117.0...v1.118.0) (2026-12-28)
 
 
