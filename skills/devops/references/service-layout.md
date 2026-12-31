@@ -46,7 +46,7 @@ Renaming one on a running Deployment rolls its pods once. Before that, search pa
 
 - One replica still deploys without a gap with `maxSurge: 1` and `maxUnavailable: 0`, given a readiness probe, a `preStop` delay and a graceful shutdown (with `terminationGracePeriodSeconds` longer than both together), and, behind an AWS load balancer with IP targets, the controller's pod readiness gate. A node drain does make a gap.
 - A budget of `minAvailable: 1` on one replica blocks every node drain.
-- With an HPA, leave `replicas` out of the manifest, or each sync fights the autoscaler. Taking it out of a live Deployment can drop it to one pod for a moment, so do that at a quiet time.
+- With an HPA, set its `minReplicas: 2` (the default is 1) and leave `replicas` out of the Deployment, also when you start from the sample in [kubernetes.md](kubernetes.md), or each sync fights the autoscaler. Taking it out of a live Deployment can drop it to one pod for a moment, so do that at a quiet time.
 - When removing an HPA, set `replicas` in the same change: otherwise the count stays where the autoscaler left it.
 
 ## 6. Internal unless someone outside calls it
