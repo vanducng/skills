@@ -83,7 +83,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: { name: myapp }
 spec:
-  replicas: 3
+  replicas: 3                                  # leave out when an HPA scales it
   selector: { matchLabels: { app: myapp } }
   template:
     metadata: { labels: { app: myapp } }
