@@ -56,7 +56,7 @@ Put staff pages behind an internal load balancer. Keep public hostnames for outs
 Moving a public service inside:
 
 1. Read the load balancer's access logs for its real callers. Your own uptime checks and internet scanners often make up most of the traffic.
-2. Find automation that calls the public address. A hosted CI runner cannot reach an internal one, so a post-deploy check fails.
+2. Find automation that calls the public address. A hosted CI runner cannot reach an internal one, so a post-deploy check fails. Change or move those checks before step 4.
 3. Add the internal route, then test it over the VPN, sign-in redirects included.
 4. Switch DNS.
 5. Remove the public route after a quiet period, as a separate, approved change.
